@@ -125,5 +125,6 @@ func writeWindowsScan(ctx context.Context, source string, output io.Writer) erro
 		}
 		return errors.New("unknown Windows inventory collector")
 	}
+	collectors = append(collectors, inventoryCollector{"startup_folders", writeStartupFoldersInventory})
 	return collectWindowsInventory(ctx, collectors, output)
 }

@@ -20,7 +20,7 @@ git pull --ff-only origin main
 & .\agent\tests\windows-integration-smoke.ps1
 ```
 
-The script runs `go test ./...`, checks HTTPS agent configuration, and invokes `go run . --windows-inventory`. It validates JSON schema, aggregate status, and Registry, Scheduled Tasks, and Services collector results. Partial coverage is reported, not silently treated as complete. This stage performs no enrollment or network writes.
+The script runs `go test ./...`, checks HTTPS agent configuration, and invokes `go run . --windows-inventory`. It validates JSON schema, aggregate status, and Registry, Scheduled Tasks, Services, and Startup Folders collector results. Partial coverage is reported, not silently treated as complete. This stage performs no enrollment or network writes. See [Startup Folder coverage](STARTUP_FOLDER_COVERAGE.md) for scope limits and deployment order.
 
 Expected terminal message: `PASS: Windows agent local smoke test completed.`
 

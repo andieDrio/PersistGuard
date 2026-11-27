@@ -4,10 +4,10 @@ import re
 from pathlib import Path
 from typing import Annotated, Literal
 
-from pydantic import BaseModel, BeforeValidator, ConfigDict, Field, JsonValue
+from pydantic import BaseModel, BeforeValidator, ConfigDict, Field, JsonValue, model_validator
 
 
-Source = Literal["registry", "scheduled_tasks", "services"]
+Source = Literal["registry", "scheduled_tasks", "services", "startup_folders"]
 
 
 def parse_sha256(value: object) -> str | None:
@@ -117,6 +117,71 @@ class ServicesReport(CollectorReport):
     coverage: Coverage
 
 
+class StartupFolderLocation(CollectorData):
+    scope: Literal["common", "current_user"]
+    folder_path: str
+    user_sid: str | None = None
+
+
+ShortcutText = Annotated[str, Field(max_length=32767)]
+
+
+class ShortcutEvidence(BaseModel):
+    model_config = ConfigDict(strict=True, extra="ignore")
+
+    status: Literal["parsed", "unsupported", "error"]
+    target_path: ShortcutText | None = None
+    target_source: Literal["link_info"] | None = None
+    arguments: ShortcutText | None = None
+    working_directory: ShortcutText | None = None
+    relative_path: ShortcutText | None = None
+    environment_target: ShortcutText | None = None
+    network_share: ShortcutText | None = None
+    network_device: ShortcutText | None = None
+    network_path_suffix: ShortcutText | None = None
+    error: ShortcutText | None = None
+
+    @model_validator(mode="after")
+    def validate_parsed_target(self):
+        if self.status == "parsed":
+            if any(value is not None for value in (self.environment_target, self.network_share,
+                                                    self.network_device, self.network_path_suffix)):
+                raise ValueError("Environment and network targets must remain unresolved")
+            path = self.target_path or ""
+            if (self.target_source != "link_info" or not re.match(r"^[A-Za-z]:\\", path)
+                    or any(character in path[3:] for character in ':<>|"*?%')
+                    or any(ord(character) < 32 for character in path)
+                    or any(not part or part in (".", "..") or part.rstrip(". ") != part for part in path[3:].split("\\"))):
+                raise ValueError("Parsed shortcuts require a stored absolute local LinkInfo target")
+        return self
+
+
+class StartupFolderEntry(StartupFolderLocation):
+    mechanism: Literal["startup_folder"]
+    path: str
+    file_type: str
+    executable_sha256: ExecutableSHA256 = None
+    shortcut: ShortcutEvidence | None = None
+
+
+class StartupFolderCoverage(StartupFolderLocation):
+    status: Literal["collected", "partial", "error", "absent"]
+
+
+class StartupFoldersReport(CollectorReport):
+    entries: list[StartupFolderEntry]
+    coverage: list[StartupFolderCoverage]
+
+
+def startup_folder_commands(entry: StartupFolderEntry) -> list[ArtifactCommand]:
+    if entry.file_type in (".exe", ".com"):
+        return [ArtifactCommand(executable=entry.path, executable_sha256=entry.executable_sha256)]
+    if entry.file_type == ".lnk" and entry.shortcut and entry.shortcut.status == "parsed":
+        return [ArtifactCommand(executable=entry.shortcut.target_path, arguments=entry.shortcut.arguments,
+                                working_directory=entry.shortcut.working_directory)]
+    return []
+
+
 def normalize_inventory(source: Source, document: object) -> NormalizedInventory:
     if source == "registry":
         report = RegistryReport.model_validate(document)
@@ -165,6 +230,17 @@ def normalize_inventory(source: Source, document: object) -> NormalizedInventory
             for entry in report.entries
         ]
         coverage = [report.coverage.model_dump()]
+    elif source == "startup_folders":
+        report = StartupFoldersReport.model_validate(document)
+        artifacts = [
+            CollectedArtifact(
+                mechanism=entry.mechanism, path=entry.path,
+                commands=startup_folder_commands(entry),
+                metadata=entry.model_dump(exclude={"mechanism", "path", "executable_sha256"}, exclude_none=True),
+            )
+            for entry in report.entries
+        ]
+        coverage = [result.model_dump(exclude_none=True) for result in report.coverage]
     else:
         raise ValueError("Unknown Windows inventory source")
     return NormalizedInventory(source=source, artifacts=artifacts, coverage=coverage)
@@ -172,7 +248,7 @@ def normalize_inventory(source: Source, document: object) -> NormalizedInventory
 
 def main() -> None:
     parser = argparse.ArgumentParser(description="Normalize a local Windows inventory report into artifact JSON")
-    parser.add_argument("--source", required=True, choices=("registry", "scheduled_tasks", "services"))
+    parser.add_argument("--source", required=True, choices=("registry", "scheduled_tasks", "services", "startup_folders"))
     parser.add_argument("inventory", type=Path)
     args = parser.parse_args()
     try:

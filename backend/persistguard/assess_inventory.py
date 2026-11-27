@@ -35,6 +35,7 @@ ENCODED_ARGUMENT = re.compile(r"^\s*-(?:encodedcommand|enc)\s+\S", re.IGNORECASE
 PERSISTENCE_TECHNIQUES = {
     "registry_run_key": "T1547.001",
     "registry_run_once_key": "T1547.001",
+    "startup_folder": "T1547.001",
     "scheduled_task": "T1053.005",
     "windows_service": "T1543.003",
 }
@@ -89,6 +90,8 @@ def assess_inventory(
                 custom_signals += ((IOC_MATCH_POINTS, f"IOC match: {values}"),)
         result = {"artifact_index": index, "mechanism": record.mechanism, "path": record.path,
                   **assess(artifact, custom_signals)}
+        if record.mechanism == "startup_folder" and isinstance(record.metadata.get("shortcut"), dict):
+            result["shortcut"] = record.metadata["shortcut"]
         if result["score"] > 0 and (technique := PERSISTENCE_TECHNIQUES.get(record.mechanism)):
             result["attack_technique"] = technique
         results.append(result)

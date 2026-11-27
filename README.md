@@ -5,7 +5,7 @@ Centralized, cross-platform persistence detection and threat hunting platform (e
 ## Architecture
 - Web dashboard: Next.js + TypeScript scan history and assessments
 - Backend: FastAPI scaffold and initial PostgreSQL migration
-- Endpoint agents: Go startup scaffold, Windows mTLS client, and read-only Registry, Scheduled Tasks, and Services collectors
+- Endpoint agents: Go startup scaffold, Windows mTLS client, and read-only Registry, Scheduled Tasks, Services, and Startup Folder collectors
 - Detection: initial explainable heuristic scoring implemented in `backend/persistguard/detection.py`
 
 ## Run the agent locally
@@ -116,6 +116,13 @@ $inventory.collectors.registry.status
 $inventory.collectors.scheduled_tasks.status
 $inventory.collectors.services.status
 ```
+
+Full scans also include `collectors.startup_folders`: current-account and common
+Startup Folder paths, user SID, per-folder coverage, and eligible executable
+hashes. Supported stored `.lnk` targets, arguments, and working directories are
+parsed without opening or executing the target. Other profiles are not collected. Deploy the new
+control plane before upgrading agents. See [Startup Folder coverage and manual
+verification](docs/STARTUP_FOLDER_COVERAGE.md).
 
 Each collector includes its original `report` when available. A collector that
 cannot return a report includes an `error` and the other collectors continue.
@@ -773,6 +780,15 @@ python -m alembic check
 ```
 
 ### Run dashboard browser tests
+
+For a test dashboard that you operate yourself in a normal browser, run
+`npm run test:manual` from `dashboard`. It prints the URL and local fixture role
+tokens, stays running until Ctrl+C, and uses no real endpoints. Follow the
+[manual GUI test steps and expected results](docs/MANUAL_GUI_TESTING.md).
+Use `npm run test:manual:environment` for the unresolved environment-target
+fixture variant; its scan and case evidence preserve variables without expansion.
+Use `npm run test:manual:network` for stored UNC share, mapped device, and suffix
+evidence. It uses synthetic strings and makes no network share connection.
 
 ```bash
 cd dashboard

@@ -80,7 +80,7 @@ class DetectionRule(Base):
     enabled: Mapped[bool] = mapped_column(server_default="false")
 
     __table_args__ = (
-        CheckConstraint("source IN ('registry', 'scheduled_tasks', 'services')", name="ck_detection_rules_source"),
+        CheckConstraint("source IN ('registry', 'scheduled_tasks', 'services', 'startup_folders')", name="ck_detection_rules_source"),
         CheckConstraint("field IN ('path', 'command')", name="ck_detection_rules_field"),
         CheckConstraint("score BETWEEN 1 AND 100", name="ck_detection_rules_score"),
         CheckConstraint("NOT enabled OR published_version IS NOT NULL", name="ck_detection_rules_published"),
@@ -311,7 +311,7 @@ class CaseFinding(Base):
         ForeignKeyConstraint(["case_id", "organization_id"], ["cases.id", "cases.organization_id"]),
         ForeignKeyConstraint(["scan_job_id", "organization_id"], ["scan_jobs.id", "scan_jobs.organization_id"]),
         UniqueConstraint("case_id", "scan_job_id", "source", "artifact_index", name="uq_case_findings_artifact"),
-        CheckConstraint("source IN ('registry', 'scheduled_tasks', 'services') AND artifact_index >= 0",
+        CheckConstraint("source IN ('registry', 'scheduled_tasks', 'services', 'startup_folders') AND artifact_index >= 0",
                         name="ck_case_findings_artifact"),
         Index("ix_case_findings_case_attached", "case_id", "attached_at", "id"),
         Index("ix_case_findings_scan_job", "scan_job_id"),

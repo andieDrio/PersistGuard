@@ -136,7 +136,7 @@ export function WorkspaceSection({ section, token }: { section: Section; token: 
       <button className={`button ${detectionView === "coverage" ? "primary" : ""}`} type="button" aria-pressed={detectionView === "coverage"} onClick={() => setDetectionView("coverage")}>ATT&amp;CK Coverage</button>
     </div>}
     {section === "rules-and-detection" && <div hidden={detectionView !== "rules"}><section className="panel section-note"><h2>Windows inventory detection</h2>
-      <p>Assessments cover startup Registry entries, Scheduled Tasks, and Windows Services.</p>
+      <p>Assessments cover startup Registry entries, Scheduled Tasks, Windows Services, and Startup Folders from upgraded agents.</p>
       <ul><li>Encoded PowerShell commands</li><li>New startup entries compared with the endpoint’s previous scan</li></ul>
       <a className="button" href="#scan-history">Open scan history <ArrowRight size={15} /></a>
     </section><DetectionRules token={token} /></div>}

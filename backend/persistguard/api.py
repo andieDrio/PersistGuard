@@ -1040,7 +1040,8 @@ def get_scan_assessment(
 
 
 SEVERITIES = ("critical", "high", "medium", "low", "info")
-FINDING_SOURCES = {"registry": "Registry", "scheduled_tasks": "Scheduled Tasks", "services": "Windows Services"}
+FINDING_SOURCES = {"registry": "Registry", "scheduled_tasks": "Scheduled Tasks", "services": "Windows Services",
+                   "startup_folders": "Startup Folders"}
 FINDINGS_SCAN_BATCH = 5
 FINDINGS_PAGE_SIZE = 25
 
@@ -1155,7 +1156,7 @@ def attach_case_finding(
         # The submitted index locates evidence in the server assessment. The browser supplies no evidence values.
         job = owned_scan_result(data.scan_job_id, user, session, response)
         assessment = scan_assessment(job, session)
-        findings = assessment["collectors"][data.source]["assessments"]
+        findings = assessment["collectors"].get(data.source, {}).get("assessments", [])
         row = next((item for item in findings if item["artifact_index"] == data.artifact_index and item["score"] > 0), None)
         if row is None:
             raise HTTPException(status_code=404, detail="Scored finding not found. Refresh the scan assessment.")

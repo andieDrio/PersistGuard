@@ -17,13 +17,29 @@ export type Finding = {
   baseline_status?: string;
   attack_technique?: string;
   fingerprint?: string;
+  shortcut?: ShortcutEvidence;
+};
+
+export type ShortcutEvidence = {
+  status: "parsed" | "unsupported" | "error";
+  target_path?: string;
+  target_source?: string;
+  arguments?: string;
+  working_directory?: string;
+  relative_path?: string;
+  environment_target?: string;
+  network_share?: string;
+  network_device?: string;
+  network_path_suffix?: string;
+  error?: string;
 };
 
 export type Collector = {
   status: string;
   error?: string;
   assessments: Finding[];
-  coverage: { status?: string; error?: string; issues?: { code?: string; name?: string; operation?: string }[] }[];
+  coverage: { status?: string; error?: string; scope?: string; folder_path?: string; user_sid?: string;
+    issues?: { code?: string; name?: string; operation?: string }[] }[];
 };
 
 export type Assessment = {
@@ -67,6 +83,7 @@ export const sourceNames: Record<string, string> = {
   registry: "Registry",
   scheduled_tasks: "Scheduled Tasks",
   services: "Windows Services",
+  startup_folders: "Startup Folders",
 };
 
 export const activeStatuses = ["queued", "dispatched", "acknowledged", "running", "uploading", "analyzing"];

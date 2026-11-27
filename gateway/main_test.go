@@ -286,6 +286,29 @@ func TestGatewayChecksTLSAndRegisteredCredential(t *testing.T) {
 	}
 	upload(ownJob, strings.Replace(report, "fixture unavailable", "different result", 1), http.StatusConflict)
 	poll(http.StatusNoContent)
+	// Upgraded agents upload four collectors through the same authenticated,
+	// tenant-scoped storage path. Legacy reports above remain accepted.
+	var extended map[string]any
+	if err := json.Unmarshal([]byte(report), &extended); err != nil {
+		t.Fatal(err)
+	}
+	extended["collectors"].(map[string]any)["startup_folders"] = map[string]any{
+		"status": "collected", "report": map[string]any{"os_family": "windows", "entries": []any{},
+			"coverage": []any{map[string]string{"scope": "common", "folder_path": `C:\Fixture\Startup`, "status": "collected"}}},
+	}
+	extendedPayload, err := json.Marshal(extended)
+	if err != nil {
+		t.Fatal(err)
+	}
+	extendedJob := queueJob(expected.EndpointID, "persistence_full_scan")
+	if job := poll(http.StatusOK); job.ID != extendedJob {
+		t.Fatal("extended full scan was not dispatched")
+	}
+	upload(otherJob, string(extendedPayload), http.StatusNotFound)
+	extendedReceipt := upload(extendedJob, string(extendedPayload), http.StatusOK)
+	if !strings.Contains(extendedReceipt, `"status":"partial"`) || upload(extendedJob, string(extendedPayload), http.StatusOK) != extendedReceipt {
+		t.Fatal("four-collector upload retry changed the receipt")
+	}
 	targetJob := queueJob(expected.EndpointID, "persistence_services_scan")
 	poll(http.StatusNoContent)
 	targeted = true

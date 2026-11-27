@@ -18,6 +18,10 @@ def assess_scan_report(report: dict, endpoint_id: str, baseline_report: dict | N
 
     results = {}
     for source in (target_source,) if target_source else get_args(Source):
+        # Older agents did not advertise or collect Startup Folders. Their reports
+        # remain assessable without inventing coverage for the optional source.
+        if source == "startup_folders" and source not in collectors and target_source is None:
+            continue
         collector = collectors.get(source)
         if not isinstance(collector, dict):
             results[source] = {"status": "error", "error": "missing_collector_report", "coverage": [], "assessments": []}

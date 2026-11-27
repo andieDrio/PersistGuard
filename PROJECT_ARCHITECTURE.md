@@ -206,6 +206,16 @@ with the source scan ID, score, reasons, and ATT&CK context. Composite foreign
 keys enforce that both records belong to the same tenant. **Cases → Evidence**
 shows the saved snapshot even when a later assessment changes.
 
+The local manual GUI fixture also supports case creation, status changes,
+finding attachment, duplicate/conflicting references, and saved evidence review.
+It copies fixture-owned assessment data into an in-memory snapshot; browser
+evidence values are ignored. Fixture role tokens with the same suffix share a
+case workspace, while different suffixes are isolated. This is a test convention,
+not production identity or authorization. Fixture state resets on server restart.
+Production cases continue through the database-backed tenant and audit controls
+above. Case/evidence loading failures expose retry actions, and saved attachment
+timestamps display their Singapore timezone.
+
 ### **Example SQL Schema**
 
 ```
@@ -432,7 +442,7 @@ response:
   action: alert_only
 ```
 
-The source accepts `registry`, `scheduled_tasks`, or `services`. The field accepts
+The source accepts `registry`, `scheduled_tasks`, `services`, or `startup_folders`. The field accepts
 `path` or `command`, and `contains` uses a case-insensitive literal comparison.
 Each import accepts one YAML document of up to 16 KiB.
 Admins can export the saved draft and individual published versions as YAML.
@@ -581,6 +591,72 @@ Run security and performance validation
 
 ## **9. Recommended MVP Acceptance Criteria**
 
+### Startup Folder collection increment (2026-11-20)
+
+Full Windows scans add an optional `startup_folders` collector alongside the
+three existing collectors. Deploy the backend, gateway, and dashboard before
+upgrading agents; older three-collector reports remain valid. Targeted scan
+types remain Registry, Scheduled Tasks, and Services.
+
+The agent reads the current account's Startup known folder and the common
+Startup known folder without creating folders, executing files, resolving
+shortcuts, following reparse points, or reading network locations. Inventory
+retains file paths, scope, current-user SID, and bounded executable hashes.
+Other users' profiles are outside this increment.
+
+The next read-only increment parses bounded local `.lnk` bytes using the
+Microsoft Shell Link format, without COM, Shell resolution, environment expansion,
+target access, or target hashing. Supported local LinkInfo paths and StringData
+arguments/working directories become typed stored shortcut evidence. Relative,
+network, environment, advertised, or unrecognized target representations remain
+unsupported; they are never guessed. Malformed, unreadable, oversized, and
+budget-limited shortcuts retain their inventory paths and report collection
+issues. Limits are 1 MiB per shortcut, 8 MiB/256 shortcuts/10 seconds per full
+Startup Folder collector. Legacy reports without shortcut evidence stay valid.
+
+The environment-evidence increment (2026-11-22) additionally reads the fixed-size
+Shell Link EnvironmentVariableDataBlock into optional `environment_target` text.
+Unicode is preferred; ASCII ANSI is accepted only when Unicode is absent. The
+value is never expanded or used for executable, argument, hash, or IOC signals.
+Such shortcuts remain unsupported for command assessment and retain partial
+coverage, even when a local LinkInfo path is also stored. The dashboard and case
+snapshots expose this field explicitly as unresolved environment evidence.
+Malformed or duplicate environment blocks produce a collection issue. Existing
+tenant and role permissions, collection budgets, and migration requirements apply.
+
+The network-evidence increment (2026-11-24) reads bounded local shortcut bytes
+containing CommonNetworkRelativeLink. Optional `network_share`, `network_device`,
+and `network_path_suffix` preserve the stored UNC prefix, mapped device name,
+and LinkInfo suffix separately, with no constructed or resolved target path.
+Unicode takes precedence; ANSI-only fields require unambiguous ASCII. Network
+shortcuts remain unsupported for command/hash/IOC assessment, including mixed
+local/network LinkInfo. The agent never queries a mapping, resolves a hostname,
+connects to a share, or opens a target. Existing scan/case tenant boundaries and
+Admin/Analyst/Viewer permissions apply; no additional migration is required.
+
+Only parsed local LinkInfo targets supply executable/argument signals to the
+existing assessment engine. The assessment returns the stored shortcut evidence
+with provenance and status, so tenant-scoped findings and saved case snapshots
+retain it. An encoded PowerShell signal describes configuration, not observed
+execution. The dashboard presents the stored fields and limitations for all
+three roles; write permissions remain unchanged. This increment needs no new
+schema migration beyond `0019_startup_folder_sources`.
+New-entry scoring compares only successfully collected matching folder scopes
+(including SID for user folders); missing, failed, or incompatible scopes
+remain unknown. A missing collector in a legacy report provides no Startup
+Folder evidence. This extends partial T1547.001 coverage, not execution detection.
+
+The dashboard validates raw coverage diagnostics before rendering, including
+coverage retained from invalid collector reports. Malformed records/fields are
+omitted with an explicit warning; valid errors and findings remain inspectable.
+
+The existing tenant-scoped assessment, findings, case evidence, and custom-rule
+flows handle this source. All roles can read their organization's evidence;
+Admin and Analyst can attach findings, and only Admin can publish rules.
+Migration `0019_startup_folder_sources` expands source constraints without
+changing tenant foreign keys. Downgrade requires archiving and removing new-source
+rules and case links first.
+
 Windows scan requests select either full inventory or one collector (Registry,
 Scheduled Tasks, or Services). The requested scope is stored in `scan_type`.
 The gateway dispatches collector-specific jobs only to agents that advertise
@@ -643,6 +719,18 @@ scopes with the rebuilt agent. Registry and Scheduled Tasks finished as
 contained only the requested collector.
 
 ## **10. Recommended Starting Configuration**
+
+On 2026-11-22, the operator-controlled MAT VM completed one full scan with
+Registry (7 entries), Scheduled Tasks (221), Services (263), and Startup Folders
+(0), plus all three existing targeted scopes. Uploads and server assessments
+matched each requested scope. All collectors reported collected with zero
+issues and zero scored findings. Enrollment, authenticated heartbeat, consumed
+invitation replay rejection, and role/tenant access checks passed in a fresh
+isolated test tenant. This used the signed-in Windows account, not a service
+rollout. The operator then reinstalled the VM; its old test credential was
+revoked, evidence preserved, and host test processes stopped. Guest-side
+revocation rejection and manual dashboard confirmation were not completed.
+See [the VM validation record](docs/WINDOWS_VM_E2E_2026-11-22.md).
 
 Initial Deployment Profile
 

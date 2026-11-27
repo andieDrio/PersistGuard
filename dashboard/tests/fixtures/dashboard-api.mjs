@@ -1,4 +1,5 @@
 import { createServer } from "node:http";
+import { createCaseFixtures } from "./case-workspace.mjs";
 
 const endpoint = {
   id: "bca1da67-0a54-48e8-b857-f037a467cf41",
@@ -49,9 +50,29 @@ const taskFinding = {
   artifact_index: 0, reasons: ["Fixture task finding"], path: "\\Maintenance\\Inventory",
   severity: "medium", score: 50, fingerprint: "b".repeat(64),
 };
-const findings = [["services", serviceFinding], ["scheduled_tasks", taskFinding]].map(([source, finding]) => ({
+const startupFinding = {
+  artifact_index: 0, reasons: ["New persistence entry"], path: "C:\\ProgramData\\Fixture\\Startup\\fixture.lnk",
+  severity: "info", score: 10, baseline_status: "new", fingerprint: "c".repeat(64), attack_technique: "T1547.001",
+  shortcut: { status: "parsed", target_path: "C:\\Fixture\\agent.exe", target_source: "link_info",
+    arguments: "--fixture-only", working_directory: "C:\\Fixture" },
+};
+if (process.env.DASHBOARD_SHORTCUT_EVIDENCE === "environment") {
+  startupFinding.shortcut = { status: "unsupported", environment_target: "%SystemRoot%\\System32\\cmd.exe",
+    arguments: "--fixture-only", error: "unresolved_environment_target" };
+}
+if (process.env.DASHBOARD_SHORTCUT_EVIDENCE === "network") {
+  startupFinding.shortcut = { status: "unsupported", network_share: "\\\\files.example.invalid\\share",
+    network_device: "Z:", network_path_suffix: "Tools\\agent.exe",
+    arguments: "--fixture-only", error: "unresolved_network_target" };
+}
+const findings = [["services", serviceFinding], ["scheduled_tasks", taskFinding], ["startup_folders", startupFinding]].map(([source, finding]) => ({
   ...finding, source, scan_job_id: sourceScan.id, scan_created_at: sourceScan.created_at, hostname: endpoint.hostname,
 }));
+const caseFixtures = createCaseFixtures((scanID, source, index) => {
+  if (![sourceScan.id, scheduledScan.id].includes(scanID) || index !== 0) return null;
+  const finding = { services: serviceFinding, scheduled_tasks: taskFinding, startup_folders: startupFinding }[source];
+  return finding ? { ...finding, endpoint_id: endpoint.id, baseline_job_id: null } : null;
+});
 
 async function readJSON(request) {
   try {
@@ -72,12 +93,16 @@ createServer(async (request, response) => {
   if (pathname === "/healthz") return send(200, { status: "ok" });
 
   const authorization = request.headers.authorization;
-  const credentials = /^Bearer dashboard-(admin|analyst|viewer)-[a-f0-9-]+$/.exec(authorization ?? "");
+  const credentials = /^Bearer dashboard-(admin|analyst|viewer)-([a-f0-9-]+)$/.exec(authorization ?? "");
   if (!credentials) return send(401, { detail: "A fixture token is required" });
   const role = credentials[1];
   const isAdmin = role === "admin";
   const currentRule = restoredRules.get(authorization) ?? rule;
   const status = revoked.has(authorization) ? "revoked" : "approved";
+  // Roles sharing the test token suffix share this case workspace. Other suffixes
+  // remain isolated, enabling repeatable manual role and isolation checks.
+  const caseScope = credentials[2];
+  if (await caseFixtures.handle(request, pathname, searchParams, caseScope, role, send, readJSON)) return;
 
   if (request.method === "GET") {
     switch (pathname) {
@@ -125,6 +150,8 @@ createServer(async (request, response) => {
             { code: "read_failed" },
           ] }], assessments: [serviceFinding] },
           scheduled_tasks: { status: "partial", coverage: [{ error: "fixture_coverage_gap" }], assessments: [taskFinding] },
+          startup_folders: { status: "partial", coverage: [{ scope: "common", folder_path: "C:\\ProgramData\\Fixture\\Startup",
+            status: "partial", issues: [{ name: "linked", code: "reparse_point_skipped" }] }], assessments: [startupFinding] },
         },
       });
       case "/api/findings": {
@@ -139,12 +166,19 @@ createServer(async (request, response) => {
       }
       case "/api/scan-targets": return send(200, { can_manage: role !== "viewer", can_onboard: isAdmin,
         endpoints: [{ id: endpoint.id, hostname: endpoint.hostname, last_seen: new Date().toISOString(), connected: true }] });
-      case "/api/workspace": return send(200, {
-        tenant: { name: "Regression tenant", count: 1 },
-        can_manage: role !== "viewer",
-        endpoint_counts: { total: 0, new_installed: 0, connected: 0, disconnected: 0 },
-        endpoints: [],
-      });
+      case "/api/workspace": {
+        const section = searchParams.get("section") ?? "dashboard";
+        const offset = Number(searchParams.get("offset") ?? 0);
+        const query = searchParams.get("case_query") ?? "";
+        if (!Number.isSafeInteger(offset) || offset < 0 || offset > 2147483647 || query.length > 200 || query.includes("\0"))
+          return send(422, { detail: "Invalid case search or offset" });
+        const cases = caseFixtures.snapshot(caseScope, section === "cases" ? query : "", offset);
+        return send(200, { tenant: { name: "Regression tenant", count: 1 }, can_manage: role !== "viewer",
+          ...(section !== "cases" && { endpoint_counts: { total: 0, new_installed: 0, connected: 0, disconnected: 0 }, endpoints: [] }),
+          ...(["dashboard", "cases"].includes(section) && { case_counts: cases.case_counts }),
+          ...(section === "cases" && { cases: cases.cases }),
+        });
+      }
       case "/api/endpoints":
         if (!isAdmin) return send(403, { detail: "Administrator access required" });
         return send(200, searchParams.get("status") === status ? [{ ...endpoint, status }] : []);

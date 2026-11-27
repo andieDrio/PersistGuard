@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
 	"io"
 	"os"
 	"path/filepath"
@@ -59,14 +60,8 @@ func executablePath(command, windowsRoot string) string {
 			break
 		}
 	}
-	if len(path) < 4 || path[1:3] != `:\` || !strings.ContainsRune("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz", rune(path[0])) ||
-		strings.ContainsAny(path[3:], `:<>|"*?`) || !filepath.IsLocal(path[3:]) {
+	if !validLocalInventoryPath(path) {
 		return ""
-	}
-	for _, part := range strings.Split(path[3:], `\`) {
-		if part == "" || strings.TrimRight(part, ". ") != part || strings.ContainsFunc(part, func(r rune) bool { return r < ' ' }) {
-			return ""
-		}
 	}
 	switch strings.ToLower(filepath.Ext(path)) {
 	case ".exe", ".com", ".sys":
@@ -75,21 +70,44 @@ func executablePath(command, windowsRoot string) string {
 	return ""
 }
 
+func validLocalInventoryPath(path string) bool {
+	if len(path) < 4 || path[1:3] != `:\` || !strings.ContainsRune("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz", rune(path[0])) ||
+		strings.ContainsAny(path[3:], `:<>|"*?`) || !filepath.IsLocal(path[3:]) {
+		return false
+	}
+	for _, part := range strings.Split(path[3:], `\`) {
+		if part == "" || strings.TrimRight(part, ". ") != part || strings.ContainsFunc(part, func(r rune) bool { return r < ' ' }) {
+			return false
+		}
+	}
+	return true
+}
+
 func openLocalExecutable(path string) *os.File {
+	file, _ := openLocalInventoryPath(path, false)
+	return file
+}
+
+// Open a physical local volume without following any reparse point in the path.
+// Directory enumeration then uses this handle, rather than reopening the DOS path.
+func openLocalInventoryPath(path string, directory bool) (*os.File, error) {
+	if !validLocalInventoryPath(path) {
+		return nil, errors.New("unsupported_local_path")
+	}
 	// Resolve only a physical volume mapping. Use the native volume device for the
 	// open so a drive letter remap or a junction cannot send the read elsewhere.
 	drive, _ := windows.UTF16PtrFromString(path[:2])
 	var target [512]uint16
 	if _, err := windows.QueryDosDevice(drive, &target[0], uint32(len(target))); err != nil {
-		return nil
+		return nil, err
 	}
 	device := windows.UTF16ToString(target[:])
 	if !localVolumeDevice.MatchString(device) {
-		return nil
+		return nil, errors.New("unsupported_local_path")
 	}
 	name, err := windows.NewNTUnicodeString(device + path[2:])
 	if err != nil {
-		return nil
+		return nil, err
 	}
 	var attributes windows.OBJECT_ATTRIBUTES
 	attributes.Length = uint32(unsafe.Sizeof(attributes))
@@ -97,17 +115,23 @@ func openLocalExecutable(path string) *os.File {
 	attributes.Attributes = windows.OBJ_CASE_INSENSITIVE | windows.OBJ_DONT_REPARSE
 	var handle windows.Handle
 	var status windows.IO_STATUS_BLOCK
+	options := uint32(windows.FILE_NON_DIRECTORY_FILE | windows.FILE_SYNCHRONOUS_IO_NONALERT)
+	share := uint32(windows.FILE_SHARE_READ)
+	if directory {
+		options = windows.FILE_DIRECTORY_FILE | windows.FILE_SYNCHRONOUS_IO_NONALERT
+		share |= windows.FILE_SHARE_WRITE | windows.FILE_SHARE_DELETE
+	}
 	if err := windows.NtCreateFile(&handle, windows.FILE_GENERIC_READ, &attributes, &status, nil, 0,
-		windows.FILE_SHARE_READ, windows.FILE_OPEN, windows.FILE_NON_DIRECTORY_FILE|windows.FILE_SYNCHRONOUS_IO_NONALERT, 0, 0); err != nil {
-		return nil
+		share, windows.FILE_OPEN, options, 0, 0); err != nil {
+		return nil, err
 	}
 	var info windows.ByHandleFileInformation
 	if err := windows.GetFileInformationByHandle(handle, &info); err != nil ||
 		info.FileAttributes&(windows.FILE_ATTRIBUTE_REPARSE_POINT|windows.FILE_ATTRIBUTE_OFFLINE) != 0 {
 		windows.CloseHandle(handle)
-		return nil
+		return nil, errors.New("unavailable_local_file")
 	}
-	return os.NewFile(uintptr(handle), path)
+	return os.NewFile(uintptr(handle), path), nil
 }
 
 func (h *executableHasher) hashExecutable(ctx context.Context, command string) string {

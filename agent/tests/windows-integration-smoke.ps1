@@ -3,7 +3,7 @@
 .SYNOPSIS
   Read-only Windows agent integration smoke test (no enrollment or network writes).
 .DESCRIPTION
-  Runs Go unit tests, checks local agent configuration, and exercises the three
+  Runs Go unit tests, checks local agent configuration, and exercises the four
   Windows persistence collectors through the combined inventory command.
   Never prints inventory entries or credentials. Fails on malformed output.
 #>
@@ -57,7 +57,7 @@ try {
     if ($report.status -notin @('collected', 'partial', 'error')) {
         throw 'Unexpected aggregate inventory status.'
     }
-    foreach ($source in @('registry', 'scheduled_tasks', 'services')) {
+    foreach ($source in @('registry', 'scheduled_tasks', 'services', 'startup_folders')) {
         $collector = $report.collectors.$source
         if ($null -eq $collector -or $collector.status -notin @('collected', 'partial', 'error')) {
             throw "Missing or invalid collector status: $source."

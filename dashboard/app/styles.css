@@ -197,6 +197,10 @@ tbody tr:hover { background: #f5f9f6; }
 .points, .finding small { color: #5b6c63; font-size: 10px; }
 .finding .attack-context { display: block; margin-top: 4px; }
 .finding .attach-finding-button { margin-top: 8px; min-height: 28px; padding: 4px 7px; }
+.shortcut-evidence { margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--line); }
+.shortcut-evidence dl { margin: 8px 0; display: grid; gap: 8px; font-size: 12px; }
+.shortcut-evidence dt { color: var(--muted); }
+.shortcut-evidence dd { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
 .case-evidence-dialog { width: min(600px, calc(100% - 30px)); }
 .case-evidence-list { display: grid; gap: 8px; }
 .finding strong, .coverage-item strong { font-size: 11px; font-weight: 690; }

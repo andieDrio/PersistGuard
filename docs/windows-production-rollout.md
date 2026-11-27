@@ -67,6 +67,12 @@ $candidateHash = (Get-FileHash -LiteralPath $candidate -Algorithm SHA256).Hash
 
 ## Roll out the control plane and canary
 
+- [ ] For agents with Startup Folder inventory, apply `0019_startup_folder_sources`
+  and deploy the new backend, gateway, and dashboard before the agent. Old
+  gateways reject four-collector full reports. Existing three-collector reports
+  remain supported by the new control plane. Verify folder coverage under the
+  actual service account; see [Startup Folder coverage](STARTUP_FOLDER_COVERAGE.md).
+
 - [ ] If the target environment predates targeted scans, apply the PostgreSQL migrations for the release. Confirm `0016_targeted_scans` is applied before the new backend and gateway serve targeted jobs. Verify gateway mTLS and full inventory uploads from an existing agent before enabling the dashboard's targeted scopes. Deploy the dashboard for the same release. [PostgreSQL migrations](../README.md#apply-the-postgresql-migration)
 - [ ] Before each agent upgrade, verify the intended endpoint is approved and recently connected, let any active scan finish, and confirm that the service is `Running`. Run a full baseline scan under the service account. Keep the scan ID and collector coverage for comparison. Set `$currentAgentPath` to the executable from the service's registered `ImagePath`.
 - [ ] Record the original SHA-256, then apply the verified candidate. Verify the backed-up and installed bytes and save the backup path and original SHA-256 for rollback.

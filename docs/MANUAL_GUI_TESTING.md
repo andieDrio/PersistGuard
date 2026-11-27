@@ -1,0 +1,206 @@
+# Manual browser test with fixture data
+
+Use this when you want to run a command in your own PowerShell terminal and
+click through the dashboard yourself. The server stays running until Ctrl+C;
+no automated browser actions run. This is a local fixture environment, not
+live endpoint telemetry. No database, agent credentials, or identity-provider
+account is required.
+
+## Start
+
+From your own PowerShell terminal:
+
+```powershell
+Set-Location C:\Users\APM\Desktop\PersistGuard\dashboard
+npm run test:manual
+```
+
+Run `npm ci` first if dependencies are missing. Expected: a successful build
+followed by `MANUAL GUI TEST READY`. The launcher binds a fixture API to
+`127.0.0.1:3425` and the dashboard to `127.0.0.1:3426`. It refuses occupied
+ports instead of reusing another server. Leave the terminal open. Do not run
+Playwright or another dashboard build in this checkout at the same time.
+
+Open this address in your normal browser:
+
+[Startup Folder source scan](http://127.0.0.1:3426/#scan-history?scan=9d0be757-f8b9-4cbe-856e-dff4ba0c4e95&source=startup_folders&artifact=0)
+
+Click **Connect API**, enter a test-only token, then click **Connect API** in
+the dialog:
+
+| Role | Test-only token |
+| --- | --- |
+| Admin | `dashboard-admin-deadbeef` |
+| Analyst | `dashboard-analyst-deadbeef` |
+| Viewer | `dashboard-viewer-deadbeef` |
+
+These strings work only with the local fixture API. For cases, tokens with the
+same suffix (`deadbeef` above) share one test workspace across roles. A different
+suffix uses an isolated case workspace. This is a local test convention, not
+production authentication. API-connected and live-session
+labels indicate an API connection; in this lab its data is fixtures. Reloading
+the browser clears the token, so reconnect after reloading. To switch roles,
+click **API connected → Disconnect**, then connect with another role token.
+
+## Checks and expected results
+
+For the unresolved environment-target increment, stop the previous manual server
+with Ctrl+C, then run this alternative from the dashboard folder:
+
+```powershell
+npm run test:manual:environment
+```
+
+Use the same browser URL and role tokens above. Expected: **Environment target
+(unresolved)** is `%SystemRoot%\System32\cmd.exe`, its source is **Shell Link
+EnvironmentVariableDataBlock**, and parse status remains **unsupported**. The page
+explains that variables were not expanded or assessed as a command. Follow the
+case workflow below: the saved snapshot must retain that exact unexpanded value.
+Coverage stays Partial. This is fixture data; no environment target is executed.
+
+For stored network evidence, stop the previous manual server with Ctrl+C and run:
+
+```powershell
+npm run test:manual:network
+```
+
+Use the same source-scan link and test tokens. Expected: parse status
+**unsupported**, **Network share (stored)** `\\files.example.invalid\share`,
+**Mapped device (stored)** `Z:`, and **Network path suffix (stored)**
+`Tools\agent.exe`. **Network source** names CommonNetworkRelativeLink / LinkInfo.
+The text explains that no network connection or mapping lookup occurred and
+the fields were not assessed as a command. No clickable network link is rendered.
+Create/attach/review a case as below; its snapshot must preserve all three fields.
+Viewer can read the saved evidence but cannot attach or edit. These are synthetic
+strings, and no share or endpoint is contacted. Restarting resets fixture cases.
+
+1. **Baseline:** Source scan `#9d0be757` displays exactly **No baseline** without
+   garbled dash characters. A saved baseline ID still displays its first eight
+   characters prefixed by `#`.
+2. **Evidence:** **New persistence entry**, the fixture `.lnk` path, and
+   **T1547.001** appear. **Stored shortcut evidence** shows status `parsed`,
+   target `C:\Fixture\agent.exe`, arguments `--fixture-only`, working directory
+   `C:\Fixture`, and source **Shell Link LinkInfo**. The page states that the
+   target was not resolved, opened, hashed, or executed.
+3. **Coverage:** Click **Coverage** and scroll its content. **Startup Folders**
+   shows **Partial**, the common fixture path, collection limits, and
+   **linked · Reparse point skipped**.
+4. **Admin:** **Attach to case** appears on the finding. Open **Rules and
+   Detection → New rule** and choose **Startup Folders** in **Source**.
+5. **Analyst:** **Attach to case** appears; **New rule** is unavailable.
+6. **Viewer:** **Attach to case** and **New rule** are unavailable.
+7. **Mobile:** Set a 390 px viewport in browser developer tools. Evidence and
+   coverage remain reachable by scrolling without horizontal page overflow;
+   navigation and the locked footer remain usable.
+8. **Connection prompt:** Disconnect and open **Connect API**. The prompt reads
+   `Enter a linked account's API access token.` without garbled characters.
+
+The fixture API implements case creation, status changes, finding attachment,
+saved evidence review, and selected regression actions. Rule creation/publication
+and agent scan execution still require a configured backend and test endpoint.
+Main Scan history starts empty in this fixture; use the source-scan link above
+or **Findings** to open the saved scan.
+
+## Manual case workflow
+
+With the launcher running and Admin or Analyst connected:
+
+1. Open **Cases**. Enter `Shortcut investigation` in **Case title**, then click
+   **Create case**. Expected: **Case created.** and a card in **New**.
+2. Open **Findings**, find **New persistence entry**, and follow its source-scan
+   link. Expected: the `.lnk` finding and **Stored shortcut evidence**.
+3. Click **Attach to case**. Search for `Shortcut investigation`, select that
+   case, and click **Attach finding**. Expected: **Finding attached to Shortcut
+   investigation.** The dialog closes only after the API confirms success.
+4. Open **Cases → Evidence** for that case. Expected: one saved finding, the
+   source scan ID, shortcut target/arguments, and an **Attached** timestamp with
+   a timezone. Repeating the same attachment preserves that single snapshot.
+5. Close the evidence dialog and change the case status to **Resolved**.
+   Expected: **Case status updated.** and the card moves to **Resolved**.
+6. Disconnect and reconnect with `dashboard-viewer-deadbeef`. Open **Cases**.
+   Expected: the same case and saved evidence are readable; **Create case**,
+   case status editing, and **Attach to case** are unavailable.
+
+If case options or evidence fail to load temporarily, use **Retry cases** or
+**Retry evidence**. A changed finding reference displays a conflict message;
+close the attach dialog, refresh the scan, and re-open it. Saved evidence is
+never replaced by a retry. Fixture isolation is checked with another token
+suffix in the automated tests.
+
+All case changes here are in-memory fixtures. This does not establish real
+endpoint detection or production database/audit verification.
+
+## Stop and reset
+
+Press **Ctrl+C** in the launcher terminal to stop both servers. Restarting
+`npm run test:manual` resets fixture actions. No production database or real
+endpoint is contacted.
+
+## Automated verification
+
+The Baseline display is checked for Admin, Analyst, and mobile Viewer:
+
+```powershell
+Set-Location C:\Users\APM\Desktop\PersistGuard\dashboard
+npm run test:e2e -- tests/startup-folders.spec.ts --workers=1
+```
+
+Expected: **15 passed** (three local-target role checks, three environment-evidence
+role checks, three network-evidence role checks, three malformed-coverage role
+checks, plus unsupported, malformed, and legacy shortcut evidence).
+Stop the manual server before running this command.
+
+For the create → attach → review → resolve workflow:
+
+```powershell
+npm run test:e2e -- tests/case-workflow.spec.ts --workers=1
+```
+
+Expected: **5 passed**, covering Admin/Analyst desktop/mobile flows, Viewer and
+workspace boundaries, retry/conflict handling, and server-owned evidence.
+
+Verified on 2026-11-20: typecheck and all 32 dashboard browser tests passed.
+The manual launcher successfully built and started both loopback servers;
+proxied assessment and rule-permission checks passed for all three fixture
+roles. A second launcher refused occupied ports. Ctrl+C stopped both servers
+and freed ports 3425/3426. Desktop/mobile screenshots show **No baseline**.
+
+On 2026-11-22, the case workflow increment passed typecheck, all 37 dashboard
+browser tests, and nine production backend case/shortcut checks against a
+disposable PostgreSQL database. Admin desktop and Analyst mobile evidence
+screenshots were reviewed. Fixture checks cover shared-role reads, isolated
+workspaces, Viewer denials, duplicate/conflicting references, ignored client
+evidence values, and retry recovery. The disposable database was stopped after
+verification. This extends manual test coverage; it does not validate live
+endpoint collection or production deployment.
+
+On 2026-11-24, network evidence passed all 43 browser tests in an isolated
+dashboard copy, typecheck, the Windows agent suite, parser fuzzing, Linux build,
+and all 56 backend tests with disposable PostgreSQL. Network-mode manual launcher
+proxy, case snapshot, and Viewer reads were verified with synthetic strings on
+alternate ports, preserving the existing user-run manual server. Desktop/mobile
+screenshots were reviewed. This does not establish network target reachability
+or execution detection.
+
+On 2026-11-27, the user ran `npm run test:manual:network` in their own
+PowerShell/browser session. Screenshots confirmed attachment to the `Test Only`
+case and its saved share `\\files.example.invalid\share`, mapped device `Z:`,
+suffix `Tools\agent.exe`, `unsupported` status, source provenance, and SGT
+attachment timestamp. After reconnecting as Viewer, the user confirmed that
+`Test Only` remained visible and the Create case form was absent. A read-only
+Viewer API check also returned the matching saved network snapshot with
+`can_manage=false`. The user's server remained running. This verifies the local
+fixture case workflow; it does not establish actual VM collection or live share
+access. Separate manual checks for Analyst, duplicate attachment, and Viewer
+status-edit/attach controls were not confirmed in this session; their automated
+coverage remains recorded above.
+
+Pre-commit review on 2026-11-27 found that raw malformed coverage diagnostics
+could crash the Coverage tab. A Viewer regression reproduced the failure before
+the fix. The renderer now validates coverage/issue arrays and string fields,
+retains valid diagnostics and findings, and explicitly warns about malformed
+details. All 46 browser tests passed, including the three role regressions;
+desktop/mobile screenshots were reviewed. The 56 backend tests with PostgreSQL,
+agent/gateway tests, typecheck, migration/model consistency, and whitespace checks
+also passed. No commit was made by the review, and the user's manual server was
+left running.

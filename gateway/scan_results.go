@@ -32,8 +32,20 @@ func scanResultStatus(payload []byte) (status, scanType string) {
 		"services": "persistence_services_scan",
 	}
 	count := len(report.Collectors)
-	if count != 1 && count != len(sources) {
+	_, hasStartupFolders := report.Collectors["startup_folders"]
+	if count != 1 && count != len(sources) && !(count == len(sources)+1 && hasStartupFolders) {
 		return "", ""
+	}
+	if hasStartupFolders {
+		if count != len(sources)+1 {
+			return "", ""
+		}
+		for required := range sources {
+			if _, present := report.Collectors[required]; !present {
+				return "", ""
+			}
+		}
+		sources["startup_folders"] = "persistence_full_scan"
 	}
 	scanType = "persistence_full_scan"
 	readable, complete := 0, 0

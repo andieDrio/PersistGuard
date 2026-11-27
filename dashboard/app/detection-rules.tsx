@@ -4,7 +4,7 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Download, FlaskConical, Plus, RefreshCw, Upload, X } from "lucide-react";
 import { readAPI } from "./api";
 
-const sources = { registry: "Startup Registry", scheduled_tasks: "Scheduled Tasks", services: "Windows Services" };
+const sources = { registry: "Startup Registry", scheduled_tasks: "Scheduled Tasks", services: "Windows Services", startup_folders: "Startup Folders" };
 const fields = { command: "Command", path: "Artifact path" };
 type Definition = { name: string; source: keyof typeof sources; field: keyof typeof fields; pattern: string; score: number };
 type Rule = Definition & { id: string; revision: number; enabled: boolean; tested: boolean; draft_version: number; published_version: number | null };

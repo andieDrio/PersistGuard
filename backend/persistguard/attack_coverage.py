@@ -18,9 +18,9 @@ class CoverageEvidence:
 
 EVIDENCE = {
     ("D", "Registry Run Keys/Startup Folder", "T1547.001"): CoverageEvidence(
-        "Run and RunOnce Registry inventory. Startup Folder inventory is pending.",
-        "New-entry scoring for comparable HKLM Run and RunOnce scopes. HKCU lacks a comparable user identity.",
-        "Fixture tests cover a new HKLM entry, an existing entry, and unavailable baseline scopes.",
+        "Run/RunOnce Registry and current-user/common Startup Folder inventory, including stored shortcut LinkInfo targets, arguments, unresolved environment targets, and network share/device/suffix fields. Other user profiles and target execution are not collected.",
+        "New-entry scoring for comparable HKLM Registry and Startup Folder scopes, plus command assessment for parsed local shortcut targets. User folder comparison requires a SID; HKCU Registry lacks one.",
+        "Fixtures cover new/existing entries, collection gaps, legacy reports, stored shortcut commands, unresolved environment/network evidence without command signals, malformed files, and case snapshots. Windows-generated local shortcut interoperability and parser fuzz checks passed. No execution detection is claimed.",
     ),
     ("D", "Scheduled task persistence", "T1053.005"): CoverageEvidence(
         "Read-only Windows Scheduled Task inventory.",

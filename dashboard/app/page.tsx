@@ -14,6 +14,7 @@ import { ScanScheduleHistory, ScanSchedules } from "./scan-schedules";
 import { activeStatuses, parseScanLink, previewAssessment, previewJobs, scanScheduleHistoryHref, scanTypeLabel, sourceNames, terminalStatuses,
   type Assessment, type Collector, type Finding, type Job, type ScanFindingTarget, type ScanLinkTarget } from "./scan-data";
 import { sections, WorkspaceSection } from "./workspace";
+import { ShortcutEvidence } from "./shortcut-evidence";
 
 const pageSize = 7;
 const batchSize = 100;
@@ -41,10 +42,33 @@ function Badge({ status }: { status: string }) {
 }
 
 function CollectorCoverage({ source, collector }: { source: string; collector: Collector }) {
-  const messages = collector.coverage.flatMap(({ error, issues }) => [
+  // Invalid collector reports may retain raw coverage for diagnostics. Validate
+  // those values at the display boundary so one bad record cannot hide the scan.
+  const record = (value: unknown): value is Record<string, unknown> =>
+    value !== null && typeof value === "object" && !Array.isArray(value);
+  const raw: unknown = collector.coverage;
+  let malformed = !Array.isArray(raw);
+  const text = (value: unknown) => {
+    if (value == null) return "";
+    if (typeof value === "string") return value;
+    malformed = true;
+    return "";
+  };
+  const coverage = (Array.isArray(raw) ? raw : []).flatMap(item => {
+    if (!record(item)) { malformed = true; return []; }
+    const issues = (Array.isArray(item.issues) ? item.issues : []).flatMap(issue => {
+      if (!record(issue)) { malformed = true; return []; }
+      return [{ code: text(issue.code), name: text(issue.name), operation: text(issue.operation) }];
+    });
+    if (item.issues != null && !Array.isArray(item.issues)) malformed = true;
+    return [{ scope: text(item.scope), status: text(item.status), folder_path: text(item.folder_path),
+      user_sid: text(item.user_sid), error: text(item.error), issues }];
+  });
+  const messages = coverage.flatMap(({ error, issues }) => [
     error && label(error),
     ...(issues ?? []).map(({ code, name, operation }) => {
       const reason = code && label(code);
+      if (source === "startup_folders") return [name, reason].filter(Boolean).join(" · ");
       if (source !== "services") return reason;
       const action = operation && (serviceOperations.get(operation) ?? label(operation));
       return [name, action, reason].filter(Boolean).join(" · ");
@@ -52,6 +76,13 @@ function CollectorCoverage({ source, collector }: { source: string; collector: C
   ]);
   return <div className="coverage-item">
     <div><strong>{sourceNames[source] ?? label(source)}</strong><Badge status={collector.status} /></div>
+    {source === "startup_folders" && <>
+      <p>Current account and common Startup folders only. Supported shortcut fields are read from the file; targets are not resolved or accessed. Other user profiles are not collected.</p>
+      {coverage.map(item => [item.scope && label(item.scope), item.status && label(item.status),
+        item.folder_path, item.user_sid && `SID ${item.user_sid}`].filter(Boolean).join(" · "))
+        .filter(Boolean).map((detail, index) => <p key={index}>{detail}</p>)}
+    </>}
+    {malformed && <p>Some coverage details are malformed and could not be displayed.</p>}
     {collector.error && <p>{collector.error}</p>}
     {messages.filter(Boolean).map((message, index) => <p key={index}>{message}</p>)}
   </div>;
@@ -87,14 +118,14 @@ function ScanDetail({ job, assessment, pending, error, cancel, attach, target }:
         <div><dt>Endpoint</dt><dd className="mono endpoint-detail" title={job.endpoint_id}>{job.endpointLabel ?? shortId(job.endpoint_id)}</dd></div>
         <div><dt>Type</dt><dd>{scanTypeLabel(job.scan_type)}</dd></div>
         {job.schedule_id && <div><dt>Trigger</dt><dd>Recurring schedule</dd></div>}
-        <div><dt>Baseline</dt><dd className={assessment?.baseline_job_id ? "mono" : ""}>{assessment?.baseline_job_id ? `#${shortId(assessment.baseline_job_id)}` : "â€”"}</dd></div>
+        <div><dt>Baseline</dt><dd className={assessment?.baseline_job_id ? "mono" : ""}>{assessment?.baseline_job_id ? `#${shortId(assessment.baseline_job_id)}` : "No baseline"}</dd></div>
       </dl>
       {cancel && <div className="detail-actions"><button className="button cancel-button" type="button" onClick={cancel}>Cancel scan</button></div>}
       <div className="detail-tabs" role="group" aria-label="Scan detail view">
         <button type="button" className={tab === "findings" ? "current" : ""} aria-pressed={tab === "findings"} onClick={() => setTab("findings")}>Findings <span>{findings.length}</span></button>
         <button type="button" className={tab === "coverage" ? "current" : ""} aria-pressed={tab === "coverage"} onClick={() => setTab("coverage")}>Coverage</button>
       </div>
-      {pending ? <p className="detail-note" role="status">Loading assessmentâ€¦</p> : error ? <p className="detail-note" role="alert">{error}</p> : !assessment ?
+      {pending ? <p className="detail-note" role="status">Loading assessment...</p> : error ? <p className="detail-note" role="alert">{error}</p> : !assessment ?
         <p className="detail-note">{job.status === "canceled" ? "This scan was canceled before dispatch." :
           job.status === "queued" ? "Waiting for the Windows agent to pick up this scan." :
             "Results will appear after the agent uploads the inventory."}</p> : tab === "findings" ? <>
@@ -123,10 +154,13 @@ function ScanDetail({ job, assessment, pending, error, cancel, attach, target }:
             <strong>{finding.reasons.join(" · ")}</strong><p title={finding.path}>{finding.path}</p>
             <small>{sourceNames[finding.source] ?? label(finding.source)}{finding.baseline_status === "new" ? " · New since baseline" : ""}</small>
             {finding.attack_technique && <small className="attack-context">ATT&amp;CK context · {finding.attack_technique}</small>}
+            <ShortcutEvidence evidence={finding.shortcut} />
             {attach && finding.fingerprint && <button className="button attach-finding-button" type="button" onClick={() => attach(finding)}>Attach to case</button>}
           </div>)}
         </div></> : <div className="detail-content">
           {collectors.map(([source, collector]) => <CollectorCoverage key={source} source={source} collector={collector} />)}
+          {job.scan_type === "persistence_full_scan" && !assessment.collectors.startup_folders &&
+            <p className="detail-note">Startup Folder inventory is unavailable for this scan. Upgrade the Windows agent and run a new full scan.</p>}
         </div>}
     </>}
   </aside>;
@@ -204,7 +238,7 @@ function SourceScan({ target, token, endpoints, notice, attach }: {
     {!target ? <p className="api-error" role="alert">This source scan link is invalid.</p> :
       !token ? <p className="panel section-note">Connect the API to open this source scan.</p> :
       issue && !loaded ? <p className="api-error" role="alert">{issue}</p> :
-      !loaded || !job ? <p className="panel section-note" role="status">Loading source scanâ€¦</p> :
+      !loaded || !job ? <p className="panel section-note" role="status">Loading source scan...</p> :
       <ScanDetail job={job} target={target.finding} assessment={loaded.assessment} pending={false} error={loaded.error}
         attach={attach ? finding => attach(job.id, finding) : undefined} />}
   </main>;
@@ -487,7 +521,7 @@ export default function Page() {
               </tr>)}</tbody></table>
               {!items.length && <div className="empty"><ClipboardList size={24} /><strong>{jobs.length ? "No matching scans" : "No scans yet"}</strong><p>{jobs.length ? "Try a different search or status filter." : "Queued scans will appear here."}</p></div>}
             </div>
-            <footer className="pagination"><span>{items.length ? `${currentPage * pageSize + 1}â€“${currentPage * pageSize + items.length} of ${filtered.length}` : "0 scans"}</span><div>
+            <footer className="pagination"><span>{items.length ? `${currentPage * pageSize + 1}\u2013${currentPage * pageSize + items.length} of ${filtered.length}` : "0 scans"}</span><div>
               {live && hasOlder && <button type="button" className="button" disabled={loading} onClick={() => void loadJobs(token, "older")}>Load older</button>}
               <button className="button icon-button" type="button" aria-label="Previous page" disabled={currentPage === 0} onClick={() => setPage(currentPage - 1)}><ArrowLeft size={15} /></button>
               <button className="button icon-button" type="button" aria-label="Next page" disabled={currentPage === lastPage} onClick={() => setPage(currentPage + 1)}><ArrowRight size={15} /></button>
@@ -504,12 +538,12 @@ export default function Page() {
       if (!live) { listRequest.current?.abort(); setLoading(false); }
       dialog.current?.querySelector("form")?.reset();
     }}>
-      <div className="dialog-title"><div><h2>{live ? "API connected" : "Connect to PersistGuard"}</h2><p>{live ? "This browser session is using live scan data." : "Enter a linked accountâ€™s API access token."}</p></div>
+      <div className="dialog-title"><div><h2>{live ? "API connected" : "Connect to PersistGuard"}</h2><p>{live ? "This browser session is using live scan data." : "Enter a linked account's API access token."}</p></div>
         <button className="button icon-button" type="button" aria-label="Close" onClick={() => dialog.current?.close()}><X size={17} /></button></div>
       {live ? <button type="button" className="button" onClick={() => { disconnect(); dialog.current?.close(); }}>Disconnect</button> : <form onSubmit={connect}>
         <label htmlFor="api-token">Access token</label><input id="api-token" type="password" name="token" required autoComplete="off" />
         {dialogIssue && <p role="alert" className="api-error">{dialogIssue}</p>}
-        <button type="submit" className="button primary" disabled={loading}>{loading ? "Connectingâ€¦" : "Connect API"}</button>
+        <button type="submit" className="button primary" disabled={loading}>{loading ? "Connecting..." : "Connect API"}</button>
       </form>}
     </dialog>
     {scanAction && <ScanControlDialog action={scanAction} token={token} close={() => setScanAction(null)} onSaved={saveScan} />}
