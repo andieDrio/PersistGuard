@@ -50,6 +50,10 @@ technique definitions in the [MITRE Enterprise Matrix](https://attack.mitre.org/
   live provider entitlement validation remains pending. This is partial threat
   intelligence enrichment, not STIX/TAXII ingestion, execution detection, or a
   malware verdict. See [connector setup and evidence](docs/VIRUSTOTAL_INTEGRATION.md).
+  A fresh Windows VM subsequently completed four-collector inventory and supplied
+  executable hashes; live hash-reference role and tenant boundaries passed.
+  Independent guest hash comparison and real provider validation remain pending.
+  [Live validation record](docs/WINDOWS_VIRUSTOTAL_LIVE_VALIDATION_2026-11-28.md).
 - Analytics: cross-domain correlation, behavioral analysis, UEBA, risk scoring.
 - Investigation: unified incidents, entity graph, timelines, historical search.
 - Threat hunting: advanced queries and ATT&CK-based hypotheses.

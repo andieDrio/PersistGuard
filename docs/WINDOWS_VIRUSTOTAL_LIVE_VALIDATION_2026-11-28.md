@@ -1,7 +1,7 @@
 # Windows VM and VirusTotal live validation — 2026-11-28
 
-Status: fresh host stack verified; VM enrollment and certificate approval completed.
-VM mTLS identity/heartbeat, inventory scans, and live provider requests remain pending.
+Status: fresh VM enrollment, approval, authenticated heartbeat, and full inventory
+completed. Guest-side file-hash comparison and real VirusTotal requests remain pending.
 The operator confirmed the new VM is running and signed in, and will operate
 guest PowerShell and the browser. The previous VM enrollment is not reused.
 
@@ -58,7 +58,43 @@ the exact pending endpoint before issuing its client certificate at 09:41 SGT.
 - Reported hostname: `DESKTOP-ITDE5J2`; guest account MAT, displayed FLARE-VM prompt.
 - Approval timestamp: `2026-11-28T01:41:27.320905+00:00`.
 - The certificate is prepared for the guest helper's download step. Successful
-  identity and heartbeat have not yet been claimed.
+  identity and heartbeat were subsequently confirmed by the guest Watch output
+  and the live scan-target API, which reported `connected=true`.
+
+## Live scan and hash-boundary evidence
+
+The operator ran Watch and provided its successful identity/heartbeat screenshot.
+The host verified recent authenticated gateway activity and queued one read-only
+full scan. It completed without changing endpoint persistence configuration.
+
+Scan ID: `f9908424-ad51-4c94-817f-90e0517ffaee`.
+
+| Collector | Status | Entries | Artifacts with executable hashes | Scored findings |
+| --- | --- | --- | --- | --- |
+| Registry | Collected | 7 | 6 | 0 |
+| Windows Services | Collected | 269 | 269 | 0 |
+| Scheduled Tasks | Collected | 165 | 75 | 0 |
+| Startup Folders | Collected | 0 | 0 | 0 |
+
+Every reported coverage scope was Collected. The result and assessment both
+contained exactly the four requested collectors and the enrolled endpoint ID.
+The reported native System32 `svchost.exe` hash was selected from services
+artifact index 0 for guest-side comparison:
+`b0b36bff7ae4057f687d839cd4b3d81159ab646f1ee1b22106a927e93decbb61`.
+This is collected telemetry; an independent `Get-FileHash` comparison inside the
+VM has not yet been received. Its initial reputation cache status is `not_cached`.
+
+Live checks against this actual scan/hash returned Admin/Analyst/Viewer cache
+reads HTTP 200, denied Viewer lookup HTTP 403, and other-tenant cache read HTTP
+404. Replaying the consumed enrollment invitation with another valid CSR was
+rejected HTTP 401. No provider lookup was made by these checks.
+
+Observed UI limit: Findings and source-scan finding cards display scored
+assessments only. This scan has zero scored findings, so its collected hashes
+cannot currently be opened using a VirusTotal button in those views. Do not
+invent scores or modify persistence to make a button appear. The authorized
+hash-reference API can still validate this collected hash. A future inventory
+hash browser would improve the GUI workflow for unscored entries.
 
 ## Resume on this host
 
@@ -69,7 +105,7 @@ and must remain outside Git. These local assets do not transfer with a clone.
 Supervisor PID files and readiness summaries are in
 `.venv/virustotal-vm-20261128/`; never print or paste its secret-state files.
 
-Next, in the **VM's** PowerShell terminal:
+The watcher is running. If it stops, restart it in the **VM's** PowerShell terminal:
 
 ```powershell
 Set-Location (Join-Path $env:LOCALAPPDATA 'PersistGuard-VT-VM-20261128')
@@ -79,8 +115,25 @@ Set-Location (Join-Path $env:LOCALAPPDATA 'PersistGuard-VT-VM-20261128')
 Expected: the helper downloads the issued public certificate, verifies the
 enrolled endpoint/organization identity, sends an authenticated heartbeat, and
 prints that it is watching for read-only inventory scans. Leave that terminal
-open. The host can then verify Connected status and queue a full scan using the
-normal authenticated scan API. No persistence settings should be changed.
+open. Connected status and the first full scan are already verified above.
+No persistence settings should be changed.
+
+The immediate next step is an independent hash comparison in a second VM
+PowerShell terminal, leaving the watcher open:
+
+```powershell
+$vtExecutable = Join-Path $env:windir 'System32\svchost.exe'
+if ([Environment]::Is64BitOperatingSystem -and -not [Environment]::Is64BitProcess) {
+    $vtExecutable = Join-Path $env:windir 'Sysnative\svchost.exe'
+}
+$vtActualHash = (Get-FileHash -LiteralPath $vtExecutable -Algorithm SHA256).Hash.ToLowerInvariant()
+$vtActualHash -eq 'b0b36bff7ae4057f687d839cd4b3d81159ab646f1ee1b22106a927e93decbb61'
+```
+
+Expected: `True`. A mismatch must be investigated before interpreting the
+reputation lookup. After a match, configure and test the real provider key in
+the live integration page, then perform one explicit hash-reference API lookup
+and verify fresh-cache reuse. No provider key should be sent in chat.
 
 The live host dashboard is `http://127.0.0.1:3446` (the synthetic dashboard is on
 3426). To connect as the test Admin, copy the live access token locally in
@@ -115,12 +168,11 @@ November 22 package, invitation, certificate, or device-state directory.
 
 1. Completed: start the fresh control plane and verify health, migration, and
    secret storage. Guest download and enrollment connectivity also succeeded.
-2. Completed: pinned ZIP delivery, fresh enrollment, and certificate approval.
-   Remaining: verify guest mTLS identity and heartbeat using the Watch step.
-3. Run read-only inventory. Choose a reported local executable hash and compare
-   it with `Get-FileHash` on that same VM. Do not modify persistence settings or
-   fabricate detection scores to force a finding. A clean scan can have no
-   scored findings; record any resulting dashboard workflow limitation.
+2. Completed: pinned ZIP delivery, fresh enrollment, certificate approval,
+   guest mTLS identity, and authenticated heartbeat.
+3. Completed: full read-only inventory and collected-hash selection. Remaining:
+   compare the selected hash with `Get-FileHash` in that same VM. The unscored
+   inventory GUI limitation is recorded above.
 4. Configure the real provider key only in the live API Integration page. Verify
    authenticated provider access and one collected-hash lookup, then cache reuse.
 5. Check Viewer cached access and denied writes, other-tenant isolation, and
