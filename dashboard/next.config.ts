@@ -9,6 +9,8 @@ const config: NextConfig = {
   async rewrites() {
     return [
       { source: "/pg-api/alerts", destination: `${api}/api/alerts` },
+      { source: "/pg-api/alerts/suppression-settings", destination: `${api}/api/alerts/suppression-settings` },
+      { source: "/pg-api/alerts/:id/suppressed", destination: `${api}/api/alerts/:id/suppressed` },
       { source: "/pg-api/alerts/:id", destination: `${api}/api/alerts/:id` },
       { source: "/pg-api/iocs", destination: `${api}/api/iocs` },
       { source: "/pg-api/iocs/:id", destination: `${api}/api/iocs/:id` },

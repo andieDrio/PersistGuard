@@ -142,7 +142,13 @@ def list_alerts(user:Reader,session:DB,response:Response,
         .order_by(DetectionAlert.created_at.desc(),DetectionAlert.id.desc()).offset(offset).limit(25))
     # Processor timestamps come from persisted receipts; GET never generates.
     last = session.scalar(select(func.max(AlertEvaluation.evaluated_at)).where(AlertEvaluation.organization_id == user.organization_id))
-    return {'alerts':[summary(row) for row in rows],'counts':counts(session,scope),'total':session.scalar(select(func.count()).select_from(DetectionAlert).where(filtered)),
+    rows = list(rows)
+    suppression_scope = (AlertEvaluation.organization_id == user.organization_id) & (AlertEvaluation.suppressed_alert_id.is_not(None))
+    suppressed_total = session.scalar(select(func.count()).select_from(AlertEvaluation).where(suppression_scope))
+    per_alert = dict(session.execute(select(AlertEvaluation.suppressed_alert_id, func.count())
+        .where(suppression_scope, AlertEvaluation.suppressed_alert_id.in_([row.id for row in rows]))
+        .group_by(AlertEvaluation.suppressed_alert_id)).all())
+    return {'suppressed_total':suppressed_total,'alerts':[{**summary(row),'suppressed_count':per_alert.get(row.id,0)} for row in rows],'counts':counts(session,scope),'total':session.scalar(select(func.count()).select_from(DetectionAlert).where(filtered)),
             'page_size':25,'can_manage':user.role in ('admin','analyst'),'last_evaluated_at':last}
 
 
