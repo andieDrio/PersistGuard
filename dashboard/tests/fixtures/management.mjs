@@ -1,7 +1,7 @@
 // Isolated synthetic management data; no real keys are stored or sent anywhere.
 export const homeTenant = "4e0d5601-fef9-44ab-92af-b914e0ea3cd0";
 export const secondTenant = "a5366cf5-8242-4fd9-9a5e-cb7d7f018580";
-export function createManagementFixtures(endpoint, caseSnapshot) {
+export function createManagementFixtures(endpoint, caseSnapshot, detectionSnapshot = () => ({})) {
   const scopes = new Map();
   const timestamp = () => new Date().toISOString();
   function state(scope) {
@@ -117,7 +117,7 @@ export function createManagementFixtures(endpoint, caseSnapshot) {
       return respond(200, { tenant: { name: tenant.name, count: platform ? value.tenants.length : 1 }, can_manage: canWrite, platform_admin: platform,
         ...(platform && { tenant_options: value.tenants }), overview_scope: platform ? "platform" : "tenant", new_tenants: 0,
         endpoint_counts: { total: endpointRows.length, new_installed: 1, connected: endpointRows.filter(row => row.connected).length, disconnected: endpointRows.filter(row => !row.connected).length },
-        case_counts: cases.case_counts, indicator_count: records(value.blocklists, tenant.id).length,
+        case_counts: cases.case_counts, ...detectionSnapshot(tenantScope, tenant.id === homeTenant),
         ...(section === "endpoints" && { endpoints: endpointRows }),
         ...(section === "dashboard" && { recent_activity: [{ id: "fixture-enrolled", kind: "endpoint", title: "Endpoint enrolled: Regression fixture", tenant: tenant.name, occurred_at: "2026-01-01T00:00:00Z", href: "#endpoints", severity: "info" }] }),
       });

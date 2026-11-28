@@ -49,7 +49,7 @@ export async function readAPI<T>(path: string, token: string, signal: AbortSigna
   if (!response.ok) {
     const apiError = (message: string) => new APIError(response.status, message);
     if (response.status === 401 || response.status === 403) throw apiError("Access denied. Check your API access token and role.");
-    if (path.startsWith("integrations/") || /^(session|profile|tenants|blocklist|notifications)(\/|\?|$)/.test(path) || /^scan-jobs\/[^/]+\/virustotal/.test(path)) {
+    if (path.startsWith("integrations/") || /^(session|profile|tenants|blocklist|notifications|iocs|alerts)(\/|\?|$)/.test(path) || /^scan-jobs\/[^/]+\/virustotal/.test(path)) {
       const info = await response.json().catch(() => null);
       throw apiError(typeof info?.detail === "string" ? info.detail : "The integration request failed. Refresh and try again.");
     }

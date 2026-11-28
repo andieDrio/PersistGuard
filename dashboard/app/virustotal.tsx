@@ -54,7 +54,7 @@ export function VirusTotalIntegration({ token }: { token: string }) {
     <div className="integration-heading"><div><h2 id="virustotal-title">VirusTotal</h2>
       <p>Integrated · Manual reputation lookup for collected executable SHA-256 hashes.</p></div>
       {data && <span className="badge neutral">{data.configured ? data.enabled ? "Enabled" : "Disabled" : "Not configured"}</span>}</div>
-    <p>Only the hash is sent to VirusTotal when a lookup is requested. No files are uploaded. Reports provide context and do not change detection scores or saved case evidence.</p>
+    <p>Only the hash is sent to VirusTotal when a lookup is requested. No files are uploaded. Reports provide context and do not change detection scores or saved alert evidence.</p>
     <p>Use a key and license permitted for your organization. The public API is restricted to non-commercial use and has a four-requests-per-minute limit. <a href="https://docs.virustotal.com/docs/difference-public-private" target="_blank" rel="noreferrer">Review VirusTotal API terms</a>.</p>
     {!data && !error && <p role="status">Loading VirusTotal settings...</p>}
     {error && <p className="api-error" role="alert">{error}</p>}
@@ -129,9 +129,9 @@ function VirusTotalDialog({ token, jobId, source, artifactIndex, hashes, close }
     } catch (cause) { if (!request.signal.aborted) setError(message(cause)); }
     finally { if (!request.signal.aborted) setBusy(false); }
   }
-  return <dialog ref={dialog} className="case-dialog vt-dialog" onCancel={event => { event.preventDefault(); dialog.current?.close(); }} onClose={close} aria-labelledby="vt-report-title">
+  return <dialog ref={dialog} className="case-dialog vt-dialog" onCancel={event => { event.stopPropagation(); event.preventDefault(); dialog.current?.close(); }} onClose={event => { event.stopPropagation(); close(); }} aria-labelledby="vt-report-title">
     <div className="dialog-title"><h2 id="vt-report-title">VirusTotal reputation report</h2><button className="button" type="button" aria-label="Close VirusTotal report" onClick={() => dialog.current?.close()}><X size={18} /></button></div>
-    <p>Integrated reputation context for a collected executable hash. Hash-only lookup; no file upload. Detection scores and saved case evidence stay unchanged.</p>
+    <p>Integrated reputation context for a collected executable hash. Hash-only lookup; no file upload. Detection scores and saved alert evidence stay unchanged.</p>
     <label htmlFor="vt-hash">Collected SHA-256</label>
     {hashes.length > 1 ? <select id="vt-hash" value={sha256} disabled={busy} onChange={event => setHash(event.target.value)}>{hashes.map(hash => <option key={hash}>{hash}</option>)}</select> : <p id="vt-hash" className="mono vt-hash">{sha256}</p>}
     {error && <p role="alert" className="api-error">{error}</p>}

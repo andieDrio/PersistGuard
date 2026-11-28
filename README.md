@@ -775,9 +775,14 @@ predecessors and keeps the latest credential available.
 
 The administrator workspace adds company CRUD, tenant endpoint filters,
 notifications/profile controls, Blocklist, and encrypted custom API credentials.
-Apply migration `0021_administrator_workspace` before running the new dashboard.
+Apply all migrations through `0022_automatic_alerts_iocs` before running the new dashboard.
 Existing Admin accounts remain Tenant Admin until an operator explicitly grants
 Platform Admin. See [setup, permissions, and manual browser checks](docs/MULTITENANT_WORKSPACE.md).
+
+The current UI uses **automatic Alerts** with grouped findings in evidence details,
+replacing manual Cases and the separate Findings menu. IOC/Blocklist management
+uses modal CRUD with inferred entity type, Comment, and Severity.
+[Behavior, worker setup, and manual tests](docs/AUTOMATIC_ALERTS_IOCS.md).
 
 ```bash
 cd backend
@@ -802,7 +807,7 @@ For a test dashboard that you operate yourself in a normal browser, run
 tokens, stays running until Ctrl+C, and uses no real endpoints. Follow the
 [manual GUI test steps and expected results](docs/MANUAL_GUI_TESTING.md).
 Use `npm run test:manual:environment` for the unresolved environment-target
-fixture variant; its scan and case evidence preserve variables without expansion.
+fixture variant; its scan and alert evidence preserve variables without expansion.
 Use `npm run test:manual:network` for stored UNC share, mapped device, and suffix
 evidence. It uses synthetic strings and makes no network share connection.
 

@@ -7,7 +7,6 @@ import {
   Plus, ShieldCheck, TriangleAlert, UserRoundPlus,
 } from "lucide-react";
 import { APIError, createAPISession, revokeAPISession, pollWhileVisible, readAPI } from "./api";
-import { AttachFindingDialog } from "./case-findings";
 import { EndpointOnboarding } from "./endpoint-onboarding";
 import { ScanControlDialog, type ScanAction, type ScanTarget, type ScanTargets } from "./scan-controls";
 import { ScanScheduleHistory, ScanSchedules } from "./scan-schedules";
@@ -92,10 +91,10 @@ function CollectorCoverage({ source, collector }: { source: string; collector: C
   </div>;
 }
 
-function ScanDetail({ token = "", job, assessment, pending, error, cancel, attach, target }: {
+function ScanDetail({ token = "", job, assessment, pending, error, cancel, target }: {
   token?: string;
   job: Job | undefined; assessment: Assessment | null; pending: boolean; error: string; cancel?: () => void;
-  attach?: (finding: ScanFinding) => void; target?: ScanFindingTarget;
+  target?: ScanFindingTarget;
 }) {
   const [tab, setTab] = useState<"findings" | "coverage" | "hashes">("findings");
   const [findingQuery, setFindingQuery] = useState("");
@@ -165,7 +164,6 @@ function ScanDetail({ token = "", job, assessment, pending, error, cancel, attac
             {finding.attack_technique && <small className="attack-context">ATT&amp;CK context · {finding.attack_technique}</small>}
             <ShortcutEvidence evidence={finding.shortcut} />
             <VirusTotalButton token={token} jobId={job.id} source={finding.source} finding={finding} />
-            {attach && finding.fingerprint && <button className="button attach-finding-button" type="button" onClick={() => attach(finding)}>Attach to case</button>}
           </div>)}
         </div></> : <div className="detail-content">
           {collectors.map(([source, collector]) => <CollectorCoverage key={source} source={source} collector={collector} />)}
@@ -176,9 +174,8 @@ function ScanDetail({ token = "", job, assessment, pending, error, cancel, attac
   </aside>;
 }
 
-function SourceScan({ target, token, endpoints, notice, attach }: {
+function SourceScan({ target, token, endpoints, notice }: {
   target: ScanLinkTarget | null; token: string; endpoints: ScanTarget[]; notice: string;
-  attach?: (jobId: string, finding: ScanFinding) => void;
 }) {
   const heading = useRef<HTMLHeadingElement>(null);
   const [loaded, setLoaded] = useState<{ job: Job; assessment: Assessment | null; error: string; checkedAt: Date }>();
@@ -238,8 +235,8 @@ function SourceScan({ target, token, endpoints, notice, attach }: {
     <div className="heading"><div><h1 ref={heading} tabIndex={-1}>Source scan</h1>
       {loaded && <p>Last status check <time dateTime={loaded.checkedAt.toISOString()}>{refreshTimeFormat.format(loaded.checkedAt)} SGT</time></p>}</div>
       <div className="heading-actions">
-        <a className="button" href={scheduleId ? scanScheduleHistoryHref(scheduleId) : "#findings"}>
-          <ArrowLeft size={15} />{scheduleId ? "Back to run history" : "Back to Findings"}</a>
+        <a className="button" href={scheduleId ? scanScheduleHistoryHref(scheduleId) : "#alerts"}>
+          <ArrowLeft size={15} />{scheduleId ? "Back to run history" : "Back to Alerts"}</a>
         {jobId && token && <button className="button refresh" type="button" onClick={() => setRevision(value => value + 1)}>
           <RefreshCw size={15} />Refresh scan</button>}
       </div></div>
@@ -249,8 +246,7 @@ function SourceScan({ target, token, endpoints, notice, attach }: {
       !token ? <p className="panel section-note">Connect the API to open this source scan.</p> :
       issue && !loaded ? <p className="api-error" role="alert">{issue}</p> :
       !loaded || !job ? <p className="panel section-note" role="status">Loading source scan...</p> :
-      <ScanDetail token={token} job={job} target={target.finding} assessment={loaded.assessment} pending={false} error={loaded.error}
-        attach={attach ? finding => attach(job.id, finding) : undefined} />}
+      <ScanDetail token={token} job={job} target={target.finding} assessment={loaded.assessment} pending={false} error={loaded.error} />}
   </main>;
 }
 
@@ -294,7 +290,6 @@ function WorkspaceApp({ initialToken, connected, loggedOut, switchTenant }: {
   const [route, setRoute] = useState<Route>({ view: "dashboard" });
   const [endpoints, setEndpoints] = useState<ScanTarget[]>([]);
   const [scanAction, setScanAction] = useState<ScanAction | null>(null);
-  const [attachTarget, setAttachTarget] = useState<{ jobId: string; finding: ScanFinding } | null>(null);
   const [connectionIssue, setConnectionIssue] = useState("");
   const [detail, setDetail] = useState<{ id: string; data: Assessment | null; error: string } | null>(null);
   const [assessmentRevision, setAssessmentRevision] = useState(0);
@@ -307,7 +302,7 @@ function WorkspaceApp({ initialToken, connected, loggedOut, switchTenant }: {
   const scheduleHistoryOpen = route.view === "schedule-history";
   const view = sourceScanOpen ? "scan-history" : scheduleHistoryOpen ? "scan-schedules" : route.view;
   const currentView = view === "endpoint-onboarding" && (!live || !canOnboard) ? "endpoints" : view;
-  const findingsOpen = currentView === "findings";
+  const findingsOpen = currentView === "alerts";
   const hostnames = new Map(endpoints.map(endpoint => [endpoint.id, endpoint.hostname]));
   const jobs = live ? liveJobs.map(job => ({ ...job, endpointLabel: hostnames.get(job.endpoint_id) })) : previewJobs;
   const query = search.trim().toLowerCase();
@@ -391,13 +386,14 @@ function WorkspaceApp({ initialToken, connected, loggedOut, switchTenant }: {
       if (id === "scan-history" && query !== undefined) {
         setNotice("");
         setRoute(previous => ({ view: "source-scan", query,
-          keepFindings: previous.view === "findings" || (previous.view === "source-scan" && previous.keepFindings) }));
+          keepFindings: previous.view === "alerts" || (previous.view === "source-scan" && previous.keepFindings) }));
         return;
       }
       if (id === "scan-schedules" && query !== undefined) {
         setRoute({ view: "schedule-history", scheduleId: new URLSearchParams(query).get("history") });
         return;
       }
+      if (id === "cases" || id === "findings") { setRoute({ view: "alerts" }); return; }
       const target = sections.find(section => section.id === id);
       if (target) setRoute({ view: target.id });
       else if (id === "scan-history" || id === "scan-detail") setRoute({ view: "scan-history" });
@@ -461,7 +457,7 @@ function WorkspaceApp({ initialToken, connected, loggedOut, switchTenant }: {
     setLoading(false); setToken(""); setLiveJobs([]); setDetail(null); setIssue(""); setSearch(""); setStatus("all");
     setLastStatusCheck(null); setPollIssue("");
     setSelectedId(previewJobs[0].id); setPage(0);
-    setCanManage(false); setCanOnboard(false); setEndpoints([]); setScanAction(null); setAttachTarget(null); setNotice("");
+    setCanManage(false); setCanOnboard(false); setEndpoints([]); setScanAction(null); setNotice("");
     loggedOut();
   }
 
@@ -477,11 +473,6 @@ function WorkspaceApp({ initialToken, connected, loggedOut, switchTenant }: {
     setScanAction(null); setIssue("");
     setNotice(action.kind === "cancel" ? `Scan #${shortId(job.id)} canceled.` :
       `Scan request accepted for #${shortId(job.id)}.`);
-  }
-
-  function attachFinding(jobId: string, finding: ScanFinding) {
-    setNotice("");
-    setAttachTarget({ jobId, finding });
   }
 
   const stats = [
@@ -516,14 +507,14 @@ function WorkspaceApp({ initialToken, connected, loggedOut, switchTenant }: {
         <SessionControls token={token} logout={disconnect} switchTenant={switchTenant} refresh={profileRevision} />
       </header>
       {(findingsOpen || (sourceScanOpen && route.keepFindings)) && <div hidden={!findingsOpen}>
-        <WorkspaceSection key={`findings-${live}`} section="findings" token={token} />
+        <WorkspaceSection key={`findings-${live}`} section="alerts" token={token} />
       </div>}
       {findingsOpen ? null : currentView === "api-integration" ?
         <APIIntegration token={token} connected={live} busy={loading} error={connectionIssue} connect={connect} disconnect={disconnect}
           cancel={() => { listRequest.current?.abort(); setLoading(false); setConnectionIssue(""); }} /> : currentView === "profile" || currentView === "settings" ?
         <ProfileSettings key={currentView} mode={currentView} token={token} saved={() => setProfileRevision(value => value + 1)} /> : sourceScanOpen ?
         <SourceScan key={`${route.query}-${live}`} target={parseScanLink(route.query)} token={token} endpoints={endpoints} notice={notice}
-          attach={canManage ? attachFinding : undefined} /> :
+          /> :
         scheduleHistoryOpen ? <ScanScheduleHistory key={`${route.scheduleId}-${live}`} token={token} scheduleId={route.scheduleId} /> :
         currentView === "scan-schedules" ? <ScanSchedules key={`scan-schedules-${live}`} token={token} canManage={canManage} /> :
         currentView === "endpoint-onboarding" ? <EndpointOnboarding token={token} /> : currentView !== "scan-history" ?
@@ -572,13 +563,11 @@ function WorkspaceApp({ initialToken, connected, loggedOut, switchTenant }: {
           </section>
           <ScanDetail token={token} key={selectedJobId} job={selected} assessment={assessment}
             pending={Boolean(live && selectedJobId && hasResult && detail?.id !== selectedJobId)} error={detail?.id === selectedJobId ? detail?.error ?? "" : ""}
-            attach={live && canManage && selected ? finding => attachFinding(selected.id, finding) : undefined}
             cancel={live && canManage && selected?.status === "queued" ? () => { setNotice(""); setScanAction({ kind: "cancel", job: selected }); } : undefined} />
         </div>
       </main>}
     </div>
     {scanAction && <ScanControlDialog action={scanAction} token={token} close={() => setScanAction(null)} onSaved={saveScan} />}
-    {attachTarget && <AttachFindingDialog token={token} jobId={attachTarget.jobId} finding={attachTarget.finding} close={() => setAttachTarget(null)}
-      saved={title => { setAttachTarget(null); setNotice(`Finding attached to ${title}.`); }} />}
+
   </div>;
 }

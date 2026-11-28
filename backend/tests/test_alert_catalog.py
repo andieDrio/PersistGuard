@@ -1,0 +1,127 @@
+import os
+import unittest
+from concurrent.futures import ThreadPoolExecutor
+from datetime import datetime, timezone
+from uuid import UUID
+from fastapi.testclient import TestClient
+from sqlalchemy import create_engine, select, delete, func
+from sqlalchemy.orm import Session
+from persistguard.api import app
+from persistguard.alerts import process_alerts
+from persistguard.auth import AuthenticatedUser, linked_account, database_session
+from persistguard.models import Organization, User, Endpoint, ScanJob, DetectionRule, PublishedDetectionRule, Indicator, AlertEvaluation, DetectionAlert, AuditEvent
+from test_startup_folders import report, entry, SHORTCUT
+
+
+@unittest.skipUnless(os.environ.get('PERSISTGUARD_TEST_DATABASE_URL'),'Requires migrated PostgreSQL')
+class AlertCatalogTests(unittest.TestCase):
+    def setUp(self):
+        self.engine=create_engine(os.environ['PERSISTGUARD_TEST_DATABASE_URL'])
+        self.addCleanup(self.engine.dispose)
+        with Session(self.engine) as session:
+            orgs=[Organization(name='Alert test '+str(index)) for index in range(2)]
+            users=[User(organization=orgs[index],email='admin@example.test',role='admin') for index in range(2)]
+            devices=[Endpoint(organization=orgs[index],hostname='Alert device '+str(index),os_family='windows',status='approved') for index in range(2)]
+            session.add_all(users+devices);session.flush()
+            self.orgs=[org.id for org in orgs]
+            self.users=[user.id for user in users]
+            now=datetime.now(timezone.utc)
+            jobs=[ScanJob(organization_id=orgs[index].id,endpoint_id=devices[index].id,requested_by=users[index].id,
+                scan_type='persistence_full_scan',status='partial' if index==0 else 'completed',finished_at=now,
+                result=report([entry(shortcut=SHORTCUT)])) for index in range(2)]
+            session.add_all(jobs);session.flush()
+            clean=ScanJob(organization_id=orgs[0].id,endpoint_id=devices[0].id,requested_by=users[0].id,
+                scan_type='persistence_full_scan',status='completed',finished_at=now,result=report([]))
+            session.add(clean);session.flush();self.jobs=[job.id for job in jobs];self.clean=clean.id
+            rule=DetectionRule(organization_id=orgs[0].id,name='Published path signal',source='startup_folders',field='path',pattern='fixture.lnk',score=50,
+                enabled=True,published_version=1)
+            session.add(rule);session.flush();self.rule_id=rule.id
+            session.add(PublishedDetectionRule(rule_id=rule.id,version=1,name=rule.name,source=rule.source,field=rule.field,pattern=rule.pattern,score=rule.score))
+            session.commit()
+        self.addCleanup(self.cleanup_records)
+        self.actor=AuthenticatedUser('test',self.users[0],self.orgs[0],'admin',True)
+        def database():
+            with Session(self.engine) as session:
+                yield session
+        original=app.dependency_overrides.copy()
+        self.addCleanup(lambda:(app.dependency_overrides.clear(),app.dependency_overrides.update(original)))
+        app.dependency_overrides.update({database_session:database,linked_account:lambda:self.actor})
+        self.client=TestClient(app);self.addCleanup(self.client.close)
+
+    def cleanup_records(self):
+        with Session(self.engine) as session,session.begin():
+            for model in (DetectionAlert,AlertEvaluation,ScanJob,Indicator):
+                session.execute(delete(model).where(model.organization_id.in_(self.orgs)))
+            session.execute(delete(PublishedDetectionRule).where(PublishedDetectionRule.rule_id==self.rule_id))
+            for model in (DetectionRule,Endpoint,User,AuditEvent):
+                session.execute(delete(model).where(model.organization_id.in_(self.orgs)))
+            session.execute(delete(Organization).where(Organization.id.in_(self.orgs)))
+
+    def test_worker_is_automatic_concurrent_idempotent_and_retains_rule_evidence(self):
+        self.assertEqual(self.client.get('/api/alerts').json()['total'],0)
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            list(pool.map(lambda _:process_alerts(self.engine),range(2)))
+        process_alerts(self.engine)
+        with Session(self.engine) as session:
+            self.assertEqual(session.scalar(select(func.count()).select_from(AlertEvaluation).where(AlertEvaluation.organization_id.in_(self.orgs))),3)
+            self.assertEqual(session.scalar(select(func.count()).select_from(DetectionAlert).where(DetectionAlert.organization_id.in_(self.orgs))),2)
+            self.assertEqual(session.get(AlertEvaluation,self.clean).finding_count,0)
+            session.get(DetectionRule,self.rule_id).enabled=False;session.commit()
+        listing=self.client.get('/api/alerts').json()
+        self.assertEqual(listing['total'],1)
+        detail=self.client.get('/api/alerts/'+listing['alerts'][0]['id']).json()
+        self.assertEqual(detail['evidence']['scan_status'],'partial')
+        self.assertEqual(detail['evidence']['rules'][0]['version'],1)
+        self.assertIn('Rule: Published path signal',detail['evidence']['findings'][0]['reasons'])
+        process_alerts(self.engine)
+        self.assertEqual(self.client.get('/api/alerts/'+detail['id']).json()['evidence'],detail['evidence'])
+        self.assertEqual(self.client.post('/api/alerts',json={'title':'Manual'}).status_code,405)
+
+    def test_alert_triage_permissions_tenant_ownership_and_revisions(self):
+        process_alerts(self.engine)
+        alert=self.client.get('/api/alerts').json()['alerts'][0]
+        path='/api/alerts/'+alert['id']
+        self.actor=AuthenticatedUser('test',self.users[0],self.orgs[0],'viewer',True)
+        self.assertEqual(self.client.patch(path,json={'revision':1,'status':'resolved'}).status_code,403)
+        self.assertEqual(self.client.get(path).status_code,200)
+        self.actor=AuthenticatedUser('test',self.users[1],self.orgs[1],'admin',True)
+        self.assertEqual(self.client.get(path).status_code,404)
+        self.assertEqual(self.client.patch(path,json={'revision':1,'status':'resolved'}).status_code,404)
+        self.actor=AuthenticatedUser('test',self.users[0],self.orgs[0],'analyst',True)
+        changed=self.client.patch(path,json={'revision':1,'status':'resolved'})
+        self.assertEqual(changed.status_code,200,changed.text)
+        self.assertEqual(self.client.patch(path,json={'revision':1,'status':'new'}).status_code,409)
+        process_alerts(self.engine)
+        self.assertEqual(self.client.get(path).json()['status'],'resolved')
+
+    def test_inferred_modal_catalog_crud_metadata_boundaries_and_saved_alerts(self):
+        client=self.client
+        for value,kind in [('2001:db8::1','ip'),('127.0.0.1','ip'),(' HOST.EXAMPLE.TEST. ','domain'),('https://example.test/x','url'),('AB'*32,'sha256')]:
+            inferred=client.post('/api/iocs/infer',json={'value':value})
+            self.assertEqual(inferred.status_code,200,inferred.text);self.assertEqual(inferred.json()['kind'],kind)
+        for value in ('999.999.999.999','a'*32,'bad value','file:///C:/fixture','nodot'):
+            self.assertEqual(client.post('/api/iocs/infer',json={'value':value}).status_code,422)
+        body={'value':'BLOCKED.EXAMPLE.TEST','comment':'Investigate <img src=x>','severity':'high','is_blocklisted':True}
+        row=client.post('/api/iocs',json=body).json();path='/api/iocs/'+row['id']
+        self.assertEqual(row['kind'],'domain');self.assertEqual(row['value'],'blocked.example.test')
+        self.assertEqual(client.get('/api/blocklist').json()['entries'][0]['comment'],body['comment'])
+        self.assertEqual(client.post('/api/iocs',json=body).status_code,409)
+        self.assertEqual(client.post('/api/iocs',json={**body,'kind':'ip'}).status_code,422)
+        changed=client.patch(path,json={**body,'value':'changed.example.test','revision':row['revision'],'severity':'low'})
+        self.assertEqual(changed.status_code,200,changed.text)
+        self.assertEqual(client.patch(path,json={**body,'revision':row['revision']}).status_code,409)
+        row=changed.json()
+        self.actor=AuthenticatedUser('test',self.users[1],self.orgs[1],'admin',True)
+        self.assertEqual(client.patch(path,json={**body,'revision':row['revision']}).status_code,404)
+        self.actor=AuthenticatedUser('test',self.users[0],self.orgs[0],'viewer',True)
+        self.assertEqual(client.request('DELETE',path,json={'revision':row['revision']}).status_code,403)
+        self.actor=AuthenticatedUser('test',self.users[0],self.orgs[0],'admin',True)
+        process_alerts(self.engine)
+        alert=client.get('/api/alerts').json()['alerts'][0]
+        evidence=client.get('/api/alerts/'+alert['id']).json()['evidence']
+        self.assertEqual(client.request('DELETE','/api/blocklist/'+row['id'],json={'revision':row['revision']}).status_code,200)
+        self.assertEqual(client.get('/api/iocs').json()['total'],1)
+        row=client.get('/api/iocs').json()['entries'][0]
+        self.assertEqual(client.request('DELETE',path,json={'revision':row['revision']}).status_code,200)
+        self.assertEqual(client.get('/api/iocs').json()['total'],0)
+        self.assertEqual(client.get('/api/alerts/'+alert['id']).json()['evidence'],evidence)

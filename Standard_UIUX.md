@@ -1,6 +1,6 @@
 # Standard UI/UX Guide — Advanced XDR
 
-**Version:** 1.5\
+**Version:** 1.6\
 **Date:** 2026-11-28\
 **Status:** Baseline for GUI development
 
@@ -193,6 +193,7 @@ For every GUI change, confirm:
 | 1.3 | 2026-11-17 | Keep Operations as the only top navigation label | User-directed |
 | 1.4 | 2026-11-27 | Move connection controls from the top bar to sidebar API Integration; keep Operations in the top bar | User-directed |
 | 1.5 | 2026-11-28 | Add tenant administration, Blocklist navigation, scoped tenant selector, notifications, profile/settings/logout; retain footer and session-token controls in API Integration | User-directed |
+| 1.6 | 2026-11-28 | Replace Cases/Findings navigation with automatic Alerts and evidence details; modal IOC/Blocklist CRUD with inferred type, comment, severity | User-directed |
 
 
 ## Locked Global Footer

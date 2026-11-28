@@ -21,6 +21,7 @@ from persistguard.normalize_inventory import Source, normalize_inventory
 from persistguard.scan_queue import TARGETED_SCAN_SOURCES
 
 class PrivateIntegrationRoute(APIRoute):
+    validation_message = "Check the integration fields, revision, and collected SHA-256 reference."
     def get_route_handler(self):
         handler = super().get_route_handler()
         async def private_handler(request):
@@ -29,7 +30,7 @@ class PrivateIntegrationRoute(APIRoute):
             except RequestValidationError:
                 # Default validation errors can include the entire raw body,
                 # including a key when a different required field is missing.
-                return JSONResponse({"detail": "Check the integration fields, revision, and collected SHA-256 reference."},
+                return JSONResponse({"detail": self.validation_message},
                                     status_code=422, headers={"Cache-Control": "no-store"})
             except HTTPException as error:
                 error.headers = {**(error.headers or {}), "Cache-Control": "no-store"}

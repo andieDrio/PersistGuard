@@ -31,9 +31,10 @@ for (const role of ["admin", "analyst", "viewer"] as const) {
     }
     await page.screenshot({ path: test.info().outputPath(`virustotal-settings-${role}.png`), fullPage: true });
     if (role === "viewer") expect((await page.request.post(lookup, { headers, data: reference })).ok()).toBe(true);
-    await page.getByRole("link", { name: "Findings", exact: true }).click();
+    await page.getByRole("link", { name: "Alerts", exact: true }).click();
+    await page.getByRole("button", { name: "View evidence", exact: true }).click();
     await expect(page.getByRole("button", { name: "VirusTotal report", exact: true })).toHaveCount(1);
-    await expect(page.getByRole("row").filter({ hasText: "New persistence entry" }).getByRole("button", { name: "VirusTotal report" })).toHaveCount(0);
+    await expect(page.getByRole("article").filter({ hasText: "New persistence entry" }).getByRole("button", { name: "VirusTotal report" })).toHaveCount(0);
     await page.getByRole("button", { name: "VirusTotal report", exact: true }).click();
     const dialog = page.getByRole("dialog", { name: "VirusTotal reputation report" });
     await expect(dialog.getByText(sha256, { exact: true })).toBeVisible();
@@ -49,6 +50,7 @@ for (const role of ["admin", "analyst", "viewer"] as const) {
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(role === "viewer" ? 390 : 1280);
     await page.keyboard.press("Escape");
     await expect(dialog).toHaveCount(0);
+    await expect(page.getByRole("dialog", { name: "Alert evidence", exact: true })).toBeVisible();
     await page.getByRole("link", { name: "Open source scan", exact: false }).first().click();
     await expect(page.getByRole("button", { name: "VirusTotal report", exact: true })).toBeVisible();
     if (role === "admin") {
@@ -70,6 +72,7 @@ test("quota errors preserve stale context; missing reports and cache errors have
       checked_at: "2026-11-25T01:00:00Z", expires_at: "2026-11-26T01:00:00Z", stale: true,
       report: mode === "missing" ? null : { stats: { malicious: 2, suspicious: 0, harmless: 5, undetected: 50 }, last_analysis_date: null, reputation: null } } });
   });
+  await page.getByRole("button", { name: "View evidence", exact: true }).click();
   await page.getByRole("button", { name: "VirusTotal report", exact: true }).click();
   const dialog = page.getByRole("dialog", { name: "VirusTotal reputation report" });
   await expect(dialog.getByText("Stale report:", { exact: false })).toBeVisible();
@@ -87,7 +90,7 @@ test("quota errors preserve stale context; missing reports and cache errors have
 test("settings errors can be retried and unsaved keys clear on leaving the page", async ({ page }) => {
   await connect(page, "admin", "/#api-integration");
   await page.getByLabel("VirusTotal API key", { exact: true }).fill("fixture-virustotal-key");
-  await page.getByRole("link", { name: "Cases", exact: true }).click();
+  await page.getByRole("link", { name: "Alerts", exact: true }).click();
   await page.getByRole("link", { name: "API Integration", exact: true }).click();
   await expect(page.getByLabel("VirusTotal API key", { exact: true })).toHaveValue("");
   await page.route("**/pg-api/integrations/virustotal", route => route.fulfill({ status: 503, json: { detail: "Integration storage unavailable. Retry later." } }));

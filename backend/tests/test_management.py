@@ -155,6 +155,8 @@ class ManagementTests(SecretFixture):
         malformed = client.post("/api/integrations/custom", json={"api_key":key})
         self.assertEqual(malformed.status_code, 422)
         self.assertNotIn(key, malformed.text)
+        from persistguard.alerts import process_alerts
+        process_alerts(self.connection)
         feed = client.get("/api/notifications").json()
         self.assertEqual({item["tenant"] for item in feed["items"]}, {"Company A"})
         self.assertIn("alert", {item["kind"] for item in feed["items"]})

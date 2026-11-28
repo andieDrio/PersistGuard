@@ -25,8 +25,8 @@ for (const role of ["admin", "analyst", "viewer"] as const) {
     await expect(page.getByText("Connected to PersistGuard API.", { exact: true })).toBeVisible();
     await expect(page.getByLabel("Access token", { exact: true })).toHaveCount(0);
     expect(await page.evaluate(value => [...Object.values(localStorage), ...Object.values(sessionStorage)].includes(value), token)).toBe(false);
-    await page.getByRole("link", { name: "Cases", exact: true }).click();
-    await expect(page.getByRole("button", { name: "Create case", exact: true })).toHaveCount(role === "viewer" ? 0 : 1);
+    await page.getByRole("link", { name: "Alerts", exact: true }).click();
+    await expect(page.getByRole("button", { name: "Create case", exact: true })).toHaveCount(0);
     await page.getByRole("link", { name: "API Integration", exact: true }).click();
     await expect(page.getByRole("heading", { name: "API Integration", exact: true })).toBeVisible();
     await expect(page.getByText("Connected to PersistGuard API.", { exact: true })).toBeVisible();
@@ -40,8 +40,8 @@ for (const role of ["admin", "analyst", "viewer"] as const) {
     await expect(page.getByText("Connected to PersistGuard API.", { exact: true })).toBeVisible();
     await page.getByRole("button", { name: "Disconnect", exact: true }).click();
     await expect(page.getByLabel("Access token", { exact: true })).toHaveValue("");
-    await page.getByRole("link", { name: "Cases", exact: true }).click();
-    await expect(page.getByText("Connect the API to see your tenant’s live data.", { exact: true })).toBeVisible();
+    await page.getByRole("link", { name: "Alerts", exact: true }).click();
+    await expect(page.getByText("Connect the API to view this tenant’s alerts.", { exact: true })).toBeVisible();
     await expect(page.getByRole("button", { name: "Create case", exact: true })).toHaveCount(0);
   });
 }

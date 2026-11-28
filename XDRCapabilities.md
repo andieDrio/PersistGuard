@@ -317,6 +317,15 @@ network availability.
 
 ## 3. ADVANCED ANALYTICS REQUIREMENTS
 
+Implemented increment (2026-11-28): **Native / Partial** automatic scan Alerts group
+scored persistence findings and retain evidence plus published-rule versions.
+The worker's idempotence, concurrent processing, role/tenant boundaries, triage,
+and zero-score behavior are validated in PostgreSQL tests. This adds an automatic
+triage queue; it does not establish multi-stage or cross-domain correlation.
+IOC/Blocklist modal CRUD adds inferred types and analyst severity/comment metadata,
+without changing the existing matching score or enabling prevention.
+[Implementation and verification](docs/AUTOMATIC_ALERTS_IOCS.md).
+
 - [ ] Cross-domain correlation across endpoint, network, identity, email, cloud.
 - [ ] Multi-stage attack chain correlation and incident stitching.
 - [ ] UEBA and baselined behavioral anomaly detection.

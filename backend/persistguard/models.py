@@ -134,10 +134,14 @@ class Indicator(Base):
     value: Mapped[str] = mapped_column(Text)
     is_blocklisted: Mapped[bool] = mapped_column(server_default="false")
     revision: Mapped[int] = mapped_column(server_default="1")
+    comment: Mapped[str] = mapped_column(Text, server_default="")
+    severity: Mapped[str] = mapped_column(Text, server_default="medium")
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
     __table_args__ = (
         CheckConstraint("kind IN ('ip', 'domain', 'sha256', 'url')", name="ck_indicators_kind"),
+        CheckConstraint("severity IN ('critical','high','medium','low','info')", name="ck_indicators_severity"),
         UniqueConstraint("organization_id", "kind", "value", name="uq_indicators_org_kind_value"),
         Index("ix_indicators_org_created", "organization_id", "created_at", "id"),
     )
@@ -384,3 +388,40 @@ class CustomAPIIntegration(Base):
         CheckConstraint("revision > 0", name="ck_custom_api_revision"),
     )
 
+
+class AlertEvaluation(Base):
+    __tablename__ = "alert_evaluations"
+    scan_job_id: Mapped[UUID] = mapped_column(primary_key=True)
+    organization_id: Mapped[UUID] = mapped_column()
+    evaluated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    finding_count: Mapped[int] = mapped_column()
+    __table_args__ = (
+        ForeignKeyConstraint(["scan_job_id","organization_id"],["scan_jobs.id","scan_jobs.organization_id"]),
+        CheckConstraint("finding_count >= 0",name="ck_alert_evaluation_count"),
+    )
+
+
+class DetectionAlert(Base):
+    __tablename__ = "detection_alerts"
+    id: Mapped[UUID] = mapped_column(primary_key=True,default=uuid4)
+    organization_id: Mapped[UUID] = mapped_column()
+    scan_job_id: Mapped[UUID] = mapped_column()
+    endpoint_id: Mapped[UUID] = mapped_column()
+    hostname: Mapped[str] = mapped_column(Text)
+    severity: Mapped[str] = mapped_column(Text)
+    score: Mapped[int] = mapped_column()
+    finding_count: Mapped[int] = mapped_column()
+    evidence: Mapped[dict] = mapped_column(JSONB)
+    status: Mapped[str] = mapped_column(Text,server_default="new")
+    revision: Mapped[int] = mapped_column(server_default="1")
+    detected_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True),server_default=func.now())
+    __table_args__ = (
+        ForeignKeyConstraint(["scan_job_id","organization_id"],["scan_jobs.id","scan_jobs.organization_id"]),
+        ForeignKeyConstraint(["endpoint_id","organization_id"],["endpoints.id","endpoints.organization_id"]),
+        UniqueConstraint("scan_job_id",name="uq_detection_alert_scan"),
+        CheckConstraint("status IN ('new','in_progress','resolved')",name="ck_detection_alert_status"),
+        CheckConstraint("severity IN ('critical','high','medium','low','info')",name="ck_detection_alert_severity"),
+        CheckConstraint("score > 0 AND score <= 100 AND finding_count > 0 AND revision > 0",name="ck_detection_alert_values"),
+        Index("ix_detection_alert_org_created","organization_id","created_at","id"),
+    )

@@ -379,3 +379,20 @@ body { height: 100dvh; display: flex; flex-direction: column; overflow: hidden; 
 
 .tenant-company strong, .tenant-company small { display: block; }
 .tenant-company small { margin-top: 4px; overflow-wrap: anywhere; }
+.indicator-dialog { width: min(580px, calc(100vw - 30px)); }
+.indicator-form { display: grid; gap: 16px; }
+.indicator-form label { display: grid; gap: 7px; }
+.indicator-form .checkbox-label { display: flex; align-items: center; gap: 8px; }
+.indicator-form input:not([type="checkbox"]), .indicator-form select, .indicator-form textarea { width: 100%; min-height: 38px; padding: 9px; border: 1px solid var(--line); border-radius: 7px; font: inherit; color: var(--ink); background: #fff; }
+.indicator-form textarea { resize: vertical; }
+.indicator-details { display: grid; gap: 7px; }
+.indicator-details dt { font-size: 12px; color: var(--muted); }
+.indicator-details dd { margin: 0 0 10px; overflow-wrap: anywhere; }
+.preserve-lines { white-space: pre-wrap; }
+.indicator-comment { max-width: 250px; overflow-wrap: anywhere; white-space: pre-wrap; }
+.muted-help { color: var(--muted); font-size: 12px; line-height: 1.6; }
+.alert-evidence-dialog { width: min(800px, calc(100vw - 30px)); }
+.alert-evidence-list { display: grid; gap: 16px; margin: 16px 0; }
+.alert-evidence-list article { padding: 16px; }
+.alert-evidence-list h3 { font-size: 15px; margin: 12px 0; }
+.alert-evidence-list p { line-height: 1.6; }

@@ -13,15 +13,16 @@ for (const role of ["admin", "analyst", "viewer"] as const) {
     if (role === "viewer") expect((await page.request.post("/pg-api/blocklist", { headers: adminHeaders, data: { kind: "domain", value: "blocked.example.test" } })).ok()).toBe(true);
     await page.getByRole("link", { name: "Blocklist", exact: true }).click();
     if (role !== "viewer") {
-      await page.getByLabel("Blocklisted indicator").fill("BLOCKED.EXAMPLE.TEST");
+      await page.getByRole("button", { name: "Add Blocklist entry", exact: true }).click();
+      await page.getByLabel("Entity", { exact: true }).fill("BLOCKED.EXAMPLE.TEST");
       await page.getByRole("button", { name: "Add to Blocklist", exact: true }).click();
     }
     await expect(page.getByRole("cell", { name: "blocked.example.test", exact: true })).toBeVisible();
-    await expect(page.getByRole("button", { name: "Add to Blocklist", exact: true })).toHaveCount(role === "viewer" ? 0 : 1);
+    await expect(page.getByRole("button", { name: "Add Blocklist entry", exact: true })).toHaveCount(role === "viewer" ? 0 : 1);
     await page.screenshot({ path: test.info().outputPath(`blocklist-${role}.png`), fullPage: true });
     if (role !== "viewer") {
-      page.once("dialog", dialog => dialog.accept());
       await page.getByRole("button", { name: "Remove from Blocklist", exact: true }).click();
+      await page.getByRole("button", { name: "Confirm removal", exact: true }).click();
       await expect(page.getByText("Removed from Blocklist; IOC record retained.", { exact: true })).toBeVisible();
     }
     await page.getByRole("button", { name: "User menu", exact: true }).click();
@@ -110,7 +111,7 @@ test("platform endpoint filters and tenant switching show company provenance", a
   await expect(table.getByText("Regression fixture", { exact: true })).toBeVisible();
 });
 
-test("switching tenants aborts an old in-flight case response before it can populate the new workspace", async ({ page }) => {
+test("switching tenants aborts an old in-flight alert response before it can populate the new workspace", async ({ page }) => {
   await connect(page, "platform");
   let started!: () => void;
   const waiting = new Promise<void>(resolve => { started = resolve; });
@@ -118,22 +119,22 @@ test("switching tenants aborts an old in-flight case response before it can popu
   const gate = new Promise<void>(resolve => { release = resolve; });
   let done!: () => void;
   const completed = new Promise<void>(resolve => { done = resolve; });
-  await page.route("**/pg-api/workspace?section=cases*", async route => {
+  await page.route("**/pg-api/alerts?*", async route => {
     if (!route.request().headers()["x-persistguard-tenant"]) {
       started(); await gate;
       await route.fulfill({ json: { tenant: { name: "Regression tenant", count: 1 }, can_manage: true,
-        case_counts: { new: 1, in_progress: 0, resolved: 0 }, cases: [{ id: "9dbf510c-76db-4e80-8189-c7242338c22a", title: "Late home tenant data", status: "new" }] } }).catch(() => {});
+        counts: { new: 1, in_progress: 0, resolved: 0 }, alerts: [{ id: "9dbf510c-76db-4e80-8189-c7242338c22a", hostname: "Late home tenant data", status: "new" }] } }).catch(() => {});
       done();
     } else await route.continue();
   });
-  await page.getByRole("link", { name: "Cases", exact: true }).click();
+  await page.getByRole("link", { name: "Alerts", exact: true }).click();
   await waiting;
-  const aborted = page.waitForEvent("requestfailed", request => request.url().includes("workspace?section=cases") && !request.headers()["x-persistguard-tenant"]);
+  const aborted = page.waitForEvent("requestfailed", request => request.url().includes("alerts?") && !request.headers()["x-persistguard-tenant"]);
   try {
     await page.getByLabel("Current tenant").selectOption(secondTenant);
     await aborted;
-    await page.getByRole("link", { name: "Cases", exact: true }).click();
-    await expect(page.getByText("No cases in this view.", { exact: true }).first()).toBeVisible();
+    await page.getByRole("link", { name: "Alerts", exact: true }).click();
+    await expect(page.getByText("No detection alerts yet.", { exact: false })).toBeVisible();
   } finally { release(); }
   await completed;
   await expect(page.getByText("Late home tenant data", { exact: true })).toHaveCount(0);

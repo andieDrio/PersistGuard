@@ -54,7 +54,7 @@ for (const role of ["admin", "analyst", "viewer"] as const) {
     await expect(shortcut.getByText("Stored configuration only. The target was not resolved, opened, hashed, or executed.")).toBeVisible();
     await shortcut.scrollIntoViewIfNeeded();
     await page.screenshot({ path: test.info().outputPath(`shortcut-evidence-${role}.png`), fullPage: true });
-    await expect(details.getByRole("button", { name: "Attach to case" })).toHaveCount(role === "viewer" ? 0 : 1);
+    await expect(details.getByRole("button", { name: "Attach to case" })).toHaveCount(0);
     await details.getByRole("button", { name: "Coverage", exact: true }).press("Enter");
     await expect(details.getByText("Startup Folders", { exact: true })).toBeVisible();
     await expect(details.getByText("Current account and common Startup folders only. Supported shortcut fields are read from the file; targets are not resolved or accessed. Other user profiles are not collected.")).toBeVisible();
@@ -76,7 +76,7 @@ for (const role of ["admin", "analyst", "viewer"] as const) {
 
 for (const kind of ["environment", "network"] as const) {
  for (const role of ["admin", "analyst", "viewer"] as const) {
-  test(`${role} sees unresolved ${kind} evidence in scans and saved cases`, async ({ page }) => {
+  test(`${role} sees unresolved ${kind} evidence in scans and automatic alert snapshots`, async ({ page }) => {
     if (role === "viewer") await page.setViewportSize({ width: 390, height: 844 });
     const storedText = kind === "network" ? "\\\\never-contact.invalid\\café\\<img src=https://never-contact.invalid/pixel>"
       : "%USERPROFILE%\\café\\<img src=https://never-contact.invalid/pixel>.exe";
@@ -106,25 +106,16 @@ for (const kind of ["environment", "network"] as const) {
       await expect(evidence.getByText("Tools\\agent.exe", { exact: true })).toBeVisible();
       await expect(evidence.locator("a")).toHaveCount(0);
     }
-    await expect(details.getByRole("button", { name: "Attach to case" })).toHaveCount(role === "viewer" ? 0 : 1);
+    await expect(details.getByRole("button", { name: "Attach to case" })).toHaveCount(0);
 
-    // Render stored evidence using the normal case-list/GET flow. Production
-    // snapshot persistence and authorization are verified in PostgreSQL tests.
-    const admin = token.replace(`dashboard-${role}-`, "dashboard-admin-");
-    const created = await page.request.post("/pg-api/workspace/cases", {
-      headers: { Authorization: `Bearer ${admin}` }, data: { title: `${kind} evidence` },
+    await page.route("**/pg-api/alerts/284cae73-3775-454b-90a8-a30ccf05e1f2", async route => {
+      const response=await route.fetch();const alert=await response.json();
+      alert.evidence.findings=[{source:"startup_folders",artifact_index:0,severity:"info",score:10,reasons:["Fixture path rule"],path:"C:\\Fixture\\environment.lnk",shortcut}];
+      await route.fulfill({json:alert});
     });
-    expect(created.status()).toBe(201);
-    const record = await created.json();
-    await page.route(`**/pg-api/workspace/cases/${record.id}/findings?*`, async route => {
-      await route.fulfill({ json: [{ id: "environment-snapshot", scan_job_id: "9d0be757-f8b9-4cbe-856e-dff4ba0c4e95",
-        source: "startup_folders", attached_at: "2026-11-22T00:00:00Z", evidence: {
-          severity: "info", score: 10, reasons: ["Fixture path rule"], path: "C:\\Fixture\\environment.lnk", shortcut,
-        } }] });
-    });
-    await page.getByRole("link", { name: "Cases", exact: true }).click();
-    await page.getByRole("button", { name: `View evidence for ${kind} evidence` }).click();
-    const saved = page.getByRole("dialog", { name: "Case evidence" });
+    await page.getByRole("link", { name: "Alerts", exact: true }).click();
+    await page.getByRole("button", { name: "View evidence", exact: true }).click();
+    const saved = page.getByRole("dialog", { name: "Alert evidence" });
     await expect(saved.getByText(storedText, { exact: true })).toBeVisible();
     await expect(saved.locator("img")).toHaveCount(0);
     await saved.getByText(storedText, { exact: true }).scrollIntoViewIfNeeded();

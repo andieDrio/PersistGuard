@@ -1,3 +1,4 @@
+import { createDetectionFixtures } from "./detection-workspace.mjs";
 import { createServer } from "node:http";
 import { createCaseFixtures } from "./case-workspace.mjs";
 import { createVirusTotalFixtures, digest } from "./virustotal.mjs";
@@ -79,7 +80,8 @@ const caseFixtures = createCaseFixtures((scanID, source, index) => {
   const finding = { services: serviceFinding, scheduled_tasks: taskFinding, startup_folders: startupFinding }[source];
   return finding ? { ...finding, endpoint_id: endpoint.id, baseline_job_id: null } : null;
 });
-const managementFixtures = createManagementFixtures(endpoint, scope => caseFixtures.snapshot(scope, "", 0));
+const detectionFixtures = createDetectionFixtures(endpoint, findings, sourceScan);
+const managementFixtures = createManagementFixtures(endpoint, scope => caseFixtures.snapshot(scope, "", 0), (scope,home) => detectionFixtures.snapshot(scope,home));
 
 async function readJSON(request) {
   try {
@@ -114,6 +116,7 @@ createServer(async (request, response) => {
   // Roles sharing the test token suffix share this case workspace. Other suffixes
   // remain isolated, enabling repeatable manual role and isolation checks.
   const caseScope = context.tenantScope;
+  if (await detectionFixtures.handle(request, pathname, searchParams, caseScope, role, context.tenant.id === homeTenant, send, readJSON)) return;
   if (await managementFixtures.handle(request, pathname, searchParams, credentials[2], role, platform, context, send, readJSON)) return;
   if (context.tenant.id !== homeTenant && /^\/api\/scan-jobs\/[^/]+/.test(pathname)) return send(404, { detail: "Scan result not found" });
   if (await virusTotalFixtures.handle(request, pathname, searchParams, caseScope, role, send, readJSON)) return;

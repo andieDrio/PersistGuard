@@ -110,10 +110,10 @@ Tenant Admin/Analyst/Viewer stay in their own company; tenant CRUD requires Plat
 Blocklist -> add blocked.example.test (Admin/Analyst); Viewer reads only.
 User menu -> Settings -> edit your own display name/timezone/badges, then Notifications.
 Custom API platforms: use only fixture-custom-api-key; unknown adapters are unavailable.
-After connecting, open Findings and follow the source-scan link without reloading.
+After connecting, open Alerts -> View evidence -> Open source scan without reloading.
 VirusTotal synthetic test: use only fixture-virustotal-key in API Integration.
 Admin: enable manual lookups -> Save VirusTotal settings -> Test connection.
-Findings: Fixture service finding -> VirusTotal report -> Look up hash.
+Alerts -> View evidence -> Fixture service finding -> VirusTotal report -> Look up hash.
 Scan details: Executable hashes -> search FixtureUnscoredService -> VirusTotal report.
 Expected: the unscored artifact shows 0 points and still has a report action.
 Viewer can read the cached report with the matching token suffix, without a lookup button.
@@ -127,9 +127,10 @@ ${shortcutMode === "network"
   ? "Environment target (unresolved): %SystemRoot%\\System32\\cmd.exe; status unsupported. Variables were not expanded or assessed as a command."
   : "Target: C:\\Fixture\\agent.exe; arguments --fixture-only; parse status parsed."}
 Open Coverage to inspect Startup Folders and collection gaps.
-Manual case flow: Cases -> Create case -> Findings -> open New persistence entry
--> Attach to case -> Cases -> Evidence. Admin/Analyst can change case status;
-Viewer can read cases in the same test workspace (matching token suffix).
+Automatic Alerts: one scan alert groups the scored findings. There is no Create case.
+Admin/Analyst can triage alert status; Viewer reads evidence only.
+IOCs / Blocklist: Add -> entity auto-detection -> Comment + Severity -> Save.
+Use View/Edit/Delete modals. Removing Blocklist membership retains the IOC.
 Keep this terminal open. Press Ctrl+C to stop both test servers.
 Fixture actions reset when the server restarts. Reloading the browser requires reconnecting.
 `);

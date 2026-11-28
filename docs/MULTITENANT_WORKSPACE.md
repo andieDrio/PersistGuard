@@ -1,5 +1,11 @@
 # Multi-tenant administrator workspace — 2026-11-28
 
+Current UI refinement: manual Cases and standalone Findings navigation have been
+replaced by **automatic Alerts** and evidence details. IOC/Blocklist CRUD now uses
+modals with inferred entity type, Comment, and Severity.
+[Current workflow and tests](AUTOMATIC_ALERTS_IOCS.md). The verification record
+below describes the administrator increment before this later refinement.
+
 The owner approved Platform Admin plus Tenant Admin: ordinary Admin/Analyst/Viewer
 permissions remain scoped to one company. A separate database-backed Platform
 Admin grant is available only to Admin accounts, provisioned by an operator rather

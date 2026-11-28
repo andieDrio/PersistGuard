@@ -6,6 +6,25 @@ Technical Architecture v1.0 | Multi-Endpoint Malware Persistence Detection Platf
 
 ## Loop Instruction for Project Updates
 
+Owner-approved refinement (2026-11-28): replace manual Cases and the duplicate
+Findings navigation with one automatic Alerts queue. A backend worker evaluates
+completed/partial inventory scans once, using the published enabled detection
+rules, built-in signals, and tenant IOCs available at evaluation time. One
+immutable alert snapshot groups a scan's scored findings; zero-score scans
+produce no alert. Evaluation receipts prevent repeated/duplicate alerts across
+workers/restarts. Admin/Analyst may triage status; Viewer reads. Evidence and
+rule-version provenance are retained when rules/IOCs later change. GETs do not
+create alerts. Existing case records/APIs remain as historical compatibility;
+the current UI has no Create case or Attach to case workflow.
+
+IOCs and Blocklist share one tenant indicator catalog and modal CRUD controls.
+The backend infers and validates IP/domain/HTTP(S) URL/SHA-256, normalizes the
+entity, and stores analyst comment plus severity as metadata (not a scoring
+override). Blocklist is membership on that catalog, without endpoint enforcement.
+Removal from Blocklist keeps the IOC; explicit IOC deletion removes the catalog
+entry but never edits already-saved alert/case evidence. Mutations are revision
+guarded, audited, and limited to the verified tenant's Admin/Analyst.
+
 This file owns system design, data flows, authorization, and implementation order.
 Use the complementary baselines when planning and verifying changes.
 
@@ -200,7 +219,11 @@ outcome, test date, reference, recorder, and audit event. The catalog identifies
 each use case by its group code and technique ID. Deployment records remain
 separate from product fixture evidence and product coverage classifications.
 
-Admin and analyst users attach scored findings from **Scan History** to an existing
+Historical compatibility note: the case workflow below was superseded in the
+current GUI by automatic Alerts on 2026-11-28. The records and legacy APIs are
+retained. See [current Alerts and IOC behavior](docs/AUTOMATIC_ALERTS_IOCS.md).
+
+Admin and analyst users previously attached scored findings from **Scan History** to an existing
 case. The backend verifies the current server assessment and stores a snapshot
 with the source scan ID, score, reasons, and ATT&CK context. Composite foreign
 keys enforce that both records belong to the same tenant. **Cases → Evidence**

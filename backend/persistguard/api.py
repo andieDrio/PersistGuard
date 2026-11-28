@@ -23,8 +23,10 @@ from persistguard.device_enrollment import router as device_enrollment_router
 from persistguard.enrollment import TOKEN_LIFETIME, issue_enrollment_token
 from persistguard.integrations import router as integrations_router
 from persistguard.management import router as management_router, platform_allowed, authorize_platform, recent_activity, visible_tenants
+from persistguard.alerts import router as alerts_router, application_lifespan, counts as alert_counts
+from persistguard.indicator_catalog import router as indicator_router
 from persistguard.ioc_matching import IndicatorKind, build_ioc_index, normalize_indicator
-from persistguard.models import AgentCredential, CaseFinding, CaseRecord, CoverageValidation, DetectionRule, Endpoint, Indicator, Organization, PublishedDetectionRule, ScanJob, User
+from persistguard.models import AgentCredential, CaseFinding, CaseRecord, CoverageValidation, DetectionRule, DetectionAlert, Endpoint, Indicator, Organization, PublishedDetectionRule, ScanJob, User
 from persistguard.normalize_inventory import ArtifactCommand, Source
 from persistguard.rotation import router as rotation_router
 from persistguard.rule_yaml import MAX_RULE_YAML_BYTES, RuleDefinition, RuleYAMLError, export_rule_yaml, parse_rule_yaml
@@ -36,12 +38,14 @@ from persistguard.scan_queue import (
 from persistguard.scan_schedules import router as scan_schedules_router, scheduler_lifespan
 
 
-app = FastAPI(title="PersistGuard", lifespan=scheduler_lifespan)
+app = FastAPI(title="PersistGuard", lifespan=application_lifespan)
 app.include_router(device_enrollment_router)
 app.include_router(rotation_router)
 app.include_router(scan_schedules_router)
 app.include_router(integrations_router)
 app.include_router(management_router)
+app.include_router(alerts_router)
+app.include_router(indicator_router)
 
 ENDPOINT_HEARTBEAT_WINDOW = timedelta(minutes=2)
 
@@ -355,6 +359,7 @@ def workspace_snapshot(
         result["tenant_options"] = visible_tenants(user, session)
         result["tenant"]["count"] = len(result["tenant_options"])
     if section == "dashboard":
+        result["alert_counts"] = alert_counts(session, True if platform else DetectionAlert.organization_id == organization.id)
         result["recent_activity"] = recent_activity(user, session)["items"][:10]
         result["overview_scope"] = "platform" if platform else "tenant"
         account = session.get(User, user.user_id)

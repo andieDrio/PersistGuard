@@ -179,55 +179,6 @@ def delete_tenant(tenant_id: UUID, data: Revision, user: Actor, session: DB):
     return {"deleted": True}
 
 
-def indicator_data(row):
-    return {"id": row.id, "kind": row.kind, "value": row.value, "revision": row.revision, "created_at": row.created_at}
-
-
-@router.get("/api/blocklist")
-def list_blocklist(user: Reader, session: DB, offset: Annotated[int, Query(ge=0, le=2_147_483_647)] = 0):
-    scope = (Indicator.organization_id == user.organization_id) & Indicator.is_blocklisted.is_(True)
-    rows = session.scalars(select(Indicator).where(scope).order_by(Indicator.created_at.desc(), Indicator.id).offset(offset).limit(50))
-    return {"entries": [indicator_data(row) for row in rows], "total": session.scalar(select(func.count()).select_from(Indicator).where(scope)),
-            "can_manage": user.role in ("admin", "analyst")}
-
-
-class BlocklistCreate(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-    kind: IndicatorKind
-    value: str = Field(min_length=1, max_length=2048)
-
-
-@router.post("/api/blocklist")
-def add_blocklist(data: BlocklistCreate, user: Actor, session: DB):
-    authorize_write(user, session, "blocklist.add")
-    try:
-        value = normalize_indicator(data.kind, data.value)
-    except ValueError:
-        raise HTTPException(422, "Enter a valid indicator for its selected type.") from None
-    session.execute(insert(Indicator).values(organization_id=user.organization_id, kind=data.kind, value=value)
-                    .on_conflict_do_nothing(constraint="uq_indicators_org_kind_value"))
-    row = session.scalar(select(Indicator).where(Indicator.organization_id == user.organization_id,
-                         Indicator.kind == data.kind, Indicator.value == value).with_for_update())
-    if not row.is_blocklisted:
-        row.is_blocklisted, row.revision = True, row.revision + 1
-    commit_audit_event(session, user, "blocklist.add", 200, target_id=row.id)
-    return indicator_data(row)
-
-
-@router.delete("/api/blocklist/{indicator_id}")
-def remove_blocklist(indicator_id: UUID, data: Revision, user: Actor, session: DB):
-    authorize_write(user, session, "blocklist.remove")
-    row = session.scalar(select(Indicator).where(Indicator.id == indicator_id,
-                         Indicator.organization_id == user.organization_id, Indicator.is_blocklisted.is_(True)).with_for_update())
-    if row is None:
-        raise HTTPException(404, "Blocklist entry not found")
-    if row.revision != data.revision:
-        raise HTTPException(409, "Blocklist entry changed. Refresh before trying again.")
-    row.is_blocklisted, row.revision = False, row.revision + 1
-    commit_audit_event(session, user, "blocklist.remove", 200, target_id=row.id)
-    return {"removed": True, "ioc_retained": True}
-
-
 def custom_data(row):
     return {"id": row.id, "platform_name": row.platform_name, "revision": row.revision,
             "key_configured": True, "adapter_available": False, "created_at": row.created_at}
@@ -346,22 +297,16 @@ def recent_activity(user, session):
     if not global_scope:
         statement = statement.where(ScanJob.organization_id == user.organization_id)
     jobs = session.execute(statement.order_by(ScanJob.created_at.desc(), ScanJob.id).limit(10)).all()
-    # Imported at request time to reuse the exact existing assessment pipeline.
-    # No assessment is persisted or rescored by this read-only feed.
-    from persistguard.api import assessment_settings, scan_assessment
-    settings = {}
     for job, tenant in jobs:
         if job.status in ("completed", "partial", "failed"):
             add("scan", job.id, f"Scan {job.status}", tenant, job.finished_at or job.created_at, "#scan-history")
-        if job.result is not None and job.status in ("completed", "partial"):
-            if job.organization_id not in settings:
-                settings[job.organization_id] = assessment_settings(job.organization_id, session)
-            result = scan_assessment(job, session, settings[job.organization_id])
-            scored = [row for collector in result["collectors"].values() for row in collector["assessments"] if row["score"] > 0]
-            if scored:
-                maximum = max(scored, key=lambda row: row["score"])
-                add("alert", job.id, f"Detection signals: {len(scored)} scored findings", tenant,
-                    job.finished_at or job.created_at, "#findings", maximum["severity"])
+    from persistguard.models import DetectionAlert
+    statement = select(DetectionAlert, Organization.name).join(Organization, Organization.id == DetectionAlert.organization_id)
+    if not global_scope:
+        statement = statement.where(DetectionAlert.organization_id == user.organization_id)
+    for alert, tenant in session.execute(statement.order_by(DetectionAlert.created_at.desc(),DetectionAlert.id).limit(25)):
+        add("alert", alert.id, f"Detection alert: {alert.finding_count} findings on {alert.hostname}", tenant,
+            alert.created_at, "#alerts", alert.severity)
     items.sort(key=lambda item: (item["occurred_at"], item["id"]), reverse=True)
     return {"items": items[:50], "has_more": len(items) > 50, "scope": "platform" if global_scope else "tenant"}
 

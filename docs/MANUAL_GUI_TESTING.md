@@ -1,35 +1,26 @@
-# Manual browser test with fixture data
+# Manual browser testing
 
-Use this when you want to run a command in your own PowerShell terminal and
-click through the dashboard yourself. The server stays running until Ctrl+C;
-no automated browser actions run. This is a local fixture environment, not
-live endpoint telemetry. No database, agent credentials, or identity-provider
-account is required.
+Run the dashboard from your own host PowerShell, then click through your normal
+browser. This synthetic environment does not connect to real endpoints or make
+provider requests. Real VM validation remains a separate live workspace.
 
 ## Start
 
-From your own PowerShell terminal:
+Stop any previous manual launcher with Ctrl+C first. From your own terminal:
 
 ```powershell
 Set-Location C:\Users\APM\Desktop\PersistGuard\dashboard
 npm run test:manual
 ```
 
-Run `npm ci` first if dependencies are missing. Expected: a successful build
-followed by `MANUAL GUI TEST READY`. The launcher binds a fixture API to
-`127.0.0.1:3425` and the dashboard to `127.0.0.1:3426`. It refuses occupied
-ports instead of reusing another server. Leave the terminal open. Do not run
-Playwright or another dashboard build in this checkout at the same time.
+Expected: successful build and `MANUAL GUI TEST READY`. Keep the terminal open.
+The launcher binds fixture API 3425 and dashboard 3426 on loopback, and refuses
+occupied ports. It runs no automated browser actions. Use `npm ci` if needed.
+Do not build or run Playwright in the same checkout while its manual server runs.
 
-Open this address in your normal browser:
-
-[Startup Folder source scan](http://127.0.0.1:3426/#scan-history?scan=9d0be757-f8b9-4cbe-856e-dff4ba0c4e95&source=startup_folders&artifact=0)
-
-Open **API Integration** in the sidebar, enter a test-only token in **Access
-token**, then click **Connect API**. The top bar displays **Operations**, tenant
-context, Notifications, and the user menu. API connection controls stay in the sidebar.
-After connecting, open **Findings** in the sidebar and follow the finding's
-source-scan link. Use in-app navigation so the browser session stays connected:
+Open [API Integration](http://127.0.0.1:3426/#api-integration). Enter a test token
+in Access token and click Connect API. Connection controls stay in that sidebar
+page; the top bar contains tenant context, Notifications, and the user menu.
 
 | Role | Test-only token |
 | --- | --- |
@@ -38,123 +29,60 @@ source-scan link. Use in-app navigation so the browser session stays connected:
 | Analyst | `dashboard-analyst-deadbeef` |
 | Viewer | `dashboard-viewer-deadbeef` |
 
-These strings work only with the local fixture API. For cases, tokens with the
-same suffix (`deadbeef` above) share one test workspace across roles. A different
-suffix uses an isolated case workspace. This is a local test convention, not
-production authentication. API-connected and live-session
-labels indicate an API connection; in this lab its data is fixtures. Reloading
-the browser clears the token, so reconnect after reloading. To switch roles,
-open **API Integration → Disconnect**, then connect with another role token.
+Tokens with matching suffixes share fixture data in the same selected company;
+different suffixes are isolated. These are synthetic conventions, not production
+identity. Reloading clears the browser session, so reconnect. Disconnect or Log
+out before changing roles. Use only `fixture-virustotal-key` and
+`fixture-custom-api-key` for synthetic integration tests.
 
 ## Checks and expected results
 
-For company CRUD, endpoint company filtering, Blocklist, custom API credentials,
-notifications, and profile/logout, follow the
-[administrator workspace checklist](MULTITENANT_WORKSPACE.md#manual-browser-test).
-Use only the synthetic keys documented there in this fixture environment.
+Follow [the automatic Alerts and modal IOC/Blocklist checklist](AUTOMATIC_ALERTS_IOCS.md#manual-browser-test).
+Alerts appear without creating a case. View evidence groups supporting findings;
+there is no separate Cases or Findings menu. Admin/Analyst triage and manage
+indicators; Viewer opens details only. Old case records remain in the backend.
 
-For the unresolved environment-target increment, stop the previous manual server
-with Ctrl+C, then run this alternative from the dashboard folder:
+For company CRUD, tenant filters, notifications and profile/logout, follow the
+[administrator checklist](MULTITENANT_WORKSPACE.md#manual-browser-test), using the
+current IOC modals instead of its earlier inline Blocklist entry instructions.
+
+For Startup Folder collection limits, open the fixture alert -> View evidence ->
+Open source scan -> Coverage. The direct scan URL also works after connection:
+[Startup Folder source scan](http://127.0.0.1:3426/#scan-history?scan=9d0be757-f8b9-4cbe-856e-dff4ba0c4e95&source=startup_folders&artifact=0).
+
+Optional variants, after stopping the previous launcher:
 
 ```powershell
 npm run test:manual:environment
 ```
 
-Use the same browser URL and role tokens above. Expected: **Environment target
-(unresolved)** is `%SystemRoot%\System32\cmd.exe`, its source is **Shell Link
-EnvironmentVariableDataBlock**, and parse status remains **unsupported**. The page
-explains that variables were not expanded or assessed as a command. Follow the
-case workflow below: the saved snapshot must retain that exact unexpanded value.
-Coverage stays Partial. This is fixture data; no environment target is executed.
-
-For stored network evidence, stop the previous manual server with Ctrl+C and run:
+Expected: stored environment target remains unexpanded, unsupported, and is not
+assessed as a command or hashed. Alternatively:
 
 ```powershell
 npm run test:manual:network
 ```
 
-Use the same source-scan link and test tokens. Expected: parse status
-**unsupported**, **Network share (stored)** `\\files.example.invalid\share`,
-**Mapped device (stored)** `Z:`, and **Network path suffix (stored)**
-`Tools\agent.exe`. **Network source** names CommonNetworkRelativeLink / LinkInfo.
-The text explains that no network connection or mapping lookup occurred and
-the fields were not assessed as a command. No clickable network link is rendered.
-Create/attach/review a case as below; its snapshot must preserve all three fields.
-Viewer can read the saved evidence but cannot attach or edit. These are synthetic
-strings, and no share or endpoint is contacted. Restarting resets fixture cases.
+Expected: stored network share, mapped device, and suffix remain text. No network
+share connection, mapping lookup, or target execution occurs. Inspect the same
+fields in the automatic alert's saved evidence.
 
-1. **Baseline:** Source scan `#9d0be757` displays exactly **No baseline** without
-   garbled dash characters. A saved baseline ID still displays its first eight
-   characters prefixed by `#`.
-2. **Evidence:** **New persistence entry**, the fixture `.lnk` path, and
-   **T1547.001** appear. **Stored shortcut evidence** shows status `parsed`,
-   target `C:\Fixture\agent.exe`, arguments `--fixture-only`, working directory
-   `C:\Fixture`, and source **Shell Link LinkInfo**. The page states that the
-   target was not resolved, opened, hashed, or executed.
-3. **Coverage:** Click **Coverage** and scroll its content. **Startup Folders**
-   shows **Partial**, the common fixture path, collection limits, and
-   **linked · Reparse point skipped**.
-4. **Admin:** **Attach to case** appears on the finding. Open **Rules and
-   Detection → New rule** and choose **Startup Folders** in **Source**.
-5. **Analyst:** **Attach to case** appears; **New rule** is unavailable.
-6. **Viewer:** **Attach to case** and **New rule** are unavailable.
-7. **Mobile:** Set a 390 px viewport in browser developer tools. Evidence and
-   coverage remain reachable by scrolling without horizontal page overflow;
-   navigation and the locked footer remain usable.
-8. **Connection controls:** On the initial Dashboard, no token field or Connect
-   button appears. Open **API Integration** from the sidebar. Verify the
-   PersistGuard connection form, Connected/Disconnected status, and empty
-   External APIs section. Connect, Disconnect, and role switching work here.
-   External API provider setup is not implemented by this increment.
-
-The fixture API implements case creation, status changes, finding attachment,
-saved evidence review, and selected regression actions. Rule creation/publication
-and agent scan execution still require a configured backend and test endpoint.
-Main Scan history starts empty in this fixture; use the source-scan link above
-or **Findings** to open the saved scan.
-
-## Manual case workflow
-
-With the launcher running and Admin or Analyst connected:
-
-1. Open **Cases**. Enter `Shortcut investigation` in **Case title**, then click
-   **Create case**. Expected: **Case created.** and a card in **New**.
-2. Open **Findings**, find **New persistence entry**, and follow its source-scan
-   link. Expected: the `.lnk` finding and **Stored shortcut evidence**.
-3. Click **Attach to case**. Search for `Shortcut investigation`, select that
-   case, and click **Attach finding**. Expected: **Finding attached to Shortcut
-   investigation.** The dialog closes only after the API confirms success.
-4. Open **Cases → Evidence** for that case. Expected: one saved finding, the
-   source scan ID, shortcut target/arguments, and an **Attached** timestamp with
-   a timezone. Repeating the same attachment preserves that single snapshot.
-5. Close the evidence dialog and change the case status to **Resolved**.
-   Expected: **Case status updated.** and the card moves to **Resolved**.
-6. Disconnect and reconnect with `dashboard-viewer-deadbeef`. Open **Cases**.
-   Expected: the same case and saved evidence are readable; **Create case**,
-   case status editing, and **Attach to case** are unavailable.
-
-If case options or evidence fail to load temporarily, use **Retry cases** or
-**Retry evidence**. A changed finding reference displays a conflict message;
-close the attach dialog, refresh the scan, and re-open it. Saved evidence is
-never replaced by a retry. Fixture isolation is checked with another token
-suffix in the automated tests.
-
-If the picker is empty, it explains that search does not create a case. Use
-**Go to Cases**, create a case, and return to the finding. An unmatched query
-offers **Clear case search**. **Attach finding** remains disabled until a valid
-existing case is selected; loading failures show Retry rather than a false
-empty-state message.
-
-All case changes here are in-memory fixtures. This does not establish real
-endpoint detection or production database/audit verification.
+For reputation lookup, configure the synthetic VirusTotal key, enable manual
+lookups, then Alerts -> View evidence -> service finding -> VirusTotal report.
+Only collected executable hashes have that action. Closing the report must
+return to the parent alert evidence. Scan details -> Executable hashes also
+supports unscored inventory; its 0-point artifacts do not become alerts.
 
 ## Stop and reset
 
-Press **Ctrl+C** in the launcher terminal to stop both servers. Restarting
-`npm run test:manual` resets fixture actions. No production database or real
-endpoint is contacted.
+Press Ctrl+C in the manual launcher terminal to stop its two servers. Restarting
+resets fixture alerts, triage, indicators, and integration settings. It does not
+change the separately running live VM database or its real provider key.
 
-## Automated verification
+The historical records below describe earlier UI versions. Their old case
+creation/attachment steps are superseded by the current Alerts checklist above.
+
+## Historical verification before automatic Alerts
 
 The Baseline display is checked for Admin, Analyst, and mobile Viewer:
 

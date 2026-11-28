@@ -8,6 +8,10 @@ const config: NextConfig = {
   agentRules: false,
   async rewrites() {
     return [
+      { source: "/pg-api/alerts", destination: `${api}/api/alerts` },
+      { source: "/pg-api/alerts/:id", destination: `${api}/api/alerts/:id` },
+      { source: "/pg-api/iocs", destination: `${api}/api/iocs` },
+      { source: "/pg-api/iocs/:id", destination: `${api}/api/iocs/:id` },
       { source: "/pg-api/session", destination: `${api}/api/session` },
       { source: "/pg-api/profile", destination: `${api}/api/profile` },
       { source: "/pg-api/tenants", destination: `${api}/api/tenants` },
