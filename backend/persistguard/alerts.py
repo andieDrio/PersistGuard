@@ -16,6 +16,7 @@ from persistguard.auth import database_session, identity_engine, linked_account,
 from persistguard.models import AlertEvaluation, DetectionAlert, Endpoint, Indicator, Organization, PublishedDetectionRule, DetectionRule, ScanJob, AuditEvent
 from persistguard.ioc_matching import build_ioc_index
 from persistguard.scan_schedules import scheduler_lifespan
+from persistguard.database import database_lifecycle
 
 logger = logging.getLogger(__name__)
 router = APIRouter(tags=['Alerts'])
@@ -99,18 +100,19 @@ async def run_alerts(database_url,stop):
 
 @asynccontextmanager
 async def application_lifespan(app):
-    async with scheduler_lifespan(app):
-        database_url = os.getenv('PERSISTGUARD_DATABASE_URL')
-        if not database_url:
-            yield
-            return
-        stop = asyncio.Event()
-        task = asyncio.create_task(run_alerts(database_url,stop))
-        try:
-            yield
-        finally:
-            stop.set()
-            await task
+    with database_lifecycle.lifespan():
+        async with scheduler_lifespan(app):
+            database_url = os.getenv('PERSISTGUARD_DATABASE_URL')
+            if not database_url:
+                yield
+                return
+            stop = asyncio.Event()
+            task = asyncio.create_task(run_alerts(database_url,stop))
+            try:
+                yield
+            finally:
+                stop.set()
+                await task
 
 
 def summary(row):

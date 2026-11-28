@@ -1,7 +1,6 @@
 import os
 from collections.abc import Iterator
 from dataclasses import dataclass
-from functools import lru_cache
 from pathlib import Path
 from typing import Annotated
 from uuid import UUID
@@ -12,10 +11,11 @@ from cryptography.hazmat.primitives.asymmetric.rsa import RSAPublicKey
 from cryptography.hazmat.primitives.serialization import load_pem_public_key
 from fastapi import Depends, Header, HTTPException
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
-from sqlalchemy import Engine, create_engine, select
+from sqlalchemy import select
 from sqlalchemy.exc import ArgumentError, OperationalError
 from sqlalchemy.orm import Session
 
+from persistguard.database import identity_engine
 from persistguard.models import Organization, User
 
 
@@ -88,11 +88,6 @@ def verified_identity(
     except UnicodeError as error:
         raise unauthorized from error
     return VerifiedIdentity(issuer=issuer, subject=subject)
-
-
-@lru_cache(maxsize=1)
-def identity_engine(database_url: str) -> Engine:
-    return create_engine(database_url, pool_pre_ping=True)
 
 
 def database_session() -> Iterator[Session]:

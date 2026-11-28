@@ -399,3 +399,8 @@ A mapped ATT&CK ID alone does NOT prove detection effectiveness.
 ### Alert suppression verification
 
 Custom / partial verification: 76/76 prior backend baseline at 8761859. Dedicated suppression integration scenarios A01–E03 passed 20/20; full backend regression passed 96/96 in operator logs dated 2026-11-28. Suppression remains Custom / Partial for the broader suppression, allowlist and false-positive tracking requirement. No claim of live endpoint effectiveness. See [regression setup](docs/SUPPRESSION_REGRESSION.md).
+
+
+## Database connection lifecycle hardening
+
+Centralized process-local engine ownership and coordinated application shutdown implemented; 12 new lifecycle scenarios pending operator execution. Existing 96-test baseline remains verified; target 108/108 and zero psycopg unclosed-connection warnings. No schema or authorization changes. See [database lifecycle documentation](docs/DATABASE_LIFECYCLE.md).

@@ -874,3 +874,8 @@ Sa ganitong architecture, ang PersistGuard ay hindi lang simpleng malware scanne
 ### Alert suppression integration acceptance
 
 Prior verified baseline: 76/76 backend tests at 8761859; migration 0024 and Alembic check passed. Operator logs on 2026-11-28 confirm 20/20 dedicated integration tests (2.433 s) and 96/96 full backend tests (6.872 s), with no skips or failures, on the dedicated regression database. Migration 0024 is at head, Alembic check and Python compilation passed. Two psycopg unclosed-connection warnings and a Starlette/httpx deprecation warning remain. Live VM validation is pending; the supplied run log does not independently identify the local Git SHA. See [regression setup and limitations](docs/SUPPRESSION_REGRESSION.md). Production suppression behavior is unchanged.
+
+
+## Database connection lifecycle hardening
+
+Centralized process-local engine ownership and coordinated application shutdown implemented; 12 new lifecycle scenarios pending operator execution. Existing 96-test baseline remains verified; target 108/108 and zero psycopg unclosed-connection warnings. No schema or authorization changes. See [database lifecycle documentation](docs/DATABASE_LIFECYCLE.md).
