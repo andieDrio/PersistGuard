@@ -33,3 +33,5 @@ gateway/*.exe
 
 # Temporary encoding backups
 *.encoding-backup
+
+.venv-compat/

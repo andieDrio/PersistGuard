@@ -879,3 +879,8 @@ Prior verified baseline: 76/76 backend tests at 8761859; migration 0024 and Alem
 ## Database connection lifecycle hardening
 
 Centralized process-local engine ownership and coordinated application shutdown implemented; 12 new lifecycle scenarios pending operator execution. Existing 96-test baseline remains verified; target 108/108 and zero psycopg unclosed-connection warnings. No schema or authorization changes. See [database lifecycle documentation](docs/DATABASE_LIFECYCLE.md).
+
+
+## Dependency compatibility hardening
+
+Operator smoke test passed with HTTPX2 2.16.2 alongside production HTTPX 0.28.1. Observed Windows Python 3.12 dependency constraints and separate development requirements added; eight compatibility scenarios pending execution. Prior 108/108 backend run passed with no observed unclosed psycopg warnings; final Alembic acceptance remains pending. Target 116/116. No production code, schema or RBAC changes. See [dependency compatibility](docs/DEPENDENCY_COMPATIBILITY.md).
