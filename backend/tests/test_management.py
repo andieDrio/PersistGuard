@@ -42,9 +42,12 @@ class ManagementTests(SecretFixture):
         self.addCleanup(engine.dispose)
         self.connection = engine.connect()
         self.addCleanup(self.connection.close)
-        self.connection.begin()
+        transaction = self.connection.begin()
+        self.addCleanup(self.verify_fixture_rollback, transaction)
         self.subject = "root"
         with self.db() as session:
+            self.baseline_org_ids = set(session.scalars(select(Organization.id)))
+            self.baseline_endpoints = dict(session.execute(select(Endpoint.id, Organization.name).join(Organization, Organization.id == Endpoint.organization_id)).all())
             orgs = [Organization(name=name) for name in ("Operator", "Company A", "Company B")]
             users = [User(organization=orgs[org], email=f"{subject}@example.test", role=role,
                           platform_admin=subject == "root", identity_issuer="https://management.example.test", identity_subject=subject)
@@ -72,12 +75,23 @@ class ManagementTests(SecretFixture):
         self.client = TestClient(app)
         self.addCleanup(self.client.close)
 
+    def verify_fixture_rollback(self, transaction):
+        transaction.rollback()
+        if hasattr(self, "baseline_org_ids"):
+            with self.connection.begin():
+                self.assertEqual(set(self.connection.scalars(select(Organization.id))), self.baseline_org_ids)
+                self.assertEqual(dict(self.connection.execute(select(Endpoint.id, Organization.name).join(Organization, Organization.id == Endpoint.organization_id)).all()), self.baseline_endpoints)
+
     def db(self):
         return Session(self.connection, join_transaction_mode="create_savepoint")
 
     def test_platform_crud_and_forged_scope_read_write_boundaries(self):
         client = self.client
-        self.assertEqual(len(client.get("/api/tenants").json()["tenants"]), 3)
+        expected_ids = {str(value) for value in self.baseline_org_ids.union(self.orgs)}
+        listing = client.get("/api/tenants")
+        self.assertEqual(listing.status_code, 200, listing.text)
+        self.assertCountEqual([row["id"] for row in listing.json()["tenants"]], expected_ids)
+        self.assertTrue(listing.json()["can_manage"])
         created = client.post("/api/tenants", json={"name": "New customer"})
         self.assertEqual(created.status_code, 201, created.text)
         tenant = created.json()
@@ -89,7 +103,7 @@ class ManagementTests(SecretFixture):
         self.assertEqual(client.request("DELETE", f"/api/tenants/{self.orgs[1]}", json={"revision": 1}).status_code, 409)
         self.assertEqual(client.patch(f"/api/tenants/{self.orgs[0]}", json={"name": "Operator", "status": "suspended", "revision": 1}).status_code, 409)
         self.subject = "admin-a"
-        self.assertEqual(len(client.get("/api/tenants").json()["tenants"]), 1)
+        self.assertEqual([row["id"] for row in client.get("/api/tenants").json()["tenants"]], [str(self.orgs[1])])
         self.assertFalse(client.get("/api/tenants").json()["can_manage"])
         self.assertEqual(client.post("/api/tenants", json={"name": "Unauthorized"}).status_code, 403)
         foreign = {"X-PersistGuard-Tenant": str(self.orgs[2])}
@@ -105,10 +119,17 @@ class ManagementTests(SecretFixture):
         self.assertEqual(selected["tenant"]["id"], str(self.orgs[2]))
         self.assertEqual(selected["profile"]["id"], str(self.users["root"]))
         endpoint_page = client.get("/api/workspace?section=endpoints&all_tenants=true").json()
-        self.assertEqual({row["tenant_name"] for row in endpoint_page["endpoints"]}, {"Company A", "Company B"})
+        with self.db() as session:
+            fixture_endpoints = dict(session.execute(select(Endpoint.id, Organization.name).join(Organization, Organization.id == Endpoint.organization_id).where(Endpoint.organization_id.in_(self.orgs))).all())
+        expected_endpoints = {str(key): value for key, value in (self.baseline_endpoints | fixture_endpoints).items()}
+        self.assertEqual(len(fixture_endpoints), 2)
+        self.assertEqual(endpoint_page["endpoint_counts"]["total"], len(expected_endpoints))
+        self.assertEqual({row["id"]: row["tenant_name"] for row in endpoint_page["endpoints"]}, expected_endpoints)
         scoped = client.get(f"/api/workspace?section=endpoints&tenant_id={self.orgs[2]}").json()
         self.assertEqual(scoped["endpoint_counts"]["total"], 1)
-        self.assertEqual(client.get("/api/workspace").json()["tenant"]["count"], 3)
+        workspace = client.get("/api/workspace").json()
+        self.assertEqual(workspace["tenant"]["count"], len(expected_ids))
+        self.assertCountEqual([row["id"] for row in workspace["tenant_options"]], expected_ids)
 
     def test_archive_and_inactive_home_cannot_use_platform_grant(self):
         client = self.client
