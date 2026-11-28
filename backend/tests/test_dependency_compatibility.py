@@ -46,9 +46,11 @@ class DependencyCompatibilityTests(unittest.TestCase):
 
     def test_dep04_lifespan_cleanup(self):
         # SQLite exercises actual engine disposal without touching live data.
+        # TestClient shuts down on its portal thread; allow sequential cross-thread
+        # connection closure after the test thread has returned the connection.
         with patch.dict(os.environ, {"PERSISTGUARD_DATABASE_URL": ""}):
             with TestClient(app) as client:
-                engine = database_lifecycle.engine("sqlite://")
+                engine = database_lifecycle.engine("sqlite://?check_same_thread=false")
                 with engine.connect() as connection:
                     connection.execute(text("SELECT 1"))
                     raw = connection.connection.driver_connection
