@@ -1,0 +1,172 @@
+import json
+import os
+from datetime import datetime, timezone
+from uuid import UUID
+from unittest.mock import patch
+
+from cryptography.fernet import Fernet
+from fastapi.testclient import TestClient
+from sqlalchemy import create_engine, select
+from sqlalchemy.orm import Session
+
+from persistguard.api import app
+from persistguard.auth import VerifiedIdentity, database_session, verified_identity
+from persistguard.models import CaseRecord, CustomAPIIntegration, Endpoint, Indicator, Organization, ScanJob, User
+from persistguard.virustotal import master_key
+from test_startup_folders import SHORTCUT, entry, report
+from test_virustotal import SecretFixture
+import unittest
+
+
+@unittest.skipUnless(os.environ.get("PERSISTGUARD_TEST_DATABASE_URL"), "Requires migrated PostgreSQL")
+class ManagementTests(SecretFixture):
+    def setUp(self):
+        super().setUp()
+        engine = create_engine(os.environ["PERSISTGUARD_TEST_DATABASE_URL"])
+        self.addCleanup(engine.dispose)
+        self.connection = engine.connect()
+        self.addCleanup(self.connection.close)
+        self.connection.begin()
+        self.subject = "root"
+        with self.db() as session:
+            orgs = [Organization(name=name) for name in ("Operator", "Company A", "Company B")]
+            users = [User(organization=orgs[org], email=f"{subject}@example.test", role=role,
+                          platform_admin=subject == "root", identity_issuer="https://management.example.test", identity_subject=subject)
+                     for org, subject, role in ((0,"root","admin"), (1,"admin-a","admin"), (1,"analyst-a","analyst"),
+                                                (1,"viewer-a","viewer"), (2,"admin-b","admin"))]
+            endpoints = [Endpoint(organization=orgs[index], hostname=f"Device {index}", os_family="windows", status="approved",
+                                  last_seen=datetime.now(timezone.utc)) for index in (1, 2)]
+            session.add_all(users + endpoints)
+            session.flush()
+            now = datetime.now(timezone.utc)
+            job = ScanJob(organization_id=orgs[1].id, endpoint_id=endpoints[0].id, requested_by=users[1].id,
+                          scan_type="persistence_full_scan", status="completed", finished_at=now,
+                          result=report([entry(shortcut=SHORTCUT)]))
+            session.add_all([job, CaseRecord(organization_id=orgs[1].id, title="Retained evidence")])
+            session.flush()
+            self.orgs, self.users = [org.id for org in orgs], {user.identity_subject: user.id for user in users}
+            session.commit()
+        def database():
+            with self.db() as session:
+                yield session
+        previous = app.dependency_overrides.copy()
+        self.addCleanup(lambda: (app.dependency_overrides.clear(), app.dependency_overrides.update(previous)))
+        app.dependency_overrides.update({database_session: database,
+            verified_identity: lambda: VerifiedIdentity("https://management.example.test", self.subject)})
+        self.client = TestClient(app)
+        self.addCleanup(self.client.close)
+
+    def db(self):
+        return Session(self.connection, join_transaction_mode="create_savepoint")
+
+    def test_platform_crud_and_forged_scope_read_write_boundaries(self):
+        client = self.client
+        self.assertEqual(len(client.get("/api/tenants").json()["tenants"]), 3)
+        created = client.post("/api/tenants", json={"name": "New customer"})
+        self.assertEqual(created.status_code, 201, created.text)
+        tenant = created.json()
+        path = f"/api/tenants/{tenant['id']}"
+        renamed = client.patch(path, json={"name": "Renamed customer", "status": "active", "revision": 1})
+        self.assertEqual(renamed.status_code, 200, renamed.text)
+        self.assertEqual(client.patch(path, json={"name": "Stale", "status": "active", "revision": 1}).status_code, 409)
+        self.assertEqual(client.request("DELETE", path, json={"revision": 2}).status_code, 200)
+        self.assertEqual(client.request("DELETE", f"/api/tenants/{self.orgs[1]}", json={"revision": 1}).status_code, 409)
+        self.assertEqual(client.patch(f"/api/tenants/{self.orgs[0]}", json={"name": "Operator", "status": "suspended", "revision": 1}).status_code, 409)
+        self.subject = "admin-a"
+        self.assertEqual(len(client.get("/api/tenants").json()["tenants"]), 1)
+        self.assertFalse(client.get("/api/tenants").json()["can_manage"])
+        self.assertEqual(client.post("/api/tenants", json={"name": "Unauthorized"}).status_code, 403)
+        foreign = {"X-PersistGuard-Tenant": str(self.orgs[2])}
+        self.assertEqual(client.get("/api/workspace", headers=foreign).status_code, 403)
+        self.assertEqual(client.post("/api/blocklist", headers=foreign, json={"kind":"domain","value":"foreign.example.test"}).status_code, 403)
+        self.assertEqual(client.get("/api/workspace?section=endpoints&all_tenants=true").status_code, 403)
+        self.subject = "root"
+        response = client.post("/api/blocklist", headers=foreign, json={"kind":"domain","value":"foreign.example.test"})
+        self.assertEqual(response.status_code, 200, response.text)
+        self.assertEqual(client.get("/api/blocklist").json()["total"], 0)
+        self.assertEqual(client.get("/api/blocklist", headers=foreign).json()["total"], 1)
+        selected = client.get("/api/session", headers=foreign).json()
+        self.assertEqual(selected["tenant"]["id"], str(self.orgs[2]))
+        self.assertEqual(selected["profile"]["id"], str(self.users["root"]))
+        endpoint_page = client.get("/api/workspace?section=endpoints&all_tenants=true").json()
+        self.assertEqual({row["tenant_name"] for row in endpoint_page["endpoints"]}, {"Company A", "Company B"})
+        scoped = client.get(f"/api/workspace?section=endpoints&tenant_id={self.orgs[2]}").json()
+        self.assertEqual(scoped["endpoint_counts"]["total"], 1)
+        self.assertEqual(client.get("/api/workspace").json()["tenant"]["count"], 3)
+
+    def test_archive_and_inactive_home_cannot_use_platform_grant(self):
+        client = self.client
+        path = f"/api/tenants/{self.orgs[2]}"
+        self.assertEqual(client.patch(path, json={"name":"Company B", "status":"suspended", "revision":1}).status_code, 200)
+        self.assertEqual(client.get("/api/workspace", headers={"X-PersistGuard-Tenant":str(self.orgs[2])}).status_code, 403)
+        self.subject = "admin-b"
+        self.assertEqual(client.get("/api/session").status_code, 403)
+        self.subject = "root"
+        self.assertEqual(client.patch(path, json={"name":"Company B", "status":"active", "revision":2}).status_code, 200)
+        with self.db() as session:
+            session.get(Organization, self.orgs[0]).status = "suspended"
+            session.commit()
+        self.assertEqual(client.get("/api/tenants").status_code, 403)
+        self.assertEqual(client.get("/api/session", headers={"X-PersistGuard-Tenant":str(self.orgs[1])}).status_code, 403)
+
+    def test_profile_is_self_only_and_blocklist_retains_ioc(self):
+        client = self.client
+        self.subject = "admin-a"
+        data = {"revision":1, "display_name":"Company operator", "activity_timezone":"UTC", "notifications_enabled":False}
+        changed = client.patch("/api/profile", json=data)
+        self.assertEqual(changed.status_code, 200, changed.text)
+        self.assertEqual(changed.json()["display_name"], "Company operator")
+        self.assertEqual(client.patch("/api/profile", json=data).status_code, 409)
+        self.assertEqual(client.patch("/api/profile", json=dict(data, revision=2, platform_admin=True)).status_code, 422)
+        entry = client.post("/api/blocklist", json={"kind":"domain", "value":"HOST.EXAMPLE.TEST."}).json()
+        self.assertEqual(entry["value"], "host.example.test")
+        self.subject = "viewer-a"
+        self.assertEqual(client.get("/api/blocklist").json()["total"], 1)
+        self.assertEqual(client.post("/api/blocklist", json={"kind":"domain", "value":"another.test"}).status_code, 403)
+        self.assertEqual(client.request("DELETE", f"/api/blocklist/{entry['id']}", json={"revision":entry["revision"]}).status_code, 403)
+        self.subject = "admin-b"
+        self.assertEqual(client.get("/api/blocklist").json()["total"], 0)
+        self.subject = "analyst-a"
+        response = client.request("DELETE", f"/api/blocklist/{entry['id']}", json={"revision":entry["revision"]})
+        self.assertEqual(response.status_code, 200, response.text)
+        with self.db() as session:
+            indicator = session.get(Indicator, UUID(entry["id"]))
+            self.assertIsNotNone(indicator)
+            self.assertFalse(indicator.is_blocklisted)
+
+    def test_custom_secrets_and_notifications_use_real_scoped_events(self):
+        client = self.client
+        self.subject = "admin-a"
+        key = "synthetic-custom-provider-key-123456789"
+        with patch("persistguard.virustotal.fetch_report") as outbound:
+            response = client.post("/api/integrations/custom", json={"platform_name":"Example Platform", "api_key":key})
+            self.assertEqual(response.status_code, 201, response.text)
+            outbound.assert_not_called()
+        self.assertNotIn(key, response.text)
+        custom = response.json()
+        self.assertFalse(custom["adapter_available"])
+        with self.db() as session:
+            row = session.get(CustomAPIIntegration, UUID(custom["id"]))
+            self.assertNotIn(key.encode(), row.encrypted_key)
+            payload = json.loads(Fernet(master_key()).decrypt(row.encrypted_key))
+            self.assertEqual(payload["organization_id"], str(self.orgs[1]))
+            self.assertEqual(payload["integration_id"], custom["id"])
+        self.assertEqual(client.post("/api/integrations/custom", json={"platform_name":"example platform", "api_key":key}).status_code, 409)
+        malformed = client.post("/api/integrations/custom", json={"api_key":key})
+        self.assertEqual(malformed.status_code, 422)
+        self.assertNotIn(key, malformed.text)
+        feed = client.get("/api/notifications").json()
+        self.assertEqual({item["tenant"] for item in feed["items"]}, {"Company A"})
+        self.assertIn("alert", {item["kind"] for item in feed["items"]})
+        self.assertGreater(feed["unread"], 0)
+        self.assertEqual(client.post("/api/notifications/read", json={"as_of":feed["as_of"]}).status_code, 200)
+        self.assertEqual(client.get("/api/notifications").json()["unread"], 0)
+        self.subject = "viewer-a"
+        self.assertNotIn("account", {item["kind"] for item in client.get("/api/notifications").json()["items"]})
+        self.assertFalse(client.get("/api/integrations/custom").json()["can_manage"])
+        self.assertEqual(client.post("/api/integrations/custom", json={"platform_name":"Denied", "api_key":key}).status_code, 403)
+        self.subject = "admin-b"
+        self.assertEqual(client.get("/api/integrations/custom").json()["integrations"], [])
+        self.assertEqual(client.request("DELETE", f"/api/integrations/custom/{custom['id']}", json={"revision":1}).status_code, 404)
+        self.subject = "root"
+        self.assertEqual(client.get("/api/notifications").json()["scope"], "platform")

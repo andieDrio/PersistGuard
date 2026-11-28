@@ -1,6 +1,7 @@
 import { createServer } from "node:http";
 import { createCaseFixtures } from "./case-workspace.mjs";
 import { createVirusTotalFixtures, digest } from "./virustotal.mjs";
+import { createManagementFixtures, homeTenant } from "./management.mjs";
 
 const endpoint = {
   id: "bca1da67-0a54-48e8-b857-f037a467cf41",
@@ -78,6 +79,7 @@ const caseFixtures = createCaseFixtures((scanID, source, index) => {
   const finding = { services: serviceFinding, scheduled_tasks: taskFinding, startup_folders: startupFinding }[source];
   return finding ? { ...finding, endpoint_id: endpoint.id, baseline_job_id: null } : null;
 });
+const managementFixtures = createManagementFixtures(endpoint, scope => caseFixtures.snapshot(scope, "", 0));
 
 async function readJSON(request) {
   try {
@@ -97,16 +99,23 @@ createServer(async (request, response) => {
   };
   if (pathname === "/healthz") return send(200, { status: "ok" });
 
-  const authorization = request.headers.authorization;
-  const credentials = /^Bearer dashboard-(admin|analyst|viewer)-([a-f0-9-]+)$/.exec(authorization ?? "");
+  const rawAuthorization = request.headers.authorization;
+  const credentials = /^Bearer dashboard-(platform|admin|analyst|viewer)-([a-f0-9-]+)$/.exec(rawAuthorization ?? "");
   if (!credentials) return send(401, { detail: "A fixture token is required" });
-  const role = credentials[1];
+  const platform = credentials[1] === "platform";
+  const role = platform ? "admin" : credentials[1];
+  const context = managementFixtures.context(credentials[2], role, platform, request.headers["x-persistguard-tenant"]);
+  if (context.denied) return send(403, { detail: "Tenant selection requires Platform Admin access" });
+  if (context.missing) return send(404, { detail: "Tenant not found" });
+  const authorization = `${rawAuthorization}:${context.tenant.id}`;
   const isAdmin = role === "admin";
   const currentRule = restoredRules.get(authorization) ?? rule;
   const status = revoked.has(authorization) ? "revoked" : "approved";
   // Roles sharing the test token suffix share this case workspace. Other suffixes
   // remain isolated, enabling repeatable manual role and isolation checks.
-  const caseScope = credentials[2];
+  const caseScope = context.tenantScope;
+  if (await managementFixtures.handle(request, pathname, searchParams, credentials[2], role, platform, context, send, readJSON)) return;
+  if (context.tenant.id !== homeTenant && /^\/api\/scan-jobs\/[^/]+/.test(pathname)) return send(404, { detail: "Scan result not found" });
   if (await virusTotalFixtures.handle(request, pathname, searchParams, caseScope, role, send, readJSON)) return;
   if (await caseFixtures.handle(request, pathname, searchParams, caseScope, role, send, readJSON)) return;
 
@@ -171,7 +180,7 @@ createServer(async (request, response) => {
           scan_count: 1, scan_batch_size: 5, has_older_scans: false, page_size: 25 });
       }
       case "/api/scan-targets": return send(200, { can_manage: role !== "viewer", can_onboard: isAdmin,
-        endpoints: [{ id: endpoint.id, hostname: endpoint.hostname, last_seen: new Date().toISOString(), connected: true }] });
+        endpoints: context.tenant.id === homeTenant ? [{ id: endpoint.id, hostname: endpoint.hostname, last_seen: new Date().toISOString(), connected: true }] : [] });
       case "/api/workspace": {
         const section = searchParams.get("section") ?? "dashboard";
         const offset = Number(searchParams.get("offset") ?? 0);

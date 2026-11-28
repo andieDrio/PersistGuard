@@ -26,13 +26,15 @@ Open this address in your normal browser:
 [Startup Folder source scan](http://127.0.0.1:3426/#scan-history?scan=9d0be757-f8b9-4cbe-856e-dff4ba0c4e95&source=startup_folders&artifact=0)
 
 Open **API Integration** in the sidebar, enter a test-only token in **Access
-token**, then click **Connect API**. The top bar displays **Operations** only.
+token**, then click **Connect API**. The top bar displays **Operations**, tenant
+context, Notifications, and the user menu. API connection controls stay in the sidebar.
 After connecting, open **Findings** in the sidebar and follow the finding's
 source-scan link. Use in-app navigation so the browser session stays connected:
 
 | Role | Test-only token |
 | --- | --- |
-| Admin | `dashboard-admin-deadbeef` |
+| Platform Admin | `dashboard-platform-deadbeef` |
+| Tenant Admin | `dashboard-admin-deadbeef` |
 | Analyst | `dashboard-analyst-deadbeef` |
 | Viewer | `dashboard-viewer-deadbeef` |
 
@@ -45,6 +47,11 @@ the browser clears the token, so reconnect after reloading. To switch roles,
 open **API Integration → Disconnect**, then connect with another role token.
 
 ## Checks and expected results
+
+For company CRUD, endpoint company filtering, Blocklist, custom API credentials,
+notifications, and profile/logout, follow the
+[administrator workspace checklist](MULTITENANT_WORKSPACE.md#manual-browser-test).
+Use only the synthetic keys documented there in this fixture environment.
 
 For the unresolved environment-target increment, stop the previous manual server
 with Ctrl+C, then run this alternative from the dashboard folder:

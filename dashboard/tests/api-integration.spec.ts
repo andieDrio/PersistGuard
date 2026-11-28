@@ -3,8 +3,9 @@ import { connect } from "./fixtures/connect";
 
 test("the dashboard keeps connection controls off the top bar and opens API Integration from the sidebar", async ({ page }) => {
   await page.goto("/");
-  await expect(page.locator(".topbar")).toHaveText("Operations");
-  await expect(page.locator(".topbar").getByRole("button")).toHaveCount(0);
+  await expect(page.locator(".topbar-label")).toHaveText("Operations");
+  await expect(page.locator(".topbar").getByRole("button", { name: "Notifications", exact: true })).toBeDisabled();
+  await expect(page.locator(".topbar").getByRole("button", { name: "User menu", exact: true })).toBeDisabled();
   await expect(page.getByRole("button", { name: "Connect API", exact: true })).toHaveCount(0);
   await expect(page.getByLabel("Access token", { exact: true })).toHaveCount(0);
   await page.screenshot({ path: test.info().outputPath("dashboard-navigation.png"), fullPage: true });
@@ -12,8 +13,8 @@ test("the dashboard keeps connection controls off the top bar and opens API Inte
   await expect(page.getByRole("heading", { name: "API Integration", exact: true })).toBeVisible();
   await expect(page.getByRole("link", { name: "API Integration", exact: true })).toHaveAttribute("aria-current", "page");
   await expect(page.getByLabel("Access token", { exact: true })).toHaveAttribute("type", "password");
-  await expect(page.getByRole("heading", { name: "VirusTotal", exact: true })).toBeVisible();
-  await expect(page.getByText("Connect the PersistGuard API to view your organization's VirusTotal integration settings.", { exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "API platforms", exact: true })).toBeVisible();
+  await expect(page.getByText("Connect the PersistGuard API to manage your organization's encrypted API integrations.", { exact: true })).toBeVisible();
   await page.screenshot({ path: test.info().outputPath("api-integration-disconnected.png"), fullPage: true });
 });
 

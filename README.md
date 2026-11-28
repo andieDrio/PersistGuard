@@ -772,6 +772,13 @@ Downgrading to revision `0006_agent_credentials` retires overlapping
 predecessors and keeps the latest credential available.
 
 ## Run current tests
+
+The administrator workspace adds company CRUD, tenant endpoint filters,
+notifications/profile controls, Blocklist, and encrypted custom API credentials.
+Apply migration `0021_administrator_workspace` before running the new dashboard.
+Existing Admin accounts remain Tenant Admin until an operator explicitly grants
+Platform Admin. See [setup, permissions, and manual browser checks](docs/MULTITENANT_WORKSPACE.md).
+
 ```bash
 cd backend
 python -m pip install -r requirements-dev.txt

@@ -4,6 +4,21 @@ export class APIError extends Error {
   }
 }
 
+// Immutable, memory-only request contexts. Old callbacks cannot acquire a newly
+// selected tenant after the workspace has switched or logged out.
+const sessions = new Map<string, { bearer: string; tenant?: string; lifetime: AbortController }>();
+export function createAPISession(value: string, tenant?: string) {
+  const previous = sessions.get(value);
+  if (value.startsWith("pg-session:") && !previous) throw new APIError(401, "Browser session ended. Reconnect the API.");
+  const handle = `pg-session:${crypto.randomUUID()}`;
+  sessions.set(handle, { bearer: previous?.bearer ?? value, tenant, lifetime: new AbortController() });
+  return handle;
+}
+export function revokeAPISession(handle: string) {
+  sessions.get(handle)?.lifetime.abort();
+  sessions.delete(handle);
+}
+
 export function pollWhileVisible(check: (signal: AbortSignal) => Promise<boolean>) {
   const request = new AbortController();
   let timer: number;
@@ -24,14 +39,17 @@ export function pollWhileVisible(check: (signal: AbortSignal) => Promise<boolean
 }
 
 export async function readAPI<T>(path: string, token: string, signal: AbortSignal, method = "GET", body?: Record<string, unknown>): Promise<T> {
+  const session = sessions.get(token);
+  if (token.startsWith("pg-session:") && !session) throw new DOMException("Browser session ended", "AbortError");
   const response = await fetch(`/pg-api/${path}`, {
-    method, headers: { Authorization: `Bearer ${token}`, ...(body && { "Content-Type": "application/json" }) },
-    body: body && JSON.stringify(body), cache: "no-store", redirect: "error", signal,
+    method, headers: { Authorization: `Bearer ${session?.bearer ?? token}`, ...(session?.tenant && { "X-PersistGuard-Tenant": session.tenant }),
+      ...(body && { "Content-Type": "application/json" }) },
+    body: body && JSON.stringify(body), cache: "no-store", redirect: "error", signal: session ? AbortSignal.any([signal, session.lifetime.signal]) : signal,
   });
   if (!response.ok) {
     const apiError = (message: string) => new APIError(response.status, message);
     if (response.status === 401 || response.status === 403) throw apiError("Access denied. Check your API access token and role.");
-    if (path.startsWith("integrations/") || /^scan-jobs\/[^/]+\/virustotal/.test(path)) {
+    if (path.startsWith("integrations/") || /^(session|profile|tenants|blocklist|notifications)(\/|\?|$)/.test(path) || /^scan-jobs\/[^/]+\/virustotal/.test(path)) {
       const info = await response.json().catch(() => null);
       throw apiError(typeof info?.detail === "string" ? info.detail : "The integration request failed. Refresh and try again.");
     }
@@ -49,5 +67,7 @@ export async function readAPI<T>(path: string, token: string, signal: AbortSigna
     }
     throw apiError("The PersistGuard API did not return a result. Check that the backend is running.");
   }
-  return response.json() as Promise<T>;
+  const data = await response.json() as T;
+  if (session?.lifetime.signal.aborted) throw new DOMException("Browser session ended", "AbortError");
+  return data;
 }

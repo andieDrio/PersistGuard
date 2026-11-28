@@ -10,7 +10,7 @@ import jwt
 from cryptography.exceptions import UnsupportedAlgorithm
 from cryptography.hazmat.primitives.asymmetric.rsa import RSAPublicKey
 from cryptography.hazmat.primitives.serialization import load_pem_public_key
-from fastapi import Depends, HTTPException
+from fastapi import Depends, Header, HTTPException
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlalchemy import Engine, create_engine, select
 from sqlalchemy.exc import ArgumentError, OperationalError
@@ -39,6 +39,8 @@ class LocalIdentity:
 class AuthenticatedUser(LocalIdentity):
     role: str
     organization_active: bool
+    platform_admin: bool = False
+    home_organization_id: UUID | None = None
 
 
 def verified_identity(
@@ -109,9 +111,10 @@ def database_session() -> Iterator[Session]:
 def linked_account(
     identity: Annotated[VerifiedIdentity, Depends(verified_identity)],
     session: Annotated[Session, Depends(database_session)],
+    selected_tenant: Annotated[UUID | None, Header(alias="X-PersistGuard-Tenant")] = None,
 ) -> AuthenticatedUser:
     statement = (
-        select(User.id, User.organization_id, User.role, Organization.status)
+        select(User.id, User.organization_id, User.role, User.platform_admin, Organization.status)
         .join(User.organization)
         .where(
             User.identity_issuer == identity.issuer,
@@ -121,9 +124,16 @@ def linked_account(
     account = session.execute(statement).one_or_none()
     if account is None:
         raise HTTPException(status_code=403, detail="No active local account")
-    return AuthenticatedUser(
-        identity.subject, account.id, account.organization_id, account.role, account.status == "active"
-    )
+    organization_id, active = account.organization_id, account.status == "active"
+    if selected_tenant is not None and selected_tenant != organization_id:
+        if not active or account.role != "admin" or not account.platform_admin:
+            raise HTTPException(status_code=403, detail="Tenant selection requires Platform Admin access")
+        selected = session.get(Organization, selected_tenant)
+        if selected is None:
+            raise HTTPException(status_code=404, detail="Tenant not found")
+        organization_id, active = selected.id, selected.status == "active"
+    return AuthenticatedUser(identity.subject, account.id, organization_id, account.role, active,
+                             account.platform_admin, account.organization_id)
 
 
 def local_identity(user: Annotated[AuthenticatedUser, Depends(linked_account)]) -> AuthenticatedUser:

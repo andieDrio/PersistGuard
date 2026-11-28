@@ -6,7 +6,7 @@ import {
   CircleAlert, ClipboardList, Layers3, ListFilter, Monitor, Plug, RefreshCw, Search,
   Plus, ShieldCheck, TriangleAlert, UserRoundPlus,
 } from "lucide-react";
-import { APIError, pollWhileVisible, readAPI } from "./api";
+import { APIError, createAPISession, revokeAPISession, pollWhileVisible, readAPI } from "./api";
 import { AttachFindingDialog } from "./case-findings";
 import { EndpointOnboarding } from "./endpoint-onboarding";
 import { ScanControlDialog, type ScanAction, type ScanTarget, type ScanTargets } from "./scan-controls";
@@ -18,6 +18,7 @@ import { ShortcutEvidence } from "./shortcut-evidence";
 import { APIIntegration } from "./api-integration";
 import { VirusTotalButton } from "./virustotal";
 import { InventoryHashes, inventoryHashArtifacts } from "./inventory-hashes";
+import { ProfileSettings, SessionControls } from "./session-controls";
 
 const pageSize = 7;
 const batchSize = 100;
@@ -33,7 +34,7 @@ const serviceOperations = new Map([
   ["open_manager", "Open Service Control Manager"],
   ["enumerate_services", "Enumerate services"],
 ]);
-type View = typeof sections[number]["id"] | "scan-history" | "scan-schedules" | "endpoint-onboarding" | "api-integration";
+type View = typeof sections[number]["id"] | "scan-history" | "scan-schedules" | "endpoint-onboarding" | "api-integration" | "profile" | "settings";
 type Route = { view: View } | { view: "source-scan"; query: string; keepFindings: boolean } |
   { view: "schedule-history"; scheduleId: string | null };
 type ScanFinding = Finding & { source: string };
@@ -254,7 +255,29 @@ function SourceScan({ target, token, endpoints, notice, attach }: {
 }
 
 export default function Page() {
-  const [token, setToken] = useState("");
+  const [session, setSession] = useState({ token: "", revision: 0 });
+  function connected(value: string) {
+    const next = createAPISession(value);
+    revokeAPISession(session.token);
+    setSession(previous => ({ token: next, revision: previous.revision + 1 }));
+  }
+  function switchTenant(tenantId: string) {
+    const next = createAPISession(session.token, tenantId);
+    revokeAPISession(session.token);
+    window.location.hash = "#dashboard";
+    setSession(previous => ({ token: next, revision: previous.revision + 1 }));
+  }
+  function loggedOut() {
+    revokeAPISession(session.token);
+    setSession(previous => ({ token: "", revision: previous.revision + 1 }));
+  }
+  return <WorkspaceApp key={session.revision} initialToken={session.token} connected={connected} loggedOut={loggedOut} switchTenant={switchTenant} />;
+}
+
+function WorkspaceApp({ initialToken, connected, loggedOut, switchTenant }: {
+  initialToken: string; connected: (value: string) => void; loggedOut: () => void; switchTenant: (tenantId: string) => void;
+}) {
+  const [token, setToken] = useState(initialToken);
   const [liveJobs, setLiveJobs] = useState<Job[]>([]);
   const [hasOlder, setHasOlder] = useState(false);
   const [selectedId, setSelectedId] = useState(previewJobs[0].id);
@@ -275,6 +298,7 @@ export default function Page() {
   const [connectionIssue, setConnectionIssue] = useState("");
   const [detail, setDetail] = useState<{ id: string; data: Assessment | null; error: string } | null>(null);
   const [assessmentRevision, setAssessmentRevision] = useState(0);
+  const [profileRevision, setProfileRevision] = useState(0);
   const sidebar = useRef<HTMLElement>(null);
   const topbar = useRef<HTMLElement>(null);
   const listRequest = useRef<AbortController | null>(null);
@@ -353,6 +377,8 @@ export default function Page() {
 
   useEffect(() => () => listRequest.current?.abort(), []);
 
+  useEffect(() => { if (initialToken) void loadJobs(initialToken, "refresh"); }, [initialToken]);
+
   useEffect(() => {
     if (currentView !== "api-integration" && !live) {
       listRequest.current?.abort(); setLoading(false); setConnectionIssue("");
@@ -375,7 +401,7 @@ export default function Page() {
       const target = sections.find(section => section.id === id);
       if (target) setRoute({ view: target.id });
       else if (id === "scan-history" || id === "scan-detail") setRoute({ view: "scan-history" });
-      else setRoute({ view: id === "endpoint-onboarding" || id === "scan-schedules" || id === "api-integration" ? id : "dashboard" });
+      else setRoute({ view: id === "endpoint-onboarding" || id === "scan-schedules" || id === "api-integration" || id === "profile" || id === "settings" ? id : "dashboard" });
     }
     syncView();
     window.addEventListener("hashchange", syncView);
@@ -409,7 +435,7 @@ export default function Page() {
         setPage(0);
       }
       if (mode === "connect") {
-        setToken(accessToken);
+        connected(accessToken);
         setSelectedId(entries[0]?.id ?? "");
         setSearch("");
         setStatus("all");
@@ -436,6 +462,7 @@ export default function Page() {
     setLastStatusCheck(null); setPollIssue("");
     setSelectedId(previewJobs[0].id); setPage(0);
     setCanManage(false); setCanOnboard(false); setEndpoints([]); setScanAction(null); setAttachTarget(null); setNotice("");
+    loggedOut();
   }
 
   function saveScan(job: Job, action: ScanAction) {
@@ -486,19 +513,21 @@ export default function Page() {
     <div className="workspace">
       <header className="topbar" ref={topbar}>
         <span className="topbar-label">Operations</span>
+        <SessionControls token={token} logout={disconnect} switchTenant={switchTenant} refresh={profileRevision} />
       </header>
       {(findingsOpen || (sourceScanOpen && route.keepFindings)) && <div hidden={!findingsOpen}>
         <WorkspaceSection key={`findings-${live}`} section="findings" token={token} />
       </div>}
       {findingsOpen ? null : currentView === "api-integration" ?
         <APIIntegration token={token} connected={live} busy={loading} error={connectionIssue} connect={connect} disconnect={disconnect}
-          cancel={() => { listRequest.current?.abort(); setLoading(false); setConnectionIssue(""); }} /> : sourceScanOpen ?
+          cancel={() => { listRequest.current?.abort(); setLoading(false); setConnectionIssue(""); }} /> : currentView === "profile" || currentView === "settings" ?
+        <ProfileSettings key={currentView} mode={currentView} token={token} saved={() => setProfileRevision(value => value + 1)} /> : sourceScanOpen ?
         <SourceScan key={`${route.query}-${live}`} target={parseScanLink(route.query)} token={token} endpoints={endpoints} notice={notice}
           attach={canManage ? attachFinding : undefined} /> :
         scheduleHistoryOpen ? <ScanScheduleHistory key={`${route.scheduleId}-${live}`} token={token} scheduleId={route.scheduleId} /> :
         currentView === "scan-schedules" ? <ScanSchedules key={`scan-schedules-${live}`} token={token} canManage={canManage} /> :
         currentView === "endpoint-onboarding" ? <EndpointOnboarding token={token} /> : currentView !== "scan-history" ?
-        <WorkspaceSection key={`${currentView}-${live}`} section={currentView} token={token} /> : <main id="overview">
+        <WorkspaceSection key={`${currentView}-${live}`} section={currentView} token={token} switchTenant={switchTenant} /> : <main id="overview">
         <div className="heading"><div><h1>Scan history</h1><p>Review endpoint scans, findings, and collection coverage.</p></div>
           <div className="heading-actions">
             {live && <a className="button" href="#scan-schedules">Scan schedules</a>}

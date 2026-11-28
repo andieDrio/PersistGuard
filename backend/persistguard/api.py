@@ -22,6 +22,7 @@ from persistguard.custom_rules import CustomRule
 from persistguard.device_enrollment import router as device_enrollment_router
 from persistguard.enrollment import TOKEN_LIFETIME, issue_enrollment_token
 from persistguard.integrations import router as integrations_router
+from persistguard.management import router as management_router, platform_allowed, authorize_platform, recent_activity, visible_tenants
 from persistguard.ioc_matching import IndicatorKind, build_ioc_index, normalize_indicator
 from persistguard.models import AgentCredential, CaseFinding, CaseRecord, CoverageValidation, DetectionRule, Endpoint, Indicator, Organization, PublishedDetectionRule, ScanJob, User
 from persistguard.normalize_inventory import ArtifactCommand, Source
@@ -40,6 +41,7 @@ app.include_router(device_enrollment_router)
 app.include_router(rotation_router)
 app.include_router(scan_schedules_router)
 app.include_router(integrations_router)
+app.include_router(management_router)
 
 ENDPOINT_HEARTBEAT_WINDOW = timedelta(minutes=2)
 
@@ -319,23 +321,46 @@ def workspace_snapshot(
     section: WorkspaceSection = "dashboard",
     offset: Annotated[int, Query(ge=0, le=2_147_483_647)] = 0,
     case_query: Annotated[str, Query(max_length=200, pattern=r"^[^\x00]*$")] = "",
+    tenant_id: UUID | None = None,
+    all_tenants: bool = False,
 ) -> dict:
     organization = session.get(Organization, user.organization_id)
     if organization is None or organization.status != "active":
         raise HTTPException(status_code=403, detail="No active local account")
 
     now = datetime.now(timezone.utc)
-    recent = Endpoint.last_seen >= now - ENDPOINT_HEARTBEAT_WINDOW
+    recent = (Endpoint.last_seen >= now - ENDPOINT_HEARTBEAT_WINDOW) & Endpoint.organization_id.in_(select(Organization.id).where(Organization.status == "active"))
     approved = Endpoint.status == "approved"
-    endpoint_scope = Endpoint.organization_id == organization.id
+    platform = platform_allowed(user, session)
+    selected_endpoint_tenant = organization.id
+    if all_tenants or (tenant_id is not None and tenant_id != organization.id):
+        authorize_platform(user, session, "endpoints.tenant_filter")
+    if tenant_id is not None:
+        if session.get(Organization, tenant_id) is None:
+            raise HTTPException(404, "Tenant not found")
+        selected_endpoint_tenant = tenant_id
+    global_overview = section == "dashboard" and platform
+    endpoint_scope = True if global_overview or (section == "endpoints" and all_tenants) else Endpoint.organization_id == selected_endpoint_tenant
     case_scope = CaseRecord.organization_id == organization.id
+    if global_overview:
+        case_scope = True
     if section == "cases" and case_query.strip():
         case_scope = case_scope & CaseRecord.title.icontains(case_query.strip(), autoescape=True)
-    indicator_scope = Indicator.organization_id == organization.id
+    indicator_scope = True if global_overview else Indicator.organization_id == organization.id
     response.headers["Cache-Control"] = "no-store"
 
     result: dict = {"tenant": {"name": organization.name, "count": 1},
-                    "can_manage": user.role in {"admin", "analyst"}}
+                    "can_manage": user.role in {"admin", "analyst"}, "platform_admin": platform}
+    if platform and section in ("dashboard", "tenant", "endpoints"):
+        result["tenant_options"] = visible_tenants(user, session)
+        result["tenant"]["count"] = len(result["tenant_options"])
+    if section == "dashboard":
+        result["recent_activity"] = recent_activity(user, session)["items"][:10]
+        result["overview_scope"] = "platform" if platform else "tenant"
+        account = session.get(User, user.user_id)
+        result["activity_timezone"] = account.activity_timezone if account else "Asia/Singapore"
+        result["new_tenants"] = session.scalar(select(func.count()).select_from(Organization).where(
+            Organization.created_at >= now - timedelta(hours=24), True if platform else Organization.id == organization.id))
     if section in ("dashboard", "endpoints"):
         counts = session.execute(select(
             func.count().label("total"),
@@ -356,7 +381,8 @@ def workspace_snapshot(
         rows = session.execute(select(
             Endpoint.id, Endpoint.hostname, Endpoint.os_family, Endpoint.status, Endpoint.created_at,
             Endpoint.last_seen, (approved & recent).is_(True).label("connected"),
-        ).where(endpoint_scope).order_by(Endpoint.created_at.desc(), Endpoint.id.desc())
+            Endpoint.organization_id, Organization.name.label("tenant_name"),
+        ).join(Organization, Organization.id == Endpoint.organization_id).where(endpoint_scope).order_by(Endpoint.created_at.desc(), Endpoint.id.desc())
             .offset(offset).limit(WORKSPACE_PAGE_SIZE)).mappings()
         result["endpoints"] = [dict(row) for row in rows]
     elif section == "cases":

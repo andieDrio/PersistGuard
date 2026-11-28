@@ -32,8 +32,8 @@ test("admin can reach the last sidebar link on a short desktop", async ({ page }
   await expect(integration).toBeInViewport({ ratio: 1 });
   await integration.click();
   await expect(page.getByRole("heading", { name: "API Integration", exact: true })).toBeVisible();
-  await expect(page.locator(".topbar")).toHaveText(/^Operations$/);
-  await expect(page.locator(".topbar").getByRole("button")).toHaveCount(0);
+  await expect(page.locator(".topbar-label")).toHaveText(/^Operations$/);
+  await expect(page.locator(".topbar").getByRole("button", { name: "Connect API", exact: true })).toHaveCount(0);
   expect((await sidebar.boundingBox())?.y).toBeCloseTo(0, 0);
   await footerBounds(page);
 });
@@ -48,14 +48,14 @@ for (const [name, viewport] of [
     const footer = page.getByRole("contentinfo", { name: "PersistGuard footer" });
     const navigation = page.locator(".topbar");
     await expect(page.getByRole("heading", { name: "Dashboard", exact: true })).toBeVisible();
-    await expect(navigation).toHaveText(/^Operations$/);
+    await expect(navigation.locator(".topbar-label")).toHaveText(/^Operations$/);
     await expect(footer.getByText("Cybersecurity is everyone Responsibility")).toBeVisible();
     await expect(footer.getByText(/^Powered by: apm @ \d{4}$/)).toBeVisible();
     const shortPageFooter = await footerBounds(page);
 
     await page.getByRole("link", { name: "Scan history", exact: true }).click();
     await expect(page.getByRole("heading", { name: "Scan history", exact: true })).toBeVisible();
-    await expect(navigation).toHaveText(/^Operations$/);
+    await expect(navigation.locator(".topbar-label")).toHaveText(/^Operations$/);
     const scrollArea = page.getByRole("region", { name: "PersistGuard workspace" });
     await scrollArea.press("Home");
     await expect.poll(() => scrollArea.evaluate(el => el.scrollTop)).toBe(0);

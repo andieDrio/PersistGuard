@@ -332,6 +332,13 @@ network availability.
 
 ## 4. RESPONSE AND CONTAINMENT REQUIREMENTS
 
+Implemented increment (2026-11-28): the tenant Blocklist labels IOC records used
+by the existing inventory matching pipeline. Admin/Analyst can manage membership;
+Viewer reads. It is a **Partial** investigation/detection aid, with role and tenant
+boundary tests; it does not implement the domain/IP/hash/URL enforcement items
+below. Custom API credentials without a supported provider adapter are likewise
+not functioning integrations. [Workspace behavior and evidence](docs/MULTITENANT_WORKSPACE.md).
+
 - [ ] Endpoint isolation with management access retained.
 - [ ] Malicious process termination and file quarantine.
 - [ ] Domain/IP/hash/URL blocking through available controls.

@@ -98,11 +98,18 @@ Open this address in your own browser:
 ${dashboardURL}/#scan-history?scan=9d0be757-f8b9-4cbe-856e-dff4ba0c4e95&source=startup_folders&artifact=0
 
 Open API Integration in the sidebar, enter a test-only token, and click Connect API:
-Admin:   dashboard-admin-deadbeef
+Platform Admin: dashboard-platform-deadbeef
+Tenant Admin:   dashboard-admin-deadbeef
 Analyst: dashboard-analyst-deadbeef
 Viewer:  dashboard-viewer-deadbeef
 
-Connection controls are in API Integration. The top bar shows Operations only.
+Connection controls are in API Integration. The top bar contains tenant, notifications, and user controls.
+Platform Admin: Tenant -> create/edit/archive/restore a company; delete only empty tenants.
+Endpoints -> Filter endpoints by tenant -> All tenants or Second company.
+Tenant Admin/Analyst/Viewer stay in their own company; tenant CRUD requires Platform Admin.
+Blocklist -> add blocked.example.test (Admin/Analyst); Viewer reads only.
+User menu -> Settings -> edit your own display name/timezone/badges, then Notifications.
+Custom API platforms: use only fixture-custom-api-key; unknown adapters are unavailable.
 After connecting, open Findings and follow the source-scan link without reloading.
 VirusTotal synthetic test: use only fixture-virustotal-key in API Integration.
 Admin: enable manual lookups -> Save VirusTotal settings -> Test connection.

@@ -218,7 +218,8 @@ timestamps display their Singapore timezone.
 
 ### API Integration navigation and case guidance (2026-11-27)
 
-By user direction, the top navigation displays Operations only. The sidebar
+The 2026-11-28 approved administrator workspace adds notifications, profile,
+settings/logout, and a scoped tenant selector alongside Operations. The sidebar
 adds API Integration (`#api-integration`), which owns the existing PersistGuard
 browser-session token connection and disconnect controls. All three roles can
 connect their own session; backend identity, tenant isolation, and action
@@ -283,6 +284,15 @@ Viewer has no request control. Existing score, Findings counts, and saved case
 evidence remain unchanged. Label zero-score entries as having no scored signals,
 without implying safety. An empty Findings view links to the hash browser when
 hash-bearing inventory exists. The shell/navigation/footer layout stays fixed.
+
+### Multi-tenant administrator workspace (2026-11-28)
+
+The owner approved Platform Admin company management plus customer Tenant Admin
+isolation, endpoint company filters, platform dashboard/activity, IOC Blocklist,
+custom encrypted API entries, and account/notification controls in the top bar.
+The access/data-flow decisions and verification requirements are defined in
+[the multi-tenant workspace design](docs/MULTITENANT_WORKSPACE.md). This explicitly
+supersedes the Operations-only top-bar restriction while preserving the footer.
 
 ### **Example SQL Schema**
 

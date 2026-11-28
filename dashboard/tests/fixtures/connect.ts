@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { expect, type Page } from "@playwright/test";
 
-export async function connect(page: Page, role: "admin" | "analyst" | "viewer", path = "/") {
+export async function connect(page: Page, role: "platform" | "admin" | "analyst" | "viewer", path = "/") {
   const token = `dashboard-${role}-${randomUUID()}`;
   await page.goto(path);
   const returnHash = new URL(page.url()).hash || "#dashboard";

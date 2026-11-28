@@ -16,6 +16,7 @@ class Organization(Base):
     id: Mapped[UUID] = mapped_column(primary_key=True, default=uuid4)
     name: Mapped[str] = mapped_column(Text)
     status: Mapped[str] = mapped_column(Text, server_default="active")
+    revision: Mapped[int] = mapped_column(server_default="1")
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
 
@@ -26,6 +27,12 @@ class User(Base):
     organization_id: Mapped[UUID] = mapped_column(ForeignKey("organizations.id"))
     email: Mapped[str] = mapped_column(Text)
     role: Mapped[str] = mapped_column(Text)
+    platform_admin: Mapped[bool] = mapped_column(server_default="false")
+    display_name: Mapped[str | None] = mapped_column(Text)
+    activity_timezone: Mapped[str] = mapped_column(Text, server_default="Asia/Singapore")
+    notifications_enabled: Mapped[bool] = mapped_column(server_default="true")
+    notifications_seen_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    profile_revision: Mapped[int] = mapped_column(server_default="1")
     identity_issuer: Mapped[str | None] = mapped_column(Text(collation="C"))
     identity_subject: Mapped[str | None] = mapped_column(Text(collation="C"))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
@@ -33,6 +40,7 @@ class User(Base):
 
     __table_args__ = (
         CheckConstraint("role IN ('admin', 'analyst', 'viewer')", name="ck_users_role"),
+        CheckConstraint("NOT platform_admin OR role = 'admin'", name="ck_users_platform_admin"),
         CheckConstraint(
             "(identity_issuer IS NULL) = (identity_subject IS NULL)", name="ck_users_identity_pair"
         ),
@@ -124,6 +132,8 @@ class Indicator(Base):
     organization_id: Mapped[UUID] = mapped_column(ForeignKey("organizations.id"))
     kind: Mapped[str] = mapped_column(Text)
     value: Mapped[str] = mapped_column(Text)
+    is_blocklisted: Mapped[bool] = mapped_column(server_default="false")
+    revision: Mapped[int] = mapped_column(server_default="1")
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
     __table_args__ = (
@@ -357,4 +367,20 @@ class VirusTotalQuota(Base):
     # Internal shared quota state, never returned to a tenant API.
     credential_hash: Mapped[str] = mapped_column(Text, primary_key=True)
     next_request_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
+class CustomAPIIntegration(Base):
+    __tablename__ = "custom_api_integrations"
+
+    id: Mapped[UUID] = mapped_column(primary_key=True, default=uuid4)
+    organization_id: Mapped[UUID] = mapped_column(ForeignKey("organizations.id"))
+    platform_name: Mapped[str] = mapped_column(Text)
+    encrypted_key: Mapped[bytes] = mapped_column(LargeBinary)
+    revision: Mapped[int] = mapped_column(server_default="1")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+    __table_args__ = (
+        Index("uq_custom_api_platform", organization_id, func.lower(platform_name), unique=True),
+        CheckConstraint("revision > 0", name="ck_custom_api_revision"),
+    )
 
