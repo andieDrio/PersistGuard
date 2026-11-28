@@ -245,3 +245,77 @@ is readable without an API write. Desktop/mobile screenshots and keyboard focus
 return were reviewed. The report uses a portal so compact card styling does not
 shrink or truncate its evidence text. User-operated review of this new view is
 pending; these live checks used isolated headless sessions.
+
+
+## Alert Suppression Phase 2
+
+Stop any existing manual launcher with Ctrl+C in its own terminal. In your own
+PowerShell (do not run Playwright/build concurrently in the same checkout):
+
+```powershell
+Set-Location C:\Users\APM\Desktop\PersistGuard\dashboard
+npm run test:manual
+```
+
+Expected: production build succeeds, then `MANUAL GUI TEST READY`; fixture API
+3425 and dashboard 3426 bind to loopback. Open
+[Alerts](http://127.0.0.1:3426/#alerts), connect through API Integration, and return
+to Alerts. Use the existing synthetic role tokens from the Start section. No
+real endpoints, database, or provider requests are involved.
+
+1. Admin: **Suppression settings** opens a native dialog, enabled with 24 hours.
+   Save disabled/enabled and 1/72 hours. Reopen to verify persistence. Empty, 0,
+   73, and fractional hours show validation without a PATCH. Save cannot be
+   submitted again while pending. Escape/Close returns focus to the opener;
+   Tab and Shift+Tab stay within the modal.
+2. Leave an unsaved 12-hour draft open for more than five seconds. Expected:
+   background queue refresh preserves it. For a real revision conflict, open a
+   second browser tab, connect with the same Admin token, and save 48 hours.
+   Save the first tab's draft. Expected: 409 feedback, preserved 12-hour draft,
+   disabled Save, and **Reload settings**. Explicit reload displays 48 and the
+   latest revision; editing/saving works again.
+3. Disconnect/log out before connecting Analyst or Viewer with the same suffix.
+   Expected: policy readable, controls disabled, no Save. Analyst still has
+   alert triage; Viewer has no triage control. Policy access comes from the
+   settings permission, independently of triage.
+4. Tenant-wide historical suppressed observations and the fixture alert's row
+   count both show 26. Filter to Critical or an unmatched endpoint: no matching
+   alerts, tenant historical total still 26. Resolve the fixture alert or
+   disable policy: retained historical counts/history remain available.
+5. **View evidence** keeps original immutable alert findings separate from
+   **Suppressed evidence history**. Expand history: 25 observations on page 1,
+   one on page 2, disabled previous/next at the boundaries. Expand the newest
+   observation: evaluation time is Nov 29, 2026, 2:30 AM PST, three findings,
+   full scan ID, and its saved rule versions. PST means Asia/Manila/UTC+08:00.
+   The fixture uses distinct rule text to verify snapshot provenance.
+6. The newest observation's service finding opens source scan
+   `5b746050-eb06-414b-8cd0-2ab6bfda1b63`, rather than the original alert's
+   `9d0be757-f8b9-4cbe-856e-dff4ba0c4e95`. Its VirusTotal report also uses the
+   observation scan. Cache browsing makes no provider lookup; explicit lookup
+   retains existing Admin/Analyst versus Viewer permissions. Configure only
+   the synthetic `fixture-virustotal-key` if testing a fixture lookup.
+7. Platform fixture role: close any dialog, switch to Second company, return to
+   Alerts. Expected: zero historical count, no home-tenant alerts/history, and
+   independent default policy. Switch back: the original tenant's count/policy
+   returns. Log out: no tenant counters, settings modal, or history remains.
+8. Check narrow mobile width, long evidence scrolling, keyboard use, and 200%
+   zoom. Expected: readable full evidence, reachable modal controls, horizontal
+   scrolling confined to the alert table, and the existing shell/footer intact.
+
+Loading, unavailable/retry, empty history, delayed responses, cancellation, and
+revision races are also exercised deterministically by the browser regressions:
+
+```powershell
+# Stop the manual launcher first.
+npm run typecheck
+npm run test:e2e -- tests/alert-suppression.spec.ts --workers=1
+npm run test:e2e -- --workers=1
+```
+
+Expected targets: 16 dedicated and 91 full browser checks, no failures/skips.
+Actual dedicated run: **16/16 passed in 29.9s**; full run: **91/91 passed in
+1.7 minutes**, no failures/skips. Desktop/mobile
+history and desktop settings screenshots were reviewed. User-operated GUI and
+200% zoom confirmation remain pending. See [the Phase 2 guide](ALERT_SUPPRESSION_GUI.md)
+for actual backend acceptance status and the guarded PostgreSQL command. Database
+and live Windows VM validation are separate from these synthetic fixture checks.

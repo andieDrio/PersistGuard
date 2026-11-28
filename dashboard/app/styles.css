@@ -396,6 +396,8 @@ body { height: 100dvh; display: flex; flex-direction: column; overflow: hidden; 
 .alert-evidence-list article { padding: 16px; }
 .alert-evidence-list h3 { font-size: 15px; margin: 12px 0; }
 .alert-evidence-list p { line-height: 1.6; }
+.suppressed-observation { margin: 16px 0; padding: 12px; border: 1px solid var(--line); border-radius: 8px; overflow-wrap: anywhere; }
+.suppressed-observation summary { cursor: pointer; line-height: 1.6; }
 .indicator-form input[readonly] { background: #f2f6f4; color: var(--muted); cursor: default; }
 .indicator-form label[for="indicator-type"] { display: flex; align-items: center; gap: 7px; margin-bottom: 7px; }
 .indicator-entity-card { background: #f3f7f5; border: 1px solid var(--line); border-radius: 10px; padding: 16px; }

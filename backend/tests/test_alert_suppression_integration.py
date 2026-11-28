@@ -248,3 +248,67 @@ class SuppressionIntegrationTests(unittest.TestCase):
         self.assertEqual([len(p["observations"]) for p in pages],[25,1])
         self.assertEqual([p["total"] for p in pages],[26,26])
         self.assertCountEqual([r["scan_job_id"] for p in pages for r in p["observations"]],list(map(str,keys)))
+
+
+    def test_sup21_tenant_total_independent_of_filters(self):
+        anchor, _ = self.pair()
+        self.scan()
+        self.generated(self.scan(device=1))
+        for filters in ({}, {"severity":"critical"}, {"status":"resolved"},
+                        {"query":"no matching endpoint"}, {"offset":25}):
+            response = self.client.get("/api/alerts", params=filters)
+            self.assertEqual(response.status_code, 200, response.text)
+            self.assertEqual(response.json()["suppressed_total"], 2)
+            if filters:
+                self.assertEqual(response.json()["alerts"], [])
+        self.assertEqual(self.client.get(f"/api/alerts/{anchor.id}/suppressed").json()["total"], 2)
+
+    def test_sup22_per_alert_counts(self):
+        first, _ = self.pair()
+        self.scan()
+        second = self.generated(self.scan(device=1))
+        self.scan(device=1)
+        self.age(first, 25)
+        third = self.generated(self.scan())
+        response = self.client.get("/api/alerts")
+        self.assertEqual(response.status_code, 200, response.text)
+        data = response.json()
+        self.assertEqual(data["suppressed_total"], 3)
+        self.assertEqual({row["id"]:row["suppressed_count"] for row in data["alerts"]},
+                         {str(first.id):2, str(second.id):1, str(third.id):0})
+
+    def test_sup23_counter_and_history_tenant_isolation(self):
+        first, receipt = self.pair()
+        second = self.generated(self.scan(device=2))
+        foreign_scan = self.scan(device=2)
+        self.scan(device=2)
+        for tenant, anchor, total, other in ((0, first, 1, second), (1, second, 2, first)):
+            self.actor = self.identity(tenant, role="viewer")
+            response = self.client.get("/api/alerts")
+            self.assertEqual(response.status_code, 200, response.text)
+            data = response.json()
+            self.assertEqual(data["suppressed_total"], total)
+            self.assertEqual([(row["id"],row["suppressed_count"]) for row in data["alerts"]], [(str(anchor.id),total)])
+            history = self.client.get(f"/api/alerts/{anchor.id}/suppressed")
+            self.assertEqual(history.status_code, 200, history.text)
+            self.assertEqual(history.json()["total"], total)
+            ids = [row["scan_job_id"] for row in history.json()["observations"]]
+            self.assertIn(str(receipt.scan_job_id if tenant == 0 else foreign_scan), ids)
+            self.assertNotIn(str(foreign_scan if tenant == 0 else receipt.scan_job_id), ids)
+            self.assertEqual(self.client.get(f"/api/alerts/{other.id}/suppressed").status_code, 404)
+
+    def test_sup24_history_retained_after_resolution_and_disable(self):
+        anchor, receipt = self.pair()
+        path = f"/api/alerts/{anchor.id}/suppressed"
+        original = self.client.get(path).json()
+        response = self.client.patch(f"/api/alerts/{anchor.id}", json={"revision":anchor.revision,"status":"resolved"})
+        self.assertEqual(response.status_code, 200, response.text)
+        for disabled in (False, True):
+            if disabled:
+                response = self.client.patch("/api/alerts/suppression-settings", json={"enabled":False,"cooldown_hours":24,"revision":1})
+                self.assertEqual(response.status_code, 200, response.text)
+            data = self.client.get("/api/alerts", params={"status":"resolved"}).json()
+            self.assertEqual(data["suppressed_total"], 1)
+            self.assertEqual([(row["id"],row["suppressed_count"]) for row in data["alerts"]], [(str(anchor.id),1)])
+            self.assertEqual(self.client.get(path).json(), original)
+            self.assertEqual(self.receipt(receipt.scan_job_id).suppressed_evidence, receipt.suppressed_evidence)

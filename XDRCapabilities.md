@@ -414,3 +414,22 @@ Operator smoke test passed with HTTPX2 2.16.2 alongside production HTTPX 0.28.1.
 ### Final regression acceptance (2026-11-28)
 
 Operator-verified Windows/Python 3.12 compatibility environment at `f2a9943`: dedicated dependency tests 8/8 in 1.200s; full backend regression 116/116 in 29.577s, exit code 0, no skips or failures, zero targeted ResourceWarning/StarletteDeprecationWarning or connection closure errors. Both database URLs verified as `persistguard_regression`, non-superuser role of the same name. pip check and compileall passed; Alembic current `0024_alert_suppression (head)` and check reported no new upgrade operations. DEP04 fixture correction allows sequential SQLite cross-thread closure; no production change. Database lifecycle and dependency compatibility regression acceptance complete for this environment; live production load and Windows endpoint validation remain separate. Phase 2 GUI is approved but not implemented.
+
+
+### Alert Suppression Phase 2 GUI (2026-11-29)
+
+Custom / Partial: Admin policy settings, historical tenant/per-alert counters,
+and read-only paginated observations with immutable evidence/rule provenance
+are implemented. Analyst/Viewer policy reads, explicit revision-conflict reload,
+duplicate prevention, tenant/session cancellation, PST timestamps, and each
+observation's source-scan/VirusTotal reference are covered by GUI01–GUI16.
+Dedicated browser acceptance passed 16/16 in 29.9s; full browser acceptance passed
+91/91 in 1.7 minutes, no failures/skips (the prior 75-test baseline was reconfirmed).
+TypeScript, production build in Playwright setup, compileall, and pip check passed. HTTPX 0.28.1/HTTPX2 2.16.2 remain.
+SUP21–SUP24 are implemented; PostgreSQL 4/4 and full 120/120 plus Alembic checks
+remain unexecuted because approved regression credentials are unavailable to
+the agent. No tests ran against an unverified database. These GUI fixtures do
+not establish live endpoint effectiveness or complete broader allowlist/
+false-positive requirements. See [Phase 2 verification and limits](docs/ALERT_SUPPRESSION_GUI.md).
+Live Database and Windows VM Validation is the next scope proposed for owner approval,
+followed by Production Resilience Hardening and Detection Coverage Expansion.

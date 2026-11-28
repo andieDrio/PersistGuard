@@ -2,10 +2,15 @@
 import { isIP } from 'node:net';
 import { domainToASCII } from 'node:url';
 export const alertID = '284cae73-3775-454b-90a8-a30ccf05e1f2';
+export const suppressedScanID = '5b746050-eb06-414b-8cd0-2ab6bfda1b63';
 export function createDetectionFixtures(endpoint, findings, sourceScan) {
   const scopes = new Map();
   function state(scope, home = true) {
-    if (!scopes.has(scope)) scopes.set(scope, { entries: [], alerts: home ? [{ id: alertID, scan_job_id: sourceScan.id, endpoint_id: endpoint.id,
+    if (!scopes.has(scope)) scopes.set(scope, { entries: [], policy: { enabled: true, cooldown_hours: 24, revision: 1 }, observations: home ? Array.from({length:26}, (_,index) => ({
+      scan_job_id: index === 0 ? suppressedScanID : `00000000-0000-4000-8000-${String(index).padStart(12,'0')}`,
+      evaluated_at: new Date(Date.parse('2026-11-28T18:30:00Z') - index * 60000).toISOString(), finding_count: findings.length,
+      evidence: {findings:structuredClone(findings),scan_status:'partial',rules:[{id:'f82ee004-ea52-4b49-8e77-badfdbbeb6be',version:7,name:'Suppressed fixture rule'}]},
+    })) : [], alerts: home ? [{ id: alertID, scan_job_id: sourceScan.id, endpoint_id: endpoint.id,
       hostname: endpoint.hostname, severity: 'high', score: 70, finding_count: findings.length, status: 'new', revision: 1,
       detected_at: sourceScan.created_at, created_at: sourceScan.created_at,
       evidence: { findings, rules: [{id:'f82ee004-ea52-4b49-8e77-badfdbbeb6be',version:2,name:'Fixture published rule'}], scan_status:'partial' } }] : [] });
@@ -26,10 +31,26 @@ export function createDetectionFixtures(endpoint, findings, sourceScan) {
   async function handle(request,pathname,params,scope,role,home,send,readJSON) {
     const value=state(scope,home), can_manage=role!=='viewer';
     const respond=(status,data)=>{send(status,data);return true;};
+    if(pathname==='/api/alerts/suppression-settings') {
+      if(request.method==='PATCH') {
+        if(role!=='admin')return respond(403,{detail:'Access denied'});
+        const body=await readJSON(request);
+        if(!Number.isInteger(body?.cooldown_hours)||body.cooldown_hours<1||body.cooldown_hours>72||typeof body.enabled!=='boolean')return respond(422,{detail:'Invalid suppression settings'});
+        if(body.revision!==value.policy.revision)return respond(409,{detail:'Settings changed. Refresh before updating.'});
+        value.policy={enabled:body.enabled,cooldown_hours:body.cooldown_hours,revision:value.policy.revision+1};
+      }
+      return respond(200,{...value.policy,can_manage:role==='admin'});
+    }
+    const history=/^\/api\/alerts\/([^/]+)\/suppressed$/.exec(pathname);
+    if(history) {
+      if(!value.alerts.some(row=>row.id===history[1]))return respond(404,{detail:'Alert not found'});
+      const offset=Number(params.get('offset')||0);
+      return respond(200,{total:value.observations.length,page_size:25,observations:value.observations.slice(offset,offset+25)});
+    }
     if(pathname==='/api/alerts') {
       const rows=value.alerts.filter(row=>(!params.get('status')||row.status===params.get('status'))&&(!params.get('severity')||row.severity===params.get('severity'))&&row.hostname.toLowerCase().includes((params.get('query')||'').toLowerCase()));
       const offset=Number(params.get('offset')||0);
-      return respond(200,{alerts:rows.slice(offset,offset+25).map(({evidence,...row})=>row),counts:counts(value.alerts),total:rows.length,page_size:25,can_manage,last_evaluated_at:sourceScan.created_at});
+      return respond(200,{suppressed_total:value.observations.length,alerts:rows.slice(offset,offset+25).map(({evidence,...row})=>({...row,suppressed_count:value.observations.length})),counts:counts(value.alerts),total:rows.length,page_size:25,can_manage,last_evaluated_at:sourceScan.created_at});
     }
     const alert=/^\/api\/alerts\/([^/]+)$/.exec(pathname);
     if(alert) {

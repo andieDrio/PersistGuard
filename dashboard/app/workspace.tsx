@@ -86,7 +86,7 @@ export function WorkspaceSection({ section, token, switchTenant }: { section: Se
 
   if (section === "tenant") return <TenantManagement token={token} switchTenant={switchTenant} />;
   if (section === "blocklist" || section === "iocs") return <IndicatorCatalog token={token} blocklist={section === "blocklist"} />;
-  if (section === "alerts") return <AlertsWorkspace token={token} />;
+  if (section === "alerts") return <AlertsWorkspace key={token} token={token} />;
 
   return <main id={section}>
     <>

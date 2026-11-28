@@ -42,7 +42,8 @@ Existing alerts without fingerprints are not suppression candidates. Suppressed
 receipts retain the complete evidence snapshot and parent alert reference; audit
 events identify the suppressed scan. Admin alone may edit revision-guarded
 policy; all authorized roles may read policy and suppressed observations.
-Migration 0024 adds the fields. GUI changes and local verification are pending.
+Migration 0024 adds the fields. Phase 2 GUI is implemented; current verification
+and remaining database acceptance are recorded in [the GUI guide](docs/ALERT_SUPPRESSION_GUI.md).
 
 This file owns system design, data flows, authorization, and implementation order.
 Use the complementary baselines when planning and verifying changes.
@@ -889,3 +890,36 @@ Operator smoke test passed with HTTPX2 2.16.2 alongside production HTTPX 0.28.1.
 ### Final regression acceptance (2026-11-28)
 
 Operator-verified Windows/Python 3.12 compatibility environment at `f2a9943`: dedicated dependency tests 8/8 in 1.200s; full backend regression 116/116 in 29.577s, exit code 0, no skips or failures, zero targeted ResourceWarning/StarletteDeprecationWarning or connection closure errors. Both database URLs verified as `persistguard_regression`, non-superuser role of the same name. pip check and compileall passed; Alembic current `0024_alert_suppression (head)` and check reported no new upgrade operations. DEP04 fixture correction allows sequential SQLite cross-thread closure; no production change. Database lifecycle and dependency compatibility regression acceptance complete for this environment; live production load and Windows endpoint validation remain separate. Phase 2 GUI is approved but not implemented.
+
+
+### Alert Suppression Phase 2 GUI (2026-11-29)
+
+Continues `d95c621` without rebuilding its tenant-wide or grouped per-alert
+aggregation. Alerts now opens native suppression settings using the policy
+response's `can_manage` (Admin only), integer 1–72 hours/default 24, and
+revision-guarded PATCH. Analysts/Viewers read only. A 409 requires explicit
+reload; background queue refresh preserves drafts; a synchronous guard prevents
+duplicate submissions. Closing restores focus and aborts pending browser work.
+
+Tenant historical totals remain independent of queue filters and retain receipts
+after resolution/disabling suppression. The evidence dialog separates original
+immutable findings from read-only suppressed observations, paged 25 at a time.
+Each observation owns its source-scan and VirusTotal references and saved rule
+versions. All displayed dates use Asia/Manila PST. Immutable session lifetimes,
+request cancellation, and session-keyed workspace remounts isolate tenant changes
+and logout. Existing backend tenant/RBAC enforcement and critical/changed-evidence
+bypass are unchanged. No dependency, migration, or sidebar entry is introduced.
+
+Dedicated browser acceptance: 16/16 in 29.9s. Full browser acceptance: 91/91 in
+1.7 minutes, no failures/skips (75-test historical baseline reconfirmed).
+TypeScript, production build via Playwright setup, compileall, and pip check passed; HTTPX 0.28.1 and HTTPX2 2.16.2
+are preserved. Four new PostgreSQL cases SUP21–SUP24 are implemented but not
+executed: both approved regression URLs are absent and password authentication
+is required. Alembic current/check and full 120-test backend acceptance remain
+pending. A guarded runner verifies both actual regression database identities
+before executing any database acceptance work. See [decisions, actual results,
+manual commands, and limits](docs/ALERT_SUPPRESSION_GUI.md).
+
+Next proposed scope, after Phase 2 acceptance and owner approval: Live Database
+and Windows VM Validation, then Production Resilience Hardening and Detection
+Coverage Expansion. Browser fixtures do not establish live endpoint effectiveness.
