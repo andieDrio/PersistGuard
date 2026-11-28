@@ -12,3 +12,8 @@ Run only in the dedicated regression environment after verifying both URLs and d
 & .\.venv\Scripts\python.exe -X tracemalloc=10 -W always::ResourceWarning -m unittest discover -s tests -v
 & .\.venv\Scripts\python.exe -m alembic check
 ```
+
+
+### Final regression acceptance (2026-11-28)
+
+Operator-verified Windows/Python 3.12 compatibility environment at `f2a9943`: dedicated dependency tests 8/8 in 1.200s; full backend regression 116/116 in 29.577s, exit code 0, no skips or failures, zero targeted ResourceWarning/StarletteDeprecationWarning or connection closure errors. Both database URLs verified as `persistguard_regression`, non-superuser role of the same name. pip check and compileall passed; Alembic current `0024_alert_suppression (head)` and check reported no new upgrade operations. DEP04 fixture correction allows sequential SQLite cross-thread closure; no production change. Database lifecycle and dependency compatibility regression acceptance complete for this environment; live production load and Windows endpoint validation remain separate. Phase 2 GUI is approved but not implemented.

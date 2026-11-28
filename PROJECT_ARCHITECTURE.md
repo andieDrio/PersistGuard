@@ -884,3 +884,8 @@ Centralized process-local engine ownership and coordinated application shutdown 
 ## Dependency compatibility hardening
 
 Operator smoke test passed with HTTPX2 2.16.2 alongside production HTTPX 0.28.1. Observed Windows Python 3.12 dependency constraints and separate development requirements added; eight compatibility scenarios pending execution. Prior 108/108 backend run passed with no observed unclosed psycopg warnings; final Alembic acceptance remains pending. Target 116/116. No production code, schema or RBAC changes. See [dependency compatibility](docs/DEPENDENCY_COMPATIBILITY.md).
+
+
+### Final regression acceptance (2026-11-28)
+
+Operator-verified Windows/Python 3.12 compatibility environment at `f2a9943`: dedicated dependency tests 8/8 in 1.200s; full backend regression 116/116 in 29.577s, exit code 0, no skips or failures, zero targeted ResourceWarning/StarletteDeprecationWarning or connection closure errors. Both database URLs verified as `persistguard_regression`, non-superuser role of the same name. pip check and compileall passed; Alembic current `0024_alert_suppression (head)` and check reported no new upgrade operations. DEP04 fixture correction allows sequential SQLite cross-thread closure; no production change. Database lifecycle and dependency compatibility regression acceptance complete for this environment; live production load and Windows endpoint validation remain separate. Phase 2 GUI is approved but not implemented.

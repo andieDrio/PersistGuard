@@ -15,3 +15,8 @@ Use only the dedicated persistguard_regression database with both database URLs 
 - python -m alembic check
 
 Target 8/8 new and 116/116 full, no skips, no actual resource or targeted TestClient warnings, revision 0024 at head and no schema drift. Match actual warning lines, not echoed command flags. DEP03 tests unauthenticated rejection; full existing suite covers authenticated RBAC and tenant boundaries. DEP04 tests SQLite lifecycle; existing DB12 covers PostgreSQL. VirusTotal requests are mocked. No live provider or production load validation. Full acceptance pending. Previous 108/108 run passed but final Alembic verification was not supplied.
+
+
+### Final regression acceptance (2026-11-28)
+
+Operator-verified Windows/Python 3.12 compatibility environment at `f2a9943`: dedicated dependency tests 8/8 in 1.200s; full backend regression 116/116 in 29.577s, exit code 0, no skips or failures, zero targeted ResourceWarning/StarletteDeprecationWarning or connection closure errors. Both database URLs verified as `persistguard_regression`, non-superuser role of the same name. pip check and compileall passed; Alembic current `0024_alert_suppression (head)` and check reported no new upgrade operations. DEP04 fixture correction allows sequential SQLite cross-thread closure; no production change. Database lifecycle and dependency compatibility regression acceptance complete for this environment; live production load and Windows endpoint validation remain separate. Phase 2 GUI is approved but not implemented.
