@@ -62,9 +62,13 @@ message includes the remaining wait; cached reads do not consume this quota.
 
 ## Lookup workflow and limits
 
-1. Open **Findings**, or the finding's source scan, and select **VirusTotal report**.
-   The button appears only when a normalized command contains an actually
-   collected executable SHA-256. Shortcut-file hashes are never target hashes.
+1. Open **Scan history**, select a result, and choose **Executable hashes** in
+   Scan details. This lists reported hashes even when Findings is zero. Search
+   by artifact/source/hash, filter by source, and page through matching artifacts.
+   Source-scan views expose the same browser. Select **VirusTotal report** on an
+   artifact. Existing scored findings retain their report action too.
+   Only Collected/Partial collector artifacts with valid reported executable
+   SHA-256 values qualify. Shortcut-file hashes are never target hashes.
 2. Opening the dialog reads the tenant cache only. Select **Look up hash** to
    request metadata from VirusTotal as Admin/Analyst. Fresh cache is reused.
 3. Review engine counts, provider analysis time, community reputation, and cache
@@ -113,6 +117,11 @@ browser. These tests never contact VirusTotal. Use **only** the fake provider ke
 5. As Admin, Remove VirusTotal key and accept confirmation. Expected: Not
    configured; cached reports remain readable; new lookups are disabled.
 
+For the inventory improvement, before removing the fake key, open the service
+source scan, choose **Executable hashes**, search `FixtureUnscoredService`, and
+open its report. Expected: 0 points, full SHA-256, source/index provenance, and
+the same cached-report permissions. This entry does not add a scored finding.
+
 Keep the launcher terminal open while testing; Ctrl+C stops both servers.
 For automated GUI verification, from the same dashboard directory:
 
@@ -150,4 +159,6 @@ host readiness, fresh VM enrollment, and certificate approval are recorded in
 That run subsequently verified guest heartbeat/full inventory, a real hash report,
 cache reuse, and live role/tenant checks. The operator acknowledged the guest
 hash-comparison step; its raw output was not separately retained. Unscored
-inventory still lacks a GUI report entry point; the live hash-reference API works.
+inventory initially lacked a GUI report entry point. The new Executable hashes
+view now exposes that report without changing its score; verification is recorded
+in the live validation handoff.

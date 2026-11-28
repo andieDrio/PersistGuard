@@ -270,3 +270,43 @@ Fresh VM inventory, a real collected-hash reputation report, cache reuse, and
 actual report role/tenant checks passed. The unscored inventory GUI entry point
 remains a gap; see the [live validation record](WINDOWS_VIRUSTOTAL_LIVE_VALIDATION_2026-11-28.md)
 for exact evidence and the guest-comparison confirmation limit.
+
+### Inventory hash browser (2026-11-28)
+
+Scan details now has **Executable hashes** alongside Findings and Coverage. It
+includes zero-score artifacts with reported hashes, search by artifact/source/hash,
+source filters, and ten-artifact pages. Full hashes remain readable. The empty
+Findings view offers **Browse executable hashes** when hashed inventory exists.
+Unavailable collectors, invalid/missing hashes, and unresolved shortcut targets
+do not create report actions. Scores and Findings counts remain unchanged.
+
+To test in your own PowerShell/browser using synthetic data:
+
+```powershell
+Set-Location C:\Users\APM\Desktop\PersistGuard\dashboard
+npm run test:manual:network
+```
+
+Stop an older manual launcher in its own terminal before restarting. Connect
+Admin using `dashboard-admin-deadbeef`; configure the fake key
+`fixture-virustotal-key`, then open Findings → the service source scan →
+Executable hashes. Search `FixtureUnscoredService`. Expected: full hash, 0 points,
+source/index, and VirusTotal report. The test server never contacts VirusTotal.
+Analyst can request a lookup; Viewer reads cache only. Search a nonexistent name
+and clear filters to verify recovery. Escape closes the report and returns
+keyboard focus to its report button.
+
+The running live lab uses `http://127.0.0.1:3446`. Reload and reconnect through
+API Integration using the host-only clipboard command in the live handoff, then
+open scan `f9908424-ad51-4c94-817f-90e0517ffaee`. Expected: Findings 0 and
+Executable hashes 350. Filter Windows Services and search `b0b36bff`; open the
+first artifact's report. It should read the existing real cache without needing
+a new lookup. A browser reload clears only the browser access-token session.
+
+Verification: typecheck, production build, and all 64 browser tests passed.
+Automated live Admin/Analyst/Viewer browser sessions confirmed all 350 real
+hash-bearing artifacts remain accessible with Findings 0 and the existing report
+is readable without an API write. Desktop/mobile screenshots and keyboard focus
+return were reviewed. The report uses a portal so compact card styling does not
+shrink or truncate its evidence text. User-operated review of this new view is
+pending; these live checks used isolated headless sessions.

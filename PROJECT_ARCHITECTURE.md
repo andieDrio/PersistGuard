@@ -262,11 +262,27 @@ audited. The Admin connection test queries the SHA-256 of an empty file; a provi
 404 still verifies authenticated access. Public API use/quotas follow the provider's
 non-commercial/academic terms; commercial deployment requires appropriate access.
 
-  Live validation on 2026-11-28 verified fresh Windows VM inventory, one real
-  collected-hash report, cache reuse, and cached-report role/tenant boundaries.
-  Scored finding cards currently provide the GUI entry point; zero-score inventory
-  cannot open its report there. An inventory hash browser is the next GUI gap,
-  without inventing detection scores. See the [live validation record](docs/WINDOWS_VIRUSTOTAL_LIVE_VALIDATION_2026-11-28.md).
+Live validation on 2026-11-28 verified fresh Windows VM inventory, one real
+collected-hash report, cache reuse, and cached-report role/tenant boundaries.
+The inventory hash browser extends GUI report access to zero-score artifacts
+without inventing detection scores. See the [live validation record](docs/WINDOWS_VIRUSTOTAL_LIVE_VALIDATION_2026-11-28.md).
+
+### Inventory hash browser (2026-11-28)
+
+Add an Executable hashes view to scan details, including source-scan links, using
+the existing tenant-authorized assessment response. List hash-bearing artifacts
+from Collected/Partial collectors regardless of score, with source, artifact,
+full reported SHA-256 values, and collection status. Search, source filters, and
+client pagination keep large inventories usable. Missing/invalid hashes and
+unavailable collectors must not produce lookup actions. This requires no new
+endpoint or migration and makes no outbound request when browsing inventory.
+
+Reuse the existing VirusTotal dialog and server-authorized hash-reference API:
+all roles can read cached context; Admin/Analyst may explicitly request a lookup;
+Viewer has no request control. Existing score, Findings counts, and saved case
+evidence remain unchanged. Label zero-score entries as having no scored signals,
+without implying safety. An empty Findings view links to the hash browser when
+hash-bearing inventory exists. The shell/navigation/footer layout stays fixed.
 
 ### **Example SQL Schema**
 

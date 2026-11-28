@@ -17,6 +17,7 @@ import { sections, WorkspaceSection } from "./workspace";
 import { ShortcutEvidence } from "./shortcut-evidence";
 import { APIIntegration } from "./api-integration";
 import { VirusTotalButton } from "./virustotal";
+import { InventoryHashes, inventoryHashArtifacts } from "./inventory-hashes";
 
 const pageSize = 7;
 const batchSize = 100;
@@ -95,12 +96,13 @@ function ScanDetail({ token = "", job, assessment, pending, error, cancel, attac
   job: Job | undefined; assessment: Assessment | null; pending: boolean; error: string; cancel?: () => void;
   attach?: (finding: ScanFinding) => void; target?: ScanFindingTarget;
 }) {
-  const [tab, setTab] = useState<"findings" | "coverage">("findings");
+  const [tab, setTab] = useState<"findings" | "coverage" | "hashes">("findings");
   const [findingQuery, setFindingQuery] = useState("");
   const [severity, setSeverity] = useState("");
   const [showAll, setShowAll] = useState(false);
   const linkedOnly = Boolean(target && !showAll);
   const collectors = Object.entries(assessment?.collectors ?? {});
+  const hashArtifacts = inventoryHashArtifacts(assessment);
   const findings = collectors.flatMap(([source, collector]) => collector.assessments
     .filter(item => item.score > 0).map(item => ({ ...item, source }))).sort((a, b) => b.score - a.score);
   const terms = findingQuery.trim().toLowerCase().split(/\s+/).filter(Boolean);
@@ -126,12 +128,14 @@ function ScanDetail({ token = "", job, assessment, pending, error, cancel, attac
       {cancel && <div className="detail-actions"><button className="button cancel-button" type="button" onClick={cancel}>Cancel scan</button></div>}
       <div className="detail-tabs" role="group" aria-label="Scan detail view">
         <button type="button" className={tab === "findings" ? "current" : ""} aria-pressed={tab === "findings"} onClick={() => setTab("findings")}>Findings <span>{findings.length}</span></button>
+        <button type="button" className={tab === "hashes" ? "current" : ""} aria-pressed={tab === "hashes"} onClick={() => setTab("hashes")}>Executable hashes <span>{hashArtifacts.length}</span></button>
         <button type="button" className={tab === "coverage" ? "current" : ""} aria-pressed={tab === "coverage"} onClick={() => setTab("coverage")}>Coverage</button>
       </div>
       {pending ? <p className="detail-note" role="status">Loading assessment...</p> : error ? <p className="detail-note" role="alert">{error}</p> : !assessment ?
         <p className="detail-note">{job.status === "canceled" ? "This scan was canceled before dispatch." :
           job.status === "queued" ? "Waiting for the Windows agent to pick up this scan." :
-            "Results will appear after the agent uploads the inventory."}</p> : tab === "findings" ? <>
+            "Results will appear after the agent uploads the inventory."}</p> : tab === "hashes" ?
+          <InventoryHashes key={job.id} token={token} jobId={job.id} artifacts={hashArtifacts} /> : tab === "findings" ? <>
           {target && <div className="finding-filters"><div className="finding-filter-actions">
             <button className="button" type="button" onClick={() => setShowAll(!showAll)}>
               {linkedOnly ? "Show all findings" : "Show linked finding"}</button>
@@ -152,6 +156,7 @@ function ScanDetail({ token = "", job, assessment, pending, error, cancel, attac
           {visibleFindings.length === 0 && <p className="detail-note" role="status">{linkedOnly ?
             "The linked finding is unavailable in the current assessment." : findings.length === 0 ?
             "No scored signals in the available inventory." : "No findings match these filters."}</p>}
+          {visibleFindings.length === 0 && hashArtifacts.length > 0 && <button className="button" type="button" onClick={() => setTab("hashes")}>Browse executable hashes</button>}
           {visibleFindings.map(finding => <div className="finding" key={`${finding.source}-${finding.artifact_index}`}>
             <div className="finding-line"><span className={`severity ${finding.severity}`}>{label(finding.severity)}</span><span className="points mono">{finding.score} pts</span></div>
             <strong>{finding.reasons.join(" · ")}</strong><p title={finding.path}>{finding.path}</p>

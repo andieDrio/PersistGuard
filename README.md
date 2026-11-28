@@ -200,6 +200,8 @@ VirusTotal is available as the first external connector under **API Integration*
 Admin-managed encrypted credentials, manual collected-hash lookups, and tenant-cached
 reputation reports. Follow the [setup and manual GUI test](docs/VIRUSTOTAL_INTEGRATION.md)
 for migration 0020, backend secret storage, role permissions, and provider terms.
+Scan details includes **Executable hashes** to browse/search reported SHA-256
+values and open reputation reports for artifacts with no scored findings.
 
 In a live session, admins and analysts can select **Queue scan**, find an
 approved Windows endpoint by hostname, and queue its inventory job. The target

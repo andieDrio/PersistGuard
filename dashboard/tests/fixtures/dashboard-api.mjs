@@ -52,6 +52,8 @@ const taskFinding = {
   artifact_index: 0, reasons: ["Fixture task finding"], path: "\\Maintenance\\Inventory",
   severity: "medium", score: 50, fingerprint: "b".repeat(64),
 };
+const unscoredService = { artifact_index: 1, reasons: [], path: "FixtureUnscoredService", severity: "info", score: 0,
+  executable_hashes: [digest] };
 const startupFinding = {
   artifact_index: 0, reasons: ["New persistence entry"], path: "C:\\ProgramData\\Fixture\\Startup\\fixture.lnk",
   severity: "info", score: 10, baseline_status: "new", fingerprint: "c".repeat(64), attack_technique: "T1547.001",
@@ -152,7 +154,7 @@ createServer(async (request, response) => {
           services: { status: "partial", coverage: [{ status: "partial", issues: [
             { name: "FixtureService", operation: "query_config", code: "access_denied" },
             { code: "read_failed" },
-          ] }], assessments: [serviceFinding] },
+          ] }], assessments: [serviceFinding, unscoredService] },
           scheduled_tasks: { status: "partial", coverage: [{ error: "fixture_coverage_gap" }], assessments: [taskFinding] },
           startup_folders: { status: "partial", coverage: [{ scope: "common", folder_path: "C:\\ProgramData\\Fixture\\Startup",
             status: "partial", issues: [{ name: "linked", code: "reparse_point_skipped" }] }], assessments: [startupFinding] },

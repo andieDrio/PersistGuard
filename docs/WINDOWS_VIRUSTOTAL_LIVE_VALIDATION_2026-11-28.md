@@ -3,7 +3,8 @@
 Status: fresh VM enrollment, approval, heartbeat, full inventory, and real
 VirusTotal hash lookup/cache/access checks completed. The operator acknowledged
 completion after the guest hash-comparison instructions; its raw terminal output
-was not separately retained. The unscored-inventory GUI limitation remains open.
+was not separately retained. The unscored-inventory GUI gap is now closed by
+the Executable hashes browser, with automated live UI checks for all roles.
 The operator confirmed the new VM is running and signed in, and will operate
 guest PowerShell and the browser. The previous VM enrollment is not reused.
 
@@ -94,12 +95,12 @@ reads HTTP 200, denied Viewer lookup HTTP 403, and other-tenant cache read HTTP
 404. Replaying the consumed enrollment invitation with another valid CSR was
 rejected HTTP 401. No provider lookup was made by these checks.
 
-Observed UI limit: Findings and source-scan finding cards display scored
+Initially observed UI limit: Findings and source-scan finding cards display scored
 assessments only. This scan has zero scored findings, so its collected hashes
 cannot currently be opened using a VirusTotal button in those views. Do not
 invent scores or modify persistence to make a button appear. The authorized
 hash-reference API can still validate this collected hash. A future inventory
-hash browser would improve the GUI workflow for unscored entries.
+hash browser was added and verified below to close this GUI gap.
 
 ## Real VirusTotal result and cache verification
 
@@ -132,7 +133,38 @@ connection success (200), and denied Viewer writes (403), without secret fields.
 
 These are external reputation counts, not proof that a file is safe or that the
 endpoint executed it. The real backend lookup, cache, and access-control path is
-verified; displaying this unscored artifact's report in the GUI remains a follow-up.
+verified. Displaying this unscored artifact's report in the GUI is also verified
+in the subsequent inventory-browser checks below.
+
+## Inventory hash browser verification
+
+The new Executable hashes view uses the existing assessment and cache endpoints;
+no migration or score changes were needed. It lists Collected/Partial artifacts
+with valid reported hashes, provides artifact/source/hash search, source filters,
+and ten-artifact pages. Missing/invalid hashes and unavailable collectors do not
+produce actions. Empty Findings links to the browser. Report dialogs restore
+keyboard focus and are rendered outside compact artifact-card styles.
+
+Typecheck, production build, and all 64 browser tests passed, including five new
+inventory tests for all roles, zero-score report access, exact artifact/hash
+references, no automatic lookup, filters/pagination, malformed values, and empty
+legacy/unresolved inventory. Desktop/mobile screenshots were visually reviewed.
+
+The final UI build is active on `http://127.0.0.1:3446`. Isolated headless sessions
+for Admin, Analyst, and Viewer verified this real saved scan shows **Findings 0**
+and **Executable hashes 350**. Filtering Services and the collected hash opened
+the actual cached report from artifact index 0 for every role. Admin/Analyst had
+a manual lookup button; Viewer did not. Each UI run made zero API writes and
+used the existing cache. Desktop/mobile layout, readable report text, Escape,
+and focus return were checked. These are automated live GUI checks; operator
+manual review of the newly added view remains the next handoff.
+
+The active local build directory is
+`.venv/virustotal-vm-20261128/dashboard-inventory-final`; its launcher is
+`Start-Dashboard-Inventory-Final.ps1` alongside it. The dashboard supervisor PID
+file points to that launcher. The original backend/gateway/database and VM
+watcher continue running. Reload the browser and reconnect its access-token
+session to load the new UI; no provider key re-entry is required.
 
 ## Resume on this host
 
@@ -214,9 +246,9 @@ November 22 package, invitation, certificate, or device-state directory.
 5. Completed: actual cached-report reads, denied Viewer writes, other-tenant
    isolation, and sanitized audit outcomes. Live not-found/quota/error cases
    were not deliberately induced; automated coverage remains separate evidence.
-6. Completed: sanitized evidence recorded above. Remaining product improvement:
-   browse collected executable hashes and cached reports for unscored inventory.
-   Live reputation alone is not detection-effectiveness or execution evidence.
+6. Completed: sanitized evidence and the unscored inventory browser are recorded
+   above. Remaining handoff: operator manual review of the new view. Live
+   reputation alone is not detection-effectiveness or execution evidence.
 
 See [Windows integration testing](WINDOWS_AGENT_INTEGRATION_TESTING.md) and
 [VirusTotal configuration](VIRUSTOTAL_INTEGRATION.md) for the normal entry points.

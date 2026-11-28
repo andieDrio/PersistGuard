@@ -19,7 +19,7 @@ export function createVirusTotalFixtures(scanIDs) {
       if (!["GET", "POST"].includes(request.method)) return respond(405, { detail: "Method not allowed" });
       if (request.method === "POST" && role === "viewer") return respond(403, { detail: "Access denied" });
       const ref = request.method === "GET" ? Object.fromEntries(params) : await readJSON(request);
-      if (!scanIDs.includes(scan[1]) || ref?.source !== "services" || Number(ref.artifact_index) !== 0 || ref.sha256 !== digest)
+      if (!scanIDs.includes(scan[1]) || ref?.source !== "services" || ![0, 1].includes(Number(ref.artifact_index)) || ref.sha256 !== digest)
         return respond(404, { detail: "Collected executable hash not found in this scan artifact." });
       if (request.method === "POST") {
         if (!state.enabled) return respond(409, { detail: "Ask an administrator to enable the VirusTotal integration." });

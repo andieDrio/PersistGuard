@@ -185,7 +185,7 @@ tbody tr:hover { background: #f5f9f6; }
 .detail-meta .endpoint-detail { color: #365046; }
 .detail-actions { display: flex; justify-content: flex-end; padding: 0 17px 10px; }
 .cancel-button { color: #993b36; }
-.detail-tabs { display: grid; grid-template-columns: 1fr 1fr; margin: 0 17px; border-bottom: 1px solid var(--line); }
+.detail-tabs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); margin: 0 17px; border-bottom: 1px solid var(--line); }
 .detail-tabs button { padding: 10px 3px; color: var(--muted); font-size: 12px; font-weight: 670; background: none; border: 0; border-bottom: 2px solid transparent; }
 .detail-tabs button.current { color: #24573e; border-color: #488767; }
 .detail-tabs button span { padding: 2px 5px; margin-left: 3px; font-size: 9px; background: #edf3ee; color: #3b5948; border-radius: 12px; }
@@ -332,3 +332,10 @@ body { height: 100dvh; display: flex; flex-direction: column; overflow: hidden; 
 .vt-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 12px; }
 .vt-stats div { padding: 10px; background: #f5f8f6; border-radius: 6px; }
 .vt-stats dd { margin: 6px 0 0; font-weight: 650; }
+
+.inventory-hash-help { color: var(--muted); font-size: 12px; line-height: 1.55; }
+.inventory-hash-item p { white-space: normal; overflow-wrap: anywhere; line-height: 1.5; }
+.inventory-hash-item ul { list-style: none; padding: 0; margin: 8px 0; }
+.inventory-hash-value { display: block; font-size: 12px; overflow-wrap: anywhere; }
+.inventory-hash-pagination { padding: 0 17px 16px; display: grid; gap: 8px; font-size: 11px; color: var(--muted); }
+.inventory-hash-pagination .heading-actions { flex-wrap: wrap; }

@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState, type FormEvent } from "react";
+import { createPortal } from "react-dom";
 import { X } from "lucide-react";
 import { readAPI } from "./api";
 import type { Finding } from "./scan-data";
@@ -87,10 +88,11 @@ export function VirusTotalIntegration({ token }: { token: string }) {
 
 export function VirusTotalButton({ token, jobId, source, finding }: { token: string; jobId: string; source: string; finding: Finding }) {
   const [open, setOpen] = useState(false);
+  const trigger = useRef<HTMLButtonElement>(null);
   const hashes = (finding.executable_hashes ?? []).filter(value => /^[0-9a-f]{64}$/.test(value));
   if (!token || !hashes.length) return null;
-  return <><button type="button" className="button attach-finding-button" onClick={() => setOpen(true)}>VirusTotal report</button>
-    {open && <VirusTotalDialog token={token} jobId={jobId} source={source} artifactIndex={finding.artifact_index} hashes={hashes} close={() => setOpen(false)} />}</>;
+  return <><button ref={trigger} type="button" className="button attach-finding-button" onClick={() => setOpen(true)}>VirusTotal report</button>
+    {open && createPortal(<VirusTotalDialog token={token} jobId={jobId} source={source} artifactIndex={finding.artifact_index} hashes={hashes} close={() => { setOpen(false); trigger.current?.focus(); }} />, document.body)}</>;
 }
 
 function VirusTotalDialog({ token, jobId, source, artifactIndex, hashes, close }: {
@@ -127,8 +129,8 @@ function VirusTotalDialog({ token, jobId, source, artifactIndex, hashes, close }
     } catch (cause) { if (!request.signal.aborted) setError(message(cause)); }
     finally { if (!request.signal.aborted) setBusy(false); }
   }
-  return <dialog ref={dialog} className="case-dialog vt-dialog" onCancel={close} onClose={close} aria-labelledby="vt-report-title">
-    <div className="dialog-title"><h2 id="vt-report-title">VirusTotal reputation report</h2><button className="button" type="button" aria-label="Close VirusTotal report" onClick={close}><X size={18} /></button></div>
+  return <dialog ref={dialog} className="case-dialog vt-dialog" onCancel={event => { event.preventDefault(); dialog.current?.close(); }} onClose={close} aria-labelledby="vt-report-title">
+    <div className="dialog-title"><h2 id="vt-report-title">VirusTotal reputation report</h2><button className="button" type="button" aria-label="Close VirusTotal report" onClick={() => dialog.current?.close()}><X size={18} /></button></div>
     <p>Integrated reputation context for a collected executable hash. Hash-only lookup; no file upload. Detection scores and saved case evidence stay unchanged.</p>
     <label htmlFor="vt-hash">Collected SHA-256</label>
     {hashes.length > 1 ? <select id="vt-hash" value={sha256} disabled={busy} onChange={event => setHash(event.target.value)}>{hashes.map(hash => <option key={hash}>{hash}</option>)}</select> : <p id="vt-hash" className="mono vt-hash">{sha256}</p>}

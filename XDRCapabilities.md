@@ -46,15 +46,16 @@ technique definitions in the [MITRE Enterprise Matrix](https://attack.mitre.org/
 
   Implemented increment (2026-11-28): manual VirusTotal reputation enrichment for
   collected executable SHA-256 hashes, tenant-scoped cache and Admin configuration.
-  Synthetic transport/API/browser tests validate permissions and metadata flow;
-  live provider entitlement validation remains pending. This is partial threat
+  Synthetic transport/API/browser tests and the live run below validate permissions
+  and metadata flow. This is partial threat
   intelligence enrichment, not STIX/TAXII ingestion, execution detection, or a
   malware verdict. See [connector setup and evidence](docs/VIRUSTOTAL_INTEGRATION.md).
   A fresh Windows VM subsequently completed four-collector inventory and supplied
   executable hashes; live hash-reference role and tenant boundaries passed.
   The operator acknowledged the guest hash-comparison step; a real provider report,
   cache reuse, and cached-report role/tenant boundaries were verified. An unscored
-  inventory hash browser remains a GUI gap. This validates reputation enrichment,
+  inventory hash browser now provides report actions for zero-score artifacts.
+  This validates reputation enrichment,
   not execution detection or a safe-file guarantee.
   [Live validation record](docs/WINDOWS_VIRUSTOTAL_LIVE_VALIDATION_2026-11-28.md).
 - Analytics: cross-domain correlation, behavioral analysis, UEBA, risk scoring.

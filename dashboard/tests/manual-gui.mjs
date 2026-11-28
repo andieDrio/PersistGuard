@@ -107,6 +107,8 @@ After connecting, open Findings and follow the source-scan link without reloadin
 VirusTotal synthetic test: use only fixture-virustotal-key in API Integration.
 Admin: enable manual lookups -> Save VirusTotal settings -> Test connection.
 Findings: Fixture service finding -> VirusTotal report -> Look up hash.
+Scan details: Executable hashes -> search FixtureUnscoredService -> VirusTotal report.
+Expected: the unscored artifact shows 0 points and still has a report action.
 Viewer can read the cached report with the matching token suffix, without a lookup button.
 Only the service fixture has a collected executable hash. The shortcut has no lookup button.
 No real VirusTotal requests or uploads are made by this fixture server.
