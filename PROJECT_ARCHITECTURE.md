@@ -869,3 +869,8 @@ Initial Deployment Profile
 Kapag stable na iyon, saka idagdag ang Linux/macOS collectors, real-time monitoring, at advanced threat intelligence.
 
 Sa ganitong architecture, ang PersistGuard ay hindi lang simpleng malware scanner. Magiging foundation ito ng isang **centralized endpoint persistence monitoring at threat hunting platform** na puwedeng palawakin sa enterprise environments.
+
+
+### Alert suppression integration acceptance
+
+Prior verified baseline: 76/76 backend tests at 8761859; migration 0024 and Alembic check passed. Twenty new integration scenarios are pending execution in a dedicated empty regression database. See [regression setup and limitations](docs/SUPPRESSION_REGRESSION.md). Production suppression behavior is unchanged.

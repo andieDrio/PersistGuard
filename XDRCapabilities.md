@@ -395,3 +395,7 @@ A mapped ATT&CK ID alone does NOT prove detection effectiveness.
 - [MITRE Detection Strategies](https://attack.mitre.org/detectionstrategies/)
 - [MITRE ATT&CK Navigator](https://attack.mitre.org/resources/attack-navigator/)
 
+
+### Alert suppression verification
+
+Custom / partial verification: 76/76 prior backend baseline at 8761859. Dedicated suppression integration scenarios A01–E03 added; results pending. No claim of live endpoint effectiveness. See [regression setup](docs/SUPPRESSION_REGRESSION.md).
