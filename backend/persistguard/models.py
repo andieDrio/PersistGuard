@@ -29,7 +29,7 @@ class User(Base):
     role: Mapped[str] = mapped_column(Text)
     platform_admin: Mapped[bool] = mapped_column(server_default="false")
     display_name: Mapped[str | None] = mapped_column(Text)
-    activity_timezone: Mapped[str] = mapped_column(Text, server_default="Asia/Singapore")
+    activity_timezone: Mapped[str] = mapped_column(Text, server_default="Asia/Manila")
     notifications_enabled: Mapped[bool] = mapped_column(server_default="true")
     notifications_seen_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     profile_revision: Mapped[int] = mapped_column(server_default="1")
@@ -61,6 +61,9 @@ class Endpoint(Base):
     device_public_key: Mapped[bytes | None] = mapped_column(LargeBinary)
     status: Mapped[str] = mapped_column(Text, server_default="pending")
     last_seen: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    ip_addresses: Mapped[list] = mapped_column(JSONB, server_default="[]")
+    mac_addresses: Mapped[list] = mapped_column(JSONB, server_default="[]")
+    network_reported_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     organization: Mapped[Organization] = relationship()
 

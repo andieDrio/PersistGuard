@@ -1,4 +1,5 @@
 "use client";
+import { pstFormatter } from "./time";
 
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { createPortal } from "react-dom";
@@ -11,7 +12,7 @@ type Configuration = { configured: boolean; enabled: boolean; revision: number; 
 type Reputation = { sha256: string; status: "found" | "not_found" | "not_cached"; enabled: boolean; can_lookup: boolean;
   stale: boolean; checked_at: string | null; expires_at: string | null; synthetic?: boolean;
   report: { stats: Record<string, number>; last_analysis_date: number | null; reputation: number | null } | null };
-const time = new Intl.DateTimeFormat("en-SG", { dateStyle: "medium", timeStyle: "long", timeZone: "Asia/Singapore" });
+const time = pstFormatter("en-SG", { dateStyle: "medium", timeStyle: "long", timeZone: "Asia/Manila" });
 const timestamp = (value: string) => time.format(new Date(value));
 const message = (cause: unknown) => cause instanceof Error ? cause.message : "The integration request failed.";
 

@@ -1,8 +1,9 @@
 "use client";
+import { pstFormatter } from "./time";
 
 import { useEffect, useState } from "react";
 import { Activity, ArrowLeft, ArrowRight, Building2, Fingerprint, LayoutDashboard, ShieldAlert,
-  Monitor, Network, Plus, ShieldCheck, Unplug, type LucideIcon } from "lucide-react";
+  Monitor, Network, Plus, Search, ShieldCheck, Unplug, type LucideIcon } from "lucide-react";
 import { readAPI } from "./api";
 import { AttackCoverage } from "./attack-coverage";
 import { AlertsWorkspace } from "./alerts-workspace";
@@ -25,7 +26,7 @@ export const sections = [
 
 type Section = typeof sections[number]["id"];
 type Endpoint = { id: string; hostname: string; last_seen: string | null; created_at: string; os_family: string; status: string; connected: boolean;
-  tenant_name?: string; organization_id?: string };
+  tenant_name?: string; organization_id?: string; ip_addresses: string[]; mac_addresses: string[]; network_reported_at: string | null };
 type Snapshot = {
   tenant: { name: string; count: number }; can_manage: boolean;
   endpoint_counts?: { total: number; new_installed: number; connected: number; disconnected: number };
@@ -34,7 +35,7 @@ type Snapshot = {
   platform_admin?: boolean; tenant_options?: Tenant[]; overview_scope?: string; new_tenants?: number; recent_activity?: ActivityRecord[]; activity_timezone?: string;
 };
 const pageSize = 50;
-const timestamp = new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" });
+const timestamp = pstFormatter(undefined, { dateStyle: "medium", timeStyle: "short" });
 
 function StatCards({ cards }: { cards: { label: string; value?: number; icon: LucideIcon; tone: string; caption?: string; href?: string }[] }) {
   return <div className={`stats${cards.length > 4 ? " expanded-stats" : ""}`}>{cards.map(({ label, value, icon: Icon, tone, caption, href }) => {
@@ -50,7 +51,8 @@ export function WorkspaceSection({ section, token, switchTenant }: { section: Se
   const [offset, setOffset] = useState(0);
   const [revision, setRevision] = useState(0);
   const [tenantFilter, setTenantFilter] = useState("current");
-  const requestKey = `${section}:${offset}:${tenantFilter}`;
+  const [endpointQuery, setEndpointQuery] = useState("");
+  const requestKey = `${section}:${offset}:${tenantFilter}:${endpointQuery}`;
   const [detectionView, setDetectionView] = useState<"rules" | "coverage">("rules");
 
   const snapshot = loaded?.key === requestKey ? loaded.snapshot : undefined;
@@ -66,7 +68,7 @@ export function WorkspaceSection({ section, token, switchTenant }: { section: Se
       pending = true;
       try {
         const filter = section !== "endpoints" || tenantFilter === "current" ? "" : tenantFilter === "all" ? "&all_tenants=true" : `&tenant_id=${encodeURIComponent(tenantFilter)}`;
-        const data = await readAPI<Snapshot>(`workspace?section=${section}&offset=${offset}${filter}`, token, controller.signal);
+        const data = await readAPI<Snapshot>(`workspace?section=${section}&offset=${offset}${filter}&endpoint_query=${encodeURIComponent(endpointQuery)}`, token, controller.signal);
         if (!controller.signal.aborted) { setLoaded({ key: requestKey, snapshot: data }); setIssue(""); }
       } catch (error) {
         if (!controller.signal.aborted) setIssue(error instanceof Error ? error.message : "Workspace unavailable.");
@@ -77,7 +79,7 @@ export function WorkspaceSection({ section, token, switchTenant }: { section: Se
     void refresh();
     const interval = section === "endpoints" || section === "dashboard" ? window.setInterval(refresh, 15000) : undefined;
     return () => { controller.abort(); window.clearInterval(interval); };
-  }, [section, token, offset, hasData, revision, tenantFilter, requestKey]);
+  }, [section, token, offset, hasData, revision, tenantFilter, endpointQuery, requestKey]);
 
   const endpoints = snapshot?.endpoint_counts;
   const listTotal = endpoints?.total ?? 0;
@@ -122,8 +124,9 @@ export function WorkspaceSection({ section, token, switchTenant }: { section: Se
     {token && !snapshot && !issue && hasData && <p className="panel section-note" role="status">Loading workspace…</p>}
     {issue && <p className="api-error" role="alert">{issue}</p>}
     {issue && <button className="button" onClick={() => setRevision(value => value + 1)}>Retry workspace</button>}
-    {snapshot?.endpoints && <section className="panel table-scroll" aria-label="Enrolled endpoints"><table><thead><tr><th>Endpoint</th><th>Tenant</th><th>Platform</th><th>Status</th><th>Last heartbeat</th></tr></thead>
-      <tbody>{snapshot.endpoints.map(endpoint => <tr key={endpoint.id}><td><strong>{endpoint.hostname}</strong><small className="mono">{endpoint.id}</small></td><td>{endpoint.tenant_name ?? snapshot.tenant.name}</td><td>{endpoint.os_family}</td>
+    {section === "endpoints" && token && <div className="panel endpoint-search"><label className="search"><Search size={17} /><input aria-label="Search endpoints" placeholder="Search hostname, IP address, or MAC address" value={endpointQuery} maxLength={250} onChange={event => { setEndpointQuery(event.target.value); setOffset(0); }} /></label></div>}
+    {snapshot?.endpoints && <section className="panel table-scroll" aria-label="Enrolled endpoints"><table><thead><tr><th>Endpoint</th><th>Tenant</th><th>IP addresses</th><th>MAC addresses</th><th>Platform</th><th>Status</th><th>Last heartbeat (PST)</th></tr></thead>
+      <tbody>{snapshot.endpoints.map(endpoint => <tr key={endpoint.id}><td className="endpoint-identity"><strong>{endpoint.hostname}</strong><small className="mono">{endpoint.id}</small></td><td>{endpoint.tenant_name ?? snapshot.tenant.name}</td><td className="mono endpoint-addresses">{endpoint.ip_addresses?.length ? endpoint.ip_addresses.join(" · ") : "Not reported"}</td><td className="mono endpoint-addresses">{endpoint.mac_addresses?.length ? endpoint.mac_addresses.join(" · ") : "Not reported"}</td><td>{endpoint.os_family}</td>
         <td><span className={`badge ${endpoint.connected ? "green" : endpoint.status === "approved" ? "amber" : "neutral"}`}><span />
           {endpoint.connected ? "Connected" : endpoint.status === "approved" ? "Disconnected" : endpoint.status}</span></td>
         <td>{endpoint.last_seen ? timestamp.format(new Date(endpoint.last_seen)) : "Never"}</td></tr>)}</tbody>

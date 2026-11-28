@@ -49,7 +49,7 @@ for (const role of ["admin", "analyst", "viewer"] as const) {
       const modal = page.getByRole("dialog", { name: "Add IOC", exact: true });
       await expect(modal.getByLabel("Entity", { exact: true })).toBeFocused();
       await modal.getByLabel("Entity", { exact: true }).fill("AB".repeat(32));
-      await expect(modal.getByText("SHA-256", { exact: true })).toBeVisible();
+      await expect(modal.getByLabel("Detected type", { exact: true })).toHaveValue("SHA-256");
       await modal.getByLabel("Comment", { exact: true }).fill(comment);
       await modal.getByLabel("Severity", { exact: true }).selectOption("high");
       await modal.getByLabel("Include in Blocklist", { exact: true }).check();
@@ -95,7 +95,7 @@ test("invalid IOC detection, duplicate and revision errors keep the modal recove
   await page.getByRole("button", { name: "Add IOC", exact: true }).click();
   const dialog = page.getByRole("dialog", { name: "Add IOC", exact: true });
   await dialog.getByLabel("Entity", { exact: true }).fill("999.999.999.999");
-  await expect(dialog.getByText("Invalid or unsupported", { exact: true })).toBeVisible();
+  await expect(dialog.getByLabel("Detected type", { exact: true })).toHaveValue("Invalid or unsupported");
   await expect(dialog.getByRole("button", { name: "Save IOC", exact: true })).toBeDisabled();
   await dialog.getByLabel("Entity", { exact: true }).fill("blocked.example.test");
   await dialog.getByRole("button", { name: "Save IOC", exact: true }).click();

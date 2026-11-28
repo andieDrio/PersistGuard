@@ -97,7 +97,7 @@ def update_profile(data: ProfileUpdate, user: Actor, session: DB):
     row = self_account(user, session, True)
     if row.profile_revision != data.revision:
         raise HTTPException(409, "Profile changed. Refresh before saving again.")
-    row.display_name, row.activity_timezone = data.display_name or None, data.activity_timezone
+    row.display_name, row.activity_timezone = data.display_name or None, "Asia/Manila"
     row.notifications_enabled, row.profile_revision = data.notifications_enabled, row.profile_revision + 1
     commit_audit_event(session, user, "profile.update", 200, target_id=row.id)
     return profile_data(row)

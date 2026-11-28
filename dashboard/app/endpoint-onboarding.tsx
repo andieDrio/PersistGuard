@@ -1,4 +1,5 @@
 "use client";
+import { pstFormatter } from "./time";
 
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { ArrowLeft, ArrowRight, Check, Copy, Download, KeyRound, Monitor, Plus, RefreshCw, X } from "lucide-react";
@@ -13,8 +14,8 @@ type Invitation = { token: string; organization_id: string; expires_in_seconds: 
 type Certificate = { endpoint_id: string; certificate_pem: string; certificate_serial: string; expires_at: string };
 type Action = { kind: "invite" } | { kind: "certificate" | "revoke"; endpoint: Endpoint };
 const pageSize = 10;
-const dateFormat = new Intl.DateTimeFormat("en-SG", {
-  day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", timeZone: "Asia/Singapore",
+const dateFormat = pstFormatter("en-SG", {
+  day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", timeZone: "Asia/Manila",
 });
 
 function EnrollmentDialog({ action, token, close, onApproved, onRevoked }: {
@@ -98,7 +99,7 @@ function EnrollmentDialog({ action, token, close, onApproved, onRevoked }: {
         {copied ? <Check size={15} /> : <Copy size={15} />}{copied ? "Copied" : "Copy token"}</button>
         <button type="button" className="button primary" onClick={() => dialog.current?.close()}>Done</button></div>
     </div> : certificate ? <div className="enrollment-output">
-      <p>Expires {dateFormat.format(new Date(certificate.expires_at))} SGT</p>
+      <p>Expires {dateFormat.format(new Date(certificate.expires_at))}</p>
       <label htmlFor="issued-certificate">Certificate PEM</label>
       <textarea id="issued-certificate" readOnly rows={7} value={certificate.certificate_pem} className="mono" />
       <div className="action-footer"><button type="button" className="button" onClick={downloadCertificate}><Download size={15} /> Download PEM</button>
@@ -147,7 +148,7 @@ export function EndpointOnboarding({ token }: { token: string }) {
       </div>
       {notice && <p className="action-notice onboarding-error" role="status">{notice}</p>}
       {result?.error && <p className="api-error onboarding-error" role="alert">{result.error}</p>}
-      <div className="table-scroll"><table className="device-table"><thead><tr><th>Endpoint</th><th>Platform</th><th>Registered (SGT)</th><th>Actions</th></tr></thead>
+      <div className="table-scroll"><table className="device-table"><thead><tr><th>Endpoint</th><th>Platform</th><th>Registered (PST)</th><th>Actions</th></tr></thead>
         <tbody>{devices.map(device => <tr key={device.id}>
           <td><div className="device-name"><Monitor size={17} /><span><strong>{device.hostname}</strong><small className="mono" title={device.id}>#{device.id.slice(0, 8)}</small></span></div></td>
           <td>{device.os_family === "windows" ? "Windows" : device.os_family === "macos" ? "macOS" : device.os_family === "linux" ? "Linux" : device.os_family}</td>

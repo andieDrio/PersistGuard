@@ -1,4 +1,5 @@
 "use client";
+import { pstFormatter } from "./time";
 
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Plus } from "lucide-react";
@@ -10,8 +11,8 @@ type ValidationRecord = { id: string; result: TestResult; tested_on: string; ref
 type ValidationPage = { records: ValidationRecord[]; can_manage: boolean; next_offset: number | null };
 const outcomes = { passed: "Passed", failed: "Failed", inconclusive: "Inconclusive" };
 const tones = { passed: "green", failed: "red", inconclusive: "amber" };
-const recordedDate = new Intl.DateTimeFormat("en-SG", { day: "numeric", month: "short", year: "numeric",
-  hour: "2-digit", minute: "2-digit", timeZone: "Asia/Singapore", timeZoneName: "short" });
+const recordedDate = pstFormatter("en-SG", { day: "numeric", month: "short", year: "numeric",
+  hour: "2-digit", minute: "2-digit", timeZone: "Asia/Manila", timeZoneName: "short" });
 
 export function CoverageValidations({ useCaseId, token }: { useCaseId: string; token: string }) {
   const [offset, setOffset] = useState(0);

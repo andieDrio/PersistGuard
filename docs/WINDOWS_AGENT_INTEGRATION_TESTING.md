@@ -42,6 +42,9 @@ Using the enrolled agent and its configured `--gateway-url`, `--device-key`, `--
 
 1. Run `--check-identity` and confirm the returned endpoint/organization identifiers match the approved record.
 2. Run `--heartbeat` and verify `last_seen` advances for that endpoint only.
+   With migration 0023 and the updated agent/gateway, also verify reported IP/MAC
+   fields and tenant-scoped endpoint search. Legacy heartbeats preserve existing
+   metadata; missing reports show Not reported. See [PST and endpoint checks](PST_ENDPOINT_SEARCH.md).
 3. Open **Queue scan**, select the approved endpoint, and confirm it shows
    **Connected** with the new heartbeat timestamp. Queue the persistence scan.
 4. Run `--run-inventory-job` (or `--watch-inventory-jobs` for ongoing polling), then verify the scan reaches a terminal status and its collector coverage is visible.

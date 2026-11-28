@@ -90,33 +90,49 @@ func gatewayHandler(db *sql.DB, rotation *rotationService) http.Handler {
 		w.Header().Set("Content-Type", "application/json")
 		json.NewEncoder(w).Encode(device.identity)
 	}))
-	mux.HandleFunc("POST /api/agent/heartbeat", withDevice(db, func(w http.ResponseWriter, ctx context.Context, device deviceCredential) {
-		// Recheck authorization in the UPDATE statement after matching the certificate.
-		const update = `UPDATE endpoints AS target
-			SET last_seen = GREATEST(target.last_seen, statement_timestamp())
+	mux.HandleFunc("POST /api/agent/heartbeat", func(w http.ResponseWriter, r *http.Request) {
+		withDevice(db, func(w http.ResponseWriter, ctx context.Context, device deviceCredential) {
+			network, err := readNetworkIdentity(w, r)
+			if err != nil {
+				http.Error(w, "invalid heartbeat network report", http.StatusBadRequest)
+				return
+			}
+			var ips, macs any
+			if network != nil {
+				ipJSON, _ := json.Marshal(network.IPAddresses)
+				macJSON, _ := json.Marshal(network.MACAddresses)
+				ips, macs = string(ipJSON), string(macJSON)
+			}
+			// Recheck authorization in the UPDATE statement after matching the certificate.
+			const update = `UPDATE endpoints AS target
+			SET last_seen = GREATEST(target.last_seen, statement_timestamp()),
+            ip_addresses = COALESCE($5::jsonb, target.ip_addresses),
+            mac_addresses = COALESCE($6::jsonb, target.mac_addresses),
+            network_reported_at = CASE WHEN $5::jsonb IS NULL THEN target.network_reported_at ELSE statement_timestamp() END
 			FROM (SELECT endpoint.id, endpoint.organization_id` + activeDeviceCredential + `
 			      AND credential.certificate_pem = $2
 			      AND endpoint.id = $3 AND endpoint.organization_id = $4) AS authorized
 			WHERE target.id = authorized.id AND target.organization_id = authorized.organization_id
 			  AND target.status = 'approved'
 			RETURNING target.last_seen`
-		var lastSeen time.Time
-		err := db.QueryRowContext(ctx, update, device.serial, device.certificatePEM,
-			device.identity.EndpointID, device.identity.OrganizationID).Scan(&lastSeen)
-		if errors.Is(err, sql.ErrNoRows) {
-			http.Error(w, "device credential unavailable", http.StatusForbidden)
-			return
-		}
-		if err != nil {
-			http.Error(w, "heartbeat unavailable", http.StatusServiceUnavailable)
-			return
-		}
-		w.Header().Set("Content-Type", "application/json")
-		json.NewEncoder(w).Encode(struct {
-			agentIdentity
-			LastSeen time.Time `json:"last_seen"`
-		}{device.identity, lastSeen.UTC()})
-	}))
+			var lastSeen time.Time
+			err = db.QueryRowContext(ctx, update, device.serial, device.certificatePEM,
+				device.identity.EndpointID, device.identity.OrganizationID, ips, macs).Scan(&lastSeen)
+			if errors.Is(err, sql.ErrNoRows) {
+				http.Error(w, "device credential unavailable", http.StatusForbidden)
+				return
+			}
+			if err != nil {
+				http.Error(w, "heartbeat unavailable", http.StatusServiceUnavailable)
+				return
+			}
+			w.Header().Set("Content-Type", "application/json")
+			json.NewEncoder(w).Encode(struct {
+				agentIdentity
+				LastSeen time.Time `json:"last_seen"`
+			}{device.identity, lastSeen.UTC()})
+		})(w, r)
+	})
 	mux.HandleFunc("POST /api/agent/scan-jobs/poll", func(w http.ResponseWriter, r *http.Request) {
 		withDevice(db, pollScanJob(db, r.Header.Get("X-PersistGuard-Targeted-Scans") == "1"))(w, r)
 	})

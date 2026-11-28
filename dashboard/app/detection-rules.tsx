@@ -1,4 +1,5 @@
 "use client";
+import { pstFormatter } from "./time";
 
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Download, FlaskConical, Plus, RefreshCw, Upload, X } from "lucide-react";
@@ -14,9 +15,9 @@ type Sample = { path: string; command: string };
 type TestResult = { rule: Rule; matched_indices: number[] };
 type YAMLExport = { filename: string; yaml: string };
 
-const publishedDate = new Intl.DateTimeFormat("en-SG", {
+const publishedDate = pstFormatter("en-SG", {
   day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit",
-  timeZone: "Asia/Singapore", timeZoneName: "short",
+  timeZone: "Asia/Manila", timeZoneName: "short",
 });
 
 const blank: Definition = { name: "", source: "services", field: "command", pattern: "", score: 40 };

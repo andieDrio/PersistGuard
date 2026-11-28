@@ -1,6 +1,6 @@
 "use client";
 import { useEffect, useRef, useState, type FormEvent } from "react";
-import { Plus, Search, X } from "lucide-react";
+import { Plus, Search, X, LockKeyhole, Fingerprint, ShieldAlert, Clock3, MessageSquare } from "lucide-react";
 import { readAPI } from "./api";
 import { activityTime } from "./session-controls";
 
@@ -40,7 +40,7 @@ function IndicatorModal({ token, blocklist, action, close, saved }: { token: str
     const request = new AbortController(); pending.current = request; setBusy(true); setError("");
     const path = blocklist ? "blocklist" : "iocs";
     try {
-      const body = action.mode === "delete" ? { revision: action.item!.revision } : { value, comment, severity, is_blocklisted: membership, ...(action.item && { revision: action.item.revision }) };
+      const body = action.mode === "delete" ? { revision: action.item!.revision } : { value, comment, severity, is_blocklisted: blocklist || membership, ...(action.item && { revision: action.item.revision }) };
       await readAPI(`${path}${action.item ? `/${action.item.id}` : ""}`, token, request.signal, action.mode === "delete" ? "DELETE" : action.item ? "PATCH" : "POST", body);
       if (!request.signal.aborted) saved(action.mode === "delete" ? blocklist ? "Removed from Blocklist; IOC record retained." : "IOC deleted; saved alert evidence retained." : `${label} ${action.item ? "updated" : "added"}.`);
     } catch (cause) { if (!request.signal.aborted) setError(cause instanceof Error ? cause.message : "Indicator update failed."); }
@@ -52,17 +52,18 @@ function IndicatorModal({ token, blocklist, action, close, saved }: { token: str
     {error && <p role="alert" className="api-error">{error}</p>}
     {editable ? <form onSubmit={submit} className="indicator-form">
       <label>Entity<input ref={entityInput} value={value} required maxLength={2048} disabled={busy} placeholder="IP, domain, URL, or SHA-256" onChange={event => setValue(event.target.value)} /></label>
-      <p role="status">Detected type: <strong>{!value.trim() ? "Enter an entity" : !detected ? "Checking…" : detected.kind ? kinds[detected.kind] : "Invalid or unsupported"}</strong></p>
+      <div><label htmlFor="indicator-type"><LockKeyhole size={14} />Detected type</label><input id="indicator-type" readOnly aria-describedby="indicator-type-help" value={!value.trim() ? "Enter an entity" : !detected ? "Checking…" : detected.kind ? kinds[detected.kind] : "Invalid or unsupported"} /><small id="indicator-type-help" className="muted-help" role="status">Automatically detected from the entity.</small></div>
       {detected?.error && <p className="api-error">{detected.error}</p>}
       {detected?.value && detected.value !== value && <p className="mono indicator-value">Normalized: {detected.value}</p>}
       <div><label htmlFor="indicator-severity">Severity</label><select id="indicator-severity" value={severity} disabled={busy} onChange={event => setSeverity(event.target.value)}>{severities.map(level => <option key={level} value={level}>{level.charAt(0).toUpperCase() + level.slice(1)}</option>)}</select></div>
       <div><label htmlFor="indicator-comment">Comment</label><textarea id="indicator-comment" value={comment} maxLength={2000} rows={4} disabled={busy} onChange={event => setComment(event.target.value)} /></div>
-      <label className="checkbox-label"><input type="checkbox" checked={membership} disabled={busy} onChange={event => setMembership(event.target.checked)} />Include in Blocklist</label>
+      {!blocklist && <label className="checkbox-label"><input type="checkbox" checked={membership} disabled={busy} onChange={event => setMembership(event.target.checked)} />Include in Blocklist</label>}
       <p className="muted-help">Severity and comment are analyst context. Blocklist membership flags matching inventory; it does not block endpoint traffic.</p>
       <div className="heading-actions"><button className="button" type="button" disabled={busy} onClick={() => dialog.current?.close()}>Cancel</button><button className="button primary" disabled={busy || !detected?.kind}>{busy ? "Saving…" : action.item ? "Save changes" : blocklist ? "Add to Blocklist" : "Save IOC"}</button></div>
     </form> : <>
-      <dl className="indicator-details"><dt>Entity</dt><dd className="mono indicator-value">{action.item!.value}</dd><dt>Type</dt><dd>{kinds[action.item!.kind]}</dd><dt>Severity</dt><dd><span className={`severity ${action.item!.severity}`}>{action.item!.severity}</span></dd><dt>Comment</dt><dd className="preserve-lines">{action.item!.comment || "No comment."}</dd><dt>Blocklist</dt><dd>{action.item!.is_blocklisted ? "Included" : "Not included"}</dd><dt>Updated</dt><dd>{activityTime(action.item!.updated_at)}</dd></dl>
-      {action.mode === "delete" && <form onSubmit={submit}><p>{blocklist ? "Remove this membership? The IOC remains in your catalog." : "Delete this IOC from the catalog and Blocklist? Saved alert evidence is retained."}</p><div className="heading-actions"><button className="button" type="button" disabled={busy} onClick={() => dialog.current?.close()}>Cancel</button><button className="button danger" disabled={busy}>{blocklist ? "Confirm removal" : "Confirm delete"}</button></div></form>}
+      <section className="indicator-entity-card"><div className="indicator-detail-caption"><Fingerprint size={16} />Entity</div><p className="mono indicator-value">{action.item!.value}</p><span className="badge neutral">{kinds[action.item!.kind]}</span></section>
+      <dl className="indicator-details indicator-detail-grid"><div><dt><ShieldAlert size={14} />Severity</dt><dd><span className={`severity ${action.item!.severity}`}>{action.item!.severity}</span></dd></div><div><dt>Blocklist</dt><dd><span className={`badge ${action.item!.is_blocklisted ? "red" : "neutral"}`}>{action.item!.is_blocklisted ? "Included" : "Not included"}</span></dd></div><div className="indicator-detail-wide"><dt><MessageSquare size={14} />Comment</dt><dd className="preserve-lines">{action.item!.comment || "No comment."}</dd></div><div className="indicator-detail-wide"><dt><Clock3 size={14} />Last updated</dt><dd>{activityTime(action.item!.updated_at)}</dd></div></dl>
+      {action.mode === "delete" ? <form onSubmit={submit} className="indicator-delete-confirm"><p>{blocklist ? "Remove this membership? The IOC remains in your catalog." : "Delete this IOC from the catalog and Blocklist? Saved alert evidence is retained."}</p><div className="heading-actions"><button className="button" type="button" disabled={busy} onClick={() => dialog.current?.close()}>Cancel</button><button className="button danger" disabled={busy}>{blocklist ? "Confirm removal" : "Confirm delete"}</button></div></form> : <div className="indicator-modal-footer"><button className="button" type="button" onClick={() => dialog.current?.close()}>Done</button></div>}
     </>}
   </dialog>;
 }

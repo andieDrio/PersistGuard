@@ -775,7 +775,7 @@ predecessors and keeps the latest credential available.
 
 The administrator workspace adds company CRUD, tenant endpoint filters,
 notifications/profile controls, Blocklist, and encrypted custom API credentials.
-Apply all migrations through `0022_automatic_alerts_iocs` before running the new dashboard.
+Apply all migrations through `0023_ph_time_endpoint_network` before running the new dashboard.
 Existing Admin accounts remain Tenant Admin until an operator explicitly grants
 Platform Admin. See [setup, permissions, and manual browser checks](docs/MULTITENANT_WORKSPACE.md).
 
@@ -783,6 +783,12 @@ The current UI uses **automatic Alerts** with grouped findings in evidence detai
 replacing manual Cases and the separate Findings menu. IOC/Blocklist management
 uses modal CRUD with inferred entity type, Comment, and Severity.
 [Behavior, worker setup, and manual tests](docs/AUTOMATIC_ALERTS_IOCS.md).
+
+All displayed times and scheduling inputs now use Philippine Standard Time
+(`Asia/Manila`, **PST**). Endpoints support tenant-scoped hostname/IP/MAC search.
+Updated agents report bounded network identity through authenticated heartbeats;
+older agents show **Not reported** and preserve any previous report.
+[Setup and verification](docs/PST_ENDPOINT_SEARCH.md).
 
 ```bash
 cd backend

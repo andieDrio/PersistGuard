@@ -19,7 +19,7 @@ export function createManagementFixtures(endpoint, caseSnapshot, detectionSnapsh
     if (!tenant) return { missing: true };
     const profileKey = platform ? "platform" : role;
     if (!value.profiles.has(profileKey)) value.profiles.set(profileKey, { id: crypto.randomUUID(), email: `${profileKey}@example.test`, display_name: "",
-      role, revision: 1, activity_timezone: "Asia/Singapore", notifications_enabled: true, seen: null });
+      role, revision: 1, activity_timezone: "Asia/Manila", notifications_enabled: true, seen: null });
     return { state: value, tenant, profile: value.profiles.get(profileKey), tenantScope: `${scope}:${tenant.id}` };
   }
   function records(map, tenant) {
@@ -110,9 +110,10 @@ export function createManagementFixtures(endpoint, caseSnapshot, detectionSnapsh
       const filter = params.get("tenant_id");
       const all = params.get("all_tenants") === "true";
       if ((all || (filter && filter !== tenant.id)) && !platform) return respond(403, { detail: "Platform Admin access required" });
-      const endpointRows = [{ ...endpoint, organization_id: homeTenant, tenant_name: "Regression tenant", status: "approved", connected: true, last_seen: timestamp() },
-        { ...endpoint, id: "a905caee-0d0a-4224-8f67-2c4112f194c4", hostname: "Second company device", organization_id: secondTenant, tenant_name: "Second company", status: "approved", connected: false, last_seen: null }]
-        .filter(row => section === "dashboard" && platform || all || row.organization_id === (filter || tenant.id));
+      const endpointRows = [{ ...endpoint, organization_id: homeTenant, tenant_name: "Regression tenant", status: "approved", connected: true, last_seen: timestamp(), ip_addresses:["192.168.134.148"],mac_addresses:["00:50:56:aa:bb:cc"],network_reported_at:timestamp() },
+        { ...endpoint, id: "a905caee-0d0a-4224-8f67-2c4112f194c4", hostname: "Second company device", organization_id: secondTenant, tenant_name: "Second company", status: "approved", connected: false, last_seen: null, ip_addresses:["10.20.30.40"],mac_addresses:["00:50:56:11:22:33"],network_reported_at:timestamp() }]
+        .filter(row => section === "dashboard" && platform || all || row.organization_id === (filter || tenant.id))
+        .filter(row => { const query=(params.get("endpoint_query")||"").toLowerCase(); const compact=query.replace(/[:.\-]/g,""); return row.hostname.toLowerCase().includes(query)||row.ip_addresses.some(ip=>ip.includes(query))||row.mac_addresses.some(mac=>mac.replace(/:/g,"").includes(compact)); });
       const cases = caseSnapshot(tenantScope);
       return respond(200, { tenant: { name: tenant.name, count: platform ? value.tenants.length : 1 }, can_manage: canWrite, platform_admin: platform,
         ...(platform && { tenant_options: value.tenants }), overview_scope: platform ? "platform" : "tenant", new_tenants: 0,

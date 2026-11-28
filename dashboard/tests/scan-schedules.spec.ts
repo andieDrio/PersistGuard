@@ -11,10 +11,10 @@ test("analyst creates, edits, pauses and resumes a recurring Windows scan", asyn
   await page.getByRole("button", { name: "Create schedule" }).click();
   const create = page.getByRole("dialog", { name: "Create scan schedule" });
   await create.getByLabel("Endpoint", { exact: true }).selectOption({ label: "Regression fixture (bca1da67)" });
-  await expect(create.getByRole("status")).toContainText(/Connected · Last heartbeat .* SGT/);
+  await expect(create.getByRole("status")).toContainText(/Connected · Last heartbeat .* PST/);
   await create.getByLabel("Scan scope").selectOption({ label: "Windows Services" });
   await create.getByLabel("Repeat", { exact: true }).selectOption("weekly");
-  await create.getByLabel("First run (local time)").fill("2038-02-08T09:30");
+  await create.getByLabel("First run (PST)").fill("2038-02-08T09:30");
   const request = page.waitForRequest(entry => entry.method() === "POST" && entry.url().endsWith("/pg-api/scan-schedules"));
   await create.getByRole("button", { name: "Save schedule" }).click();
   expect((await request).postDataJSON()).toMatchObject({ frequency: "weekly", scan_type: "persistence_services_scan",
@@ -24,7 +24,7 @@ test("analyst creates, edits, pauses and resumes a recurring Windows scan", asyn
   await expect(row.getByRole("cell", { name: "Weekly" })).toBeVisible();
   await row.getByRole("button", { name: "Edit", exact: true }).click();
   const edit = page.getByRole("dialog", { name: "Edit scan schedule" });
-  await expect(edit.getByLabel("Next run (local time)")).toHaveValue("2038-02-08T09:30");
+  await expect(edit.getByLabel("Next run (PST)")).toHaveValue("2038-02-08T09:30");
   await edit.getByLabel("Repeat", { exact: true }).selectOption("daily");
   await edit.getByRole("button", { name: "Save schedule" }).click();
   await expect(row.getByRole("cell", { name: "Daily" })).toBeVisible();

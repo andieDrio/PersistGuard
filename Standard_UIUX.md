@@ -1,6 +1,6 @@
 # Standard UI/UX Guide — Advanced XDR
 
-**Version:** 1.6\
+**Version:** 1.7\
 **Date:** 2026-11-28\
 **Status:** Baseline for GUI development
 
@@ -96,6 +96,13 @@ Use clear page titles, a consistent sidebar, in-content links to parent views, p
 - **Entity links:** Consistent navigation among users, devices, IPs, processes, alerts, and incidents.
 
 ## 9. Security-Specific Data Presentation
+
+All displayed dates and schedule inputs use Philippine Standard Time: label
+**PST**, IANA zone `Asia/Manila`, UTC+08:00. This is not Pacific Standard Time.
+Use the shared formatter rather than browser/host timezone defaults. Transport
+timestamps and database instants remain timezone-aware. Detected IOC type is a
+labeled read-only textbox; Blocklist forms imply membership without a redundant
+checkbox. IOC detail/delete modals use compact entity and metadata cards.
 - Treat **severity**, **confidence**, **priority**, and **incident status** as distinct fields.
 - Show timestamps with timezone; preserve original event time and ingestion time when available.
 - Display MITRE ATT&CK tactic, technique ID, technique name, and official reference link.
@@ -194,6 +201,7 @@ For every GUI change, confirm:
 | 1.4 | 2026-11-27 | Move connection controls from the top bar to sidebar API Integration; keep Operations in the top bar | User-directed |
 | 1.5 | 2026-11-28 | Add tenant administration, Blocklist navigation, scoped tenant selector, notifications, profile/settings/logout; retain footer and session-token controls in API Integration | User-directed |
 | 1.6 | 2026-11-28 | Replace Cases/Findings navigation with automatic Alerts and evidence details; modal IOC/Blocklist CRUD with inferred type, comment, severity | User-directed |
+| 1.7 | 2026-11-28 | System-wide Philippine PST display/scheduling, hostname/IP/MAC search, polished IOC detail/delete cards, locked type textbox, contextual Blocklist form | User-directed |
 
 
 ## Locked Global Footer

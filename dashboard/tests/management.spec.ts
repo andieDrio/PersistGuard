@@ -29,7 +29,7 @@ for (const role of ["admin", "analyst", "viewer"] as const) {
     await page.getByRole("link", { name: "Settings", exact: true }).click();
     const displayName = `${role} review name`;
     await page.getByLabel("Display name", { exact: true }).fill(displayName);
-    await page.getByLabel("Activity timezone", { exact: true }).selectOption("UTC");
+    await expect(page.getByLabel("Activity timezone", { exact: true })).toHaveValue("Philippine Standard Time (PST, UTC+08:00)");
     await page.getByLabel("Show notification badges").uncheck();
     await page.getByRole("button", { name: "Save profile and settings", exact: true }).click();
     await expect(page.getByText("Profile and preferences saved.", { exact: true })).toBeVisible();

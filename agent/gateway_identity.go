@@ -148,7 +148,15 @@ func runGatewayCommand(ctx context.Context, server *url.URL, keyPath, certPath, 
 	if operation == "scan-jobs/run" {
 		return executeInventoryJob(ctx, send, writeWindowsScan, output)
 	}
-	status, body, err := send(method, operation, nil)
+	var requestBody []byte
+	if operation == "heartbeat" {
+		if network := collectNetworkIdentity(); network != nil {
+			requestBody, _ = json.Marshal(struct {
+				Network *networkIdentity `json:"network"`
+			}{network})
+		}
+	}
+	status, body, err := send(method, operation, requestBody)
 	if err != nil {
 		return err
 	}

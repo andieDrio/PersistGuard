@@ -1,4 +1,5 @@
 "use client";
+import { pstFormatter } from "./time";
 
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { X } from "lucide-react";
@@ -9,9 +10,9 @@ export type ScanTarget = { id: string; hostname: string; last_seen?: string | nu
 export type ScanTargets = { can_manage: boolean; can_onboard: boolean; endpoints: ScanTarget[] };
 export type ScanAction = { kind: "queue" } | { kind: "cancel"; job: Job };
 
-const heartbeatTime = new Intl.DateTimeFormat("en-SG", {
+const heartbeatTime = pstFormatter("en-SG", {
   day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit", second: "2-digit",
-  hourCycle: "h23", timeZone: "Asia/Singapore",
+  hourCycle: "h23", timeZone: "Asia/Manila",
 });
 
 export function ScanTargetFields({ token, busy, target, scanType, setTarget, setScanType }: {
@@ -48,7 +49,7 @@ export function ScanTargetFields({ token, busy, target, scanType, setTarget, set
         <span className={`badge ${endpoint.connected ? "green" : "amber"}`}><span />
           {endpoint.connected ? "Connected" : "Disconnected"}
         </span>{" · Last heartbeat "}
-        {endpoint.last_seen ? <time dateTime={endpoint.last_seen}>{heartbeatTime.format(new Date(endpoint.last_seen))} SGT</time> : "Never"}
+        {endpoint.last_seen ? <time dateTime={endpoint.last_seen}>{heartbeatTime.format(new Date(endpoint.last_seen))}</time> : "Never"}
         {!endpoint.connected && <p>Queued scans wait for the agent to poll.</p>}
       </>}
     </div>}

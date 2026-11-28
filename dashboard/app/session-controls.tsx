@@ -1,4 +1,5 @@
 "use client";
+import { pstFormatter } from "./time";
 
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Bell, ChevronDown, UserRound } from "lucide-react";
@@ -9,11 +10,9 @@ type Profile = { id: string; email: string; display_name: string; role: string; 
 export type SessionInfo = { profile: Profile; tenant: Tenant; home_tenant_id: string; platform_admin: boolean; tenants: Tenant[] };
 export type Activity = { id: string; kind: string; title: string; tenant: string; occurred_at: string; href: string; severity: string };
 type Notifications = { items: Activity[]; unread: number; enabled: boolean; as_of: string; has_more: boolean; scope: string };
-export const activityTime = (value: string, zone = "Asia/Singapore") => new Intl.DateTimeFormat("en-SG", {
-  dateStyle: "medium", timeStyle: "short", timeZone: zone, timeZoneName: undefined,
-}).format(new Date(value)) + ` ${zone === "UTC" ? "UTC" : zone === "Asia/Manila" ? "PHT" : "SGT"}`;
+export const activityTime = (value: string, _zone = "Asia/Manila") => pstFormatter(undefined, { dateStyle: "medium", timeStyle: "short" }).format(new Date(value));
 
-export function RecentActivity({ items, zone = "Asia/Singapore" }: { items: Activity[]; zone?: string }) {
+export function RecentActivity({ items, zone = "Asia/Manila" }: { items: Activity[]; zone?: string }) {
   return items.length ? <ul className="activity-list">{items.map(item => <li key={item.id}>
     <div><a href={item.href}>{item.title}</a>{item.kind === "alert" && <span className={`severity ${item.severity}`}>{item.severity}</span>}</div>
     <small>{item.tenant} · {activityTime(item.occurred_at, zone)}</small>
@@ -144,8 +143,8 @@ export function ProfileSettings({ token, mode, saved }: { token: string; mode: "
       {session && <form className="api-connection-form" key={session.profile.revision} onSubmit={save}>
         <p>{session.profile.email} · {session.platform_admin ? "Platform Admin" : session.profile.role}</p>
         <label htmlFor="profile-name">Display name</label><input id="profile-name" name="display_name" defaultValue={session.profile.display_name} maxLength={100} disabled={busy} />
-        <label htmlFor="activity-zone">Activity timezone</label><select id="activity-zone" name="activity_timezone" defaultValue={session.profile.activity_timezone} disabled={busy}>
-          <option value="Asia/Singapore">Singapore (SGT)</option><option value="Asia/Manila">Manila (PHT)</option><option value="UTC">UTC</option></select>
+        <label htmlFor="activity-zone">Activity timezone</label><input id="activity-zone" readOnly value="Philippine Standard Time (PST, UTC+08:00)" />
+        <input type="hidden" name="activity_timezone" value="Asia/Manila" />
         <label className="vt-enable"><input name="notifications_enabled" type="checkbox" defaultChecked={session.profile.notifications_enabled} disabled={busy} />Show notification badges</label>
         <p>Your sign-in identity and role are managed by the administrator. These preferences apply to your own account.</p>
         <button className="button primary" disabled={busy}>Save profile and settings</button>

@@ -5,6 +5,11 @@ queue in place of Cases and Findings. There is no manual Create case or Attach
 to case step. Legacy `#cases` and `#findings` links open Alerts. Existing case
 records and backend compatibility APIs are retained.
 
+Later refinement: all timestamps use Philippine **PST** (`Asia/Manila`); detected
+type is a locked textbox and Blocklist forms do not show a membership checkbox.
+The checkbox remains in IOC forms. Detail/delete modals use compact metadata cards.
+[Current endpoint search and timezone behavior](PST_ENDPOINT_SEARCH.md).
+
 ## Alerts versus findings
 
 - An **alert** is the automatic queue item for a completed/partial scan with one

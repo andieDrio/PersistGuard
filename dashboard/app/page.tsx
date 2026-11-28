@@ -1,4 +1,5 @@
 "use client";
+import { pstFormatter } from "./time";
 
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import {
@@ -22,9 +23,9 @@ import { ProfileSettings, SessionControls } from "./session-controls";
 const pageSize = 7;
 const batchSize = 100;
 const scanPollIntervalMs = 5000;
-const dateFormat = new Intl.DateTimeFormat("en-SG", { day: "numeric", month: "short", timeZone: "Asia/Singapore" });
-const timeFormat = new Intl.DateTimeFormat("en-GB", { hour: "2-digit", minute: "2-digit", timeZone: "Asia/Singapore" });
-const refreshTimeFormat = new Intl.DateTimeFormat("en-GB", { timeStyle: "medium", timeZone: "Asia/Singapore" });
+const dateFormat = pstFormatter("en-SG", { day: "numeric", month: "short", timeZone: "Asia/Manila" });
+const timeFormat = pstFormatter("en-GB", { hour: "2-digit", minute: "2-digit", timeZone: "Asia/Manila" });
+const refreshTimeFormat = pstFormatter("en-GB", { timeStyle: "medium", timeZone: "Asia/Manila" });
 const shortId = (id: string) => id.slice(0, 8);
 const label = (value: string) => value.replaceAll("_", " ").replace(/^./, first => first.toUpperCase());
 const findingSeverities = ["critical", "high", "medium", "low", "info"];
@@ -233,7 +234,7 @@ function SourceScan({ target, token, endpoints, notice }: {
   const job = loaded && { ...loaded.job, endpointLabel: endpoints.find(endpoint => endpoint.id === loaded.job.endpoint_id)?.hostname };
   return <main className="source-scan">
     <div className="heading"><div><h1 ref={heading} tabIndex={-1}>Source scan</h1>
-      {loaded && <p>Last status check <time dateTime={loaded.checkedAt.toISOString()}>{refreshTimeFormat.format(loaded.checkedAt)} SGT</time></p>}</div>
+      {loaded && <p>Last status check <time dateTime={loaded.checkedAt.toISOString()}>{refreshTimeFormat.format(loaded.checkedAt)}</time></p>}</div>
       <div className="heading-actions">
         <a className="button" href={scheduleId ? scanScheduleHistoryHref(scheduleId) : "#alerts"}>
           <ArrowLeft size={15} />{scheduleId ? "Back to run history" : "Back to Alerts"}</a>
@@ -535,7 +536,7 @@ function WorkspaceApp({ initialToken, connected, loggedOut, switchTenant }: {
         <div className="content-grid" id="scan-history">
           <section className="jobs panel" aria-label="Inventory jobs">
             <div className="table-heading"><div><h2>Inventory jobs</h2><p>{live ? lastStatusCheck ?
-              <>Last status check <time dateTime={lastStatusCheck.toISOString()}>{refreshTimeFormat.format(lastStatusCheck)} SGT</time></> :
+              <>Last status check <time dateTime={lastStatusCheck.toISOString()}>{refreshTimeFormat.format(lastStatusCheck)}</time></> :
               "Scans in your organization" : "Showing sample scans. Connect API to view your scan history."}</p></div>
               <span className="jobs-count">{jobs.length} scans</span></div>
             <div className="filters"><label className="search"><Search size={17} /><input aria-label="Search scans or endpoints" placeholder="Search scans or endpoints" value={search} onChange={event => { setSearch(event.target.value); setPage(0); }} /></label>

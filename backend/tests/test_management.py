@@ -20,6 +20,22 @@ import unittest
 
 @unittest.skipUnless(os.environ.get("PERSISTGUARD_TEST_DATABASE_URL"), "Requires migrated PostgreSQL")
 class ManagementTests(SecretFixture):
+    def test_endpoint_search_uses_reported_addresses_and_keeps_tenant_scope(self):
+        with self.db() as session:
+            endpoint = session.scalar(select(Endpoint).where(Endpoint.organization_id == self.orgs[1]))
+            endpoint.ip_addresses = ["192.168.134.148", "2001:db8::148"]
+            endpoint.mac_addresses = ["00:50:56:aa:bb:cc"]
+            session.commit()
+        self.subject = "admin-a"
+        for term in ("Device 1", "192.168.134", "2001:db8", "00-50-56-AA-BB-CC", "005056aabbcc"):
+            result = self.client.get("/api/workspace", params={"section":"endpoints", "endpoint_query":term})
+            self.assertEqual(result.status_code, 200, result.text)
+            self.assertEqual(len(result.json()["endpoints"]), 1, term)
+        self.subject = "admin-b"
+        self.assertEqual(self.client.get("/api/workspace?section=endpoints&endpoint_query=192.168.134.148").json()["endpoints"], [])
+        self.subject = "root"
+        self.assertEqual(len(self.client.get("/api/workspace?section=endpoints&all_tenants=true&endpoint_query=005056aabbcc").json()["endpoints"]), 1)
+
     def setUp(self):
         super().setUp()
         engine = create_engine(os.environ["PERSISTGUARD_TEST_DATABASE_URL"])

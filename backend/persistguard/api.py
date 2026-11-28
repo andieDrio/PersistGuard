@@ -9,7 +9,7 @@ from uuid import UUID
 from cryptography.hazmat.primitives.serialization import Encoding
 from fastapi import Depends, FastAPI, HTTPException, Query, Response
 from pydantic import BaseModel, Field, StringConstraints
-from sqlalchemy import func, select, update
+from sqlalchemy import func, select, update, cast, Text, and_
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from sqlalchemy.orm import Session, load_only
@@ -327,6 +327,7 @@ def workspace_snapshot(
     case_query: Annotated[str, Query(max_length=200, pattern=r"^[^\x00]*$")] = "",
     tenant_id: UUID | None = None,
     all_tenants: bool = False,
+    endpoint_query: Annotated[str, Query(max_length=250)] = "",
 ) -> dict:
     organization = session.get(Organization, user.organization_id)
     if organization is None or organization.status != "active":
@@ -345,6 +346,13 @@ def workspace_snapshot(
         selected_endpoint_tenant = tenant_id
     global_overview = section == "dashboard" and platform
     endpoint_scope = True if global_overview or (section == "endpoints" and all_tenants) else Endpoint.organization_id == selected_endpoint_tenant
+    if section == "endpoints" and endpoint_query.strip():
+        term = endpoint_query.strip()
+        compact = "".join(character for character in term.lower() if character not in ":-.")
+        network_match = cast(Endpoint.ip_addresses, Text).icontains(term, autoescape=True)
+        if compact and all(character in "0123456789abcdef" for character in compact):
+            network_match |= func.replace(cast(Endpoint.mac_addresses, Text), ":", "").icontains(compact, autoescape=True)
+        endpoint_scope = and_(endpoint_scope, Endpoint.hostname.icontains(term, autoescape=True) | network_match)
     case_scope = CaseRecord.organization_id == organization.id
     if global_overview:
         case_scope = True
@@ -363,7 +371,7 @@ def workspace_snapshot(
         result["recent_activity"] = recent_activity(user, session)["items"][:10]
         result["overview_scope"] = "platform" if platform else "tenant"
         account = session.get(User, user.user_id)
-        result["activity_timezone"] = account.activity_timezone if account else "Asia/Singapore"
+        result["activity_timezone"] = account.activity_timezone if account else "Asia/Manila"
         result["new_tenants"] = session.scalar(select(func.count()).select_from(Organization).where(
             Organization.created_at >= now - timedelta(hours=24), True if platform else Organization.id == organization.id))
     if section in ("dashboard", "endpoints"):
@@ -386,6 +394,7 @@ def workspace_snapshot(
         rows = session.execute(select(
             Endpoint.id, Endpoint.hostname, Endpoint.os_family, Endpoint.status, Endpoint.created_at,
             Endpoint.last_seen, (approved & recent).is_(True).label("connected"),
+            Endpoint.ip_addresses, Endpoint.mac_addresses, Endpoint.network_reported_at,
             Endpoint.organization_id, Organization.name.label("tenant_name"),
         ).join(Organization, Organization.id == Endpoint.organization_id).where(endpoint_scope).order_by(Endpoint.created_at.desc(), Endpoint.id.desc())
             .offset(offset).limit(WORKSPACE_PAGE_SIZE)).mappings()

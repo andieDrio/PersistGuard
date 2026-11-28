@@ -1,4 +1,5 @@
 "use client";
+import { pstFormatter } from "./time";
 
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { ArrowLeft, Plus, RefreshCw, X } from "lucide-react";
@@ -20,13 +21,13 @@ type RunPage = { schedule: Schedule; runs: ScheduleRun[]; has_more: boolean };
 const frequencies = { daily: "Daily", weekly: "Weekly" };
 const outcomes = { queued: "Queued", skipped_busy: "Skipped · unfinished scan", paused_endpoint: "Paused · endpoint ineligible",
   paused_owner: "Paused · scheduler access changed" };
-const timeFormat = new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" });
-const checkTimeFormat = new Intl.DateTimeFormat("en-GB", { timeStyle: "medium", timeZone: "Asia/Singapore" });
+const timeFormat = pstFormatter(undefined, { dateStyle: "medium", timeStyle: "short" });
+const checkTimeFormat = pstFormatter("en-GB", { timeStyle: "medium", timeZone: "Asia/Manila" });
 const pageSize = 25;
 
 function localDateTime(value: string) {
   const date = new Date(value);
-  return new Date(date.getTime() - date.getTimezoneOffset() * 60_000).toISOString().slice(0, 16);
+  return new Date(date.getTime() + 8 * 60 * 60_000).toISOString().slice(0, 16);
 }
 
 function ScheduleDialog({ record, token, close, saved }: {
@@ -49,13 +50,13 @@ function ScheduleDialog({ record, token, close, saved }: {
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (busy || (!record && !endpoint)) return;
-    const firstRun = new Date(runAt);
+    const firstRun = new Date(`${runAt}:00+08:00`);
     if (!Number.isFinite(firstRun.getTime()) || firstRun.getTime() <= Date.now()) {
       setIssue("Choose a run time in the future.");
       return;
     }
     if (localDateTime(firstRun.toISOString()) !== runAt) {
-      setIssue("Choose a valid time in your local time zone.");
+      setIssue("Choose a valid time in Philippine Standard Time.");
       return;
     }
     const request = new AbortController();
@@ -84,7 +85,7 @@ function ScheduleDialog({ record, token, close, saved }: {
       <select id="schedule-frequency" value={frequency} disabled={busy} onChange={event => setFrequency(event.target.value as Frequency)}>
         {Object.entries(frequencies).map(([value, label]) => <option value={value} key={value}>{label}</option>)}
       </select>
-      <label htmlFor="schedule-run-at">{record ? "Next run (local time)" : "First run (local time)"}</label>
+      <label htmlFor="schedule-run-at">{record ? "Next run (PST)" : "First run (PST)"}</label>
       <input id="schedule-run-at" required type="datetime-local" value={runAt} disabled={busy}
         aria-describedby="schedule-interval" onChange={event => setRunAt(event.target.value)} />
       <p id="schedule-interval" className="muted">Repeats every {frequency === "daily" ? "24 hours" : "7 days"}.</p>
@@ -226,7 +227,7 @@ export function ScanScheduleHistory({ token, scheduleId }: { token: string; sche
       !data ? <p className="panel section-note" role="status">Loading run history…</p> :
       <section className="panel jobs" aria-label="Schedule runs">
         {active?.checkedAt && <div className="table-heading">
-          <p>Last status check <time dateTime={active.checkedAt.toISOString()}>{checkTimeFormat.format(active.checkedAt)} SGT</time></p>
+          <p>Last status check <time dateTime={active.checkedAt.toISOString()}>{checkTimeFormat.format(active.checkedAt)}</time></p>
         </div>}
         {active?.error && <p className="api-error rules-message" role="alert">Run history may be out of date. {active.error}</p>}
         {data.runs.length ? <div className="table-scroll"><table className="scan-schedules-table">

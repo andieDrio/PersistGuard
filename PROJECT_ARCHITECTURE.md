@@ -6,6 +6,14 @@ Technical Architecture v1.0 | Multi-Endpoint Malware Persistence Detection Platf
 
 ## Loop Instruction for Project Updates
 
+Owner-approved refinement (2026-11-28): use Philippine Standard Time (PST,
+`Asia/Manila`, UTC+08:00) throughout displayed dates and scheduling inputs;
+database/transport instants remain timezone-aware. Endpoint search filters the
+verified tenant scope by hostname, reported IPs, or normalized MAC. Optional
+bounded network identity in authenticated heartbeats updates only the certified
+endpoint; legacy heartbeats preserve existing metadata. IP/MAC are reported
+context, never authentication identity. Missing reports are shown explicitly.
+
 Owner-approved refinement (2026-11-28): replace manual Cases and the duplicate
 Findings navigation with one automatic Alerts queue. A backend worker evaluates
 completed/partial inventory scans once, using the published enabled detection

@@ -193,9 +193,32 @@ func TestGatewayChecksTLSAndRegisteredCredential(t *testing.T) {
 	if readLastSeen(expected.EndpointID).Valid {
 		t.Fatal("identity check or rejected heartbeat updated last_seen")
 	}
+	response, err := device.Post(heartbeatURL, "application/json", strings.NewReader(`{"network":{"ip_addresses":["192.168.134.148"],"mac_addresses":["00-50-56-AA-BB-CC"]}}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	response.Body.Close()
+	if response.StatusCode != http.StatusOK {
+		t.Fatalf("network heartbeat status %d", response.StatusCode)
+	}
+	var ipJSON, macJSON string
+	if err := db.QueryRowContext(ctx, "SELECT ip_addresses::text,mac_addresses::text FROM endpoints WHERE id=$1", expected.EndpointID).Scan(&ipJSON, &macJSON); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(ipJSON, "192.168.134.148") || !strings.Contains(macJSON, "00:50:56:aa:bb:cc") {
+		t.Fatal("certified endpoint network report not saved")
+	}
 	lastSeen := assertHeartbeat(device, http.StatusOK)
 	if stored := readLastSeen(expected.EndpointID); !stored.Valid || !stored.Time.Equal(lastSeen) {
 		t.Fatal("heartbeat timestamp did not match last_seen in the database")
+	}
+	var afterIP string
+	if err := db.QueryRowContext(ctx, "SELECT ip_addresses::text FROM endpoints WHERE id=$1", expected.EndpointID).Scan(&afterIP); err != nil || afterIP != ipJSON {
+		t.Fatal("legacy heartbeat cleared network metadata")
+	}
+	var foreignNetwork string
+	if err := db.QueryRowContext(ctx, "SELECT ip_addresses::text FROM endpoints WHERE id=$1", otherEndpoint).Scan(&foreignNetwork); err != nil || foreignNetwork != "[]" {
+		t.Fatal("network heartbeat changed another device")
 	}
 	nextSeen := assertHeartbeat(device, http.StatusOK)
 	if stored := readLastSeen(expected.EndpointID); !nextSeen.After(lastSeen) || !stored.Valid || !stored.Time.Equal(nextSeen) {
