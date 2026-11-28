@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { Search, ShieldAlert } from "lucide-react";
 import { readAPI } from "./api";
 import { AttachFindingDialog } from "./case-findings";
+import { VirusTotalButton } from "./virustotal";
 import { sourceNames, sourceScanHref, type Finding } from "./scan-data";
 
 const severities = ["critical", "high", "medium", "low", "info"] as const;
@@ -79,7 +80,7 @@ export function FindingsWorkspace({ token }: { token: string }) {
               href={sourceScanHref({ jobId: row.scan_job_id, source: row.source, artifactIndex: row.artifact_index })}
               aria-label={`Open source scan #${row.scan_job_id.slice(0, 8)} for ${row.reasons.join(" · ")}`} title={row.scan_job_id}>
               #{row.scan_job_id.slice(0, 8)}</a><small>{date.format(new Date(row.scan_created_at))}</small></td>
-            <td className="mono">{row.attack_technique ?? "—"}</td><td>{data.can_manage && row.fingerprint &&
+            <td className="mono">{row.attack_technique ?? "—"}</td><td><VirusTotalButton token={token} jobId={row.scan_job_id} source={row.source} finding={row} />{data.can_manage && row.fingerprint &&
               <button className="button" type="button" onClick={() => { setNotice(""); setAttachment(row); }}>Attach to case</button>}</td>
           </tr>)}</tbody></table></div>
         {!data.findings.length && <p className="section-note" role="status">{data.scan_count ? "No findings match these filters in this scan batch." : "No scan results in this batch."}</p>}

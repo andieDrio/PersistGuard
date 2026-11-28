@@ -18,6 +18,7 @@ export type Finding = {
   attack_technique?: string;
   fingerprint?: string;
   shortcut?: ShortcutEvidence;
+  executable_hashes?: string[];
 };
 
 export type ShortcutEvidence = {

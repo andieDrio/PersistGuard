@@ -8,6 +8,9 @@ const config: NextConfig = {
   agentRules: false,
   async rewrites() {
     return [
+      { source: "/pg-api/integrations/virustotal", destination: `${api}/api/integrations/virustotal` },
+      { source: "/pg-api/integrations/virustotal/test", destination: `${api}/api/integrations/virustotal/test` },
+      { source: "/pg-api/scan-jobs/:id/virustotal", destination: `${api}/api/scan-jobs/:id/virustotal` },
       { source: "/pg-api/findings", destination: `${api}/api/findings` },
       { source: "/pg-api/attack-coverage", destination: `${api}/api/attack-coverage` },
       { source: "/pg-api/attack-coverage/latest-validations", destination: `${api}/api/attack-coverage/latest-validations` },

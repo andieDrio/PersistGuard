@@ -233,6 +233,35 @@ create them. Empty/no-match states offer a clear-search action where relevant
 and a Go to Cases action; navigation closes the dialog. Creation remains in the
 authorized Cases workflow, and no case is created automatically by a search.
 
+### VirusTotal hash reputation connector (2026-11-28)
+
+VirusTotal is the first external connector. Admin configures/enables/removes a
+tenant-owned API key; Admin/Analyst may explicitly look up collected executable
+SHA-256 values from an owned scan artifact. Viewer reads existing cached results
+only. The server re-normalizes the stored collector and verifies the artifact
+index and hash before any cache read or provider call. Missing/unresolved shortcut
+target hashes are never inferred. Reputation remains separate from detection
+scores and immutable case snapshots; reports do not establish execution or safety.
+
+Migration 0020 adds tenant-owned encrypted connector settings and hash cache, plus
+an internal credential-fingerprint quota table shared across workers/tenants using
+the same provider key. A backend-only Fernet master key file protects API keys and
+binds ciphertext to the organization; API responses/audits never contain the key.
+The master key must be backed up and permission-restricted by the deployment owner.
+Provider URLs are fixed to HTTPS VirusTotal file metadata GETs, with TLS validation,
+redirect/proxy suppression, bounded reads/timeouts, sanitized output, and no file
+uploads, downloads, rescans, automatic lookups, or arbitrary URL proxying.
+
+Successful hash reports cache for 24 hours; not-found results cache for one hour.
+Stale cached context remains readable and is labelled. A database quota reservation
+spaces requests sharing a credential by at least 16 seconds, including connection
+tests; provider 429 responses apply a shared cooldown. Errors preserve prior cache.
+Changing/removing configuration during a request prevents that response from being
+saved under the new revision. Provider setup and lookup attempts/outcomes are
+audited. The Admin connection test queries the SHA-256 of an empty file; a provider
+404 still verifies authenticated access. Public API use/quotas follow the provider's
+non-commercial/academic terms; commercial deployment requires appropriate access.
+
 ### **Example SQL Schema**
 
 ```

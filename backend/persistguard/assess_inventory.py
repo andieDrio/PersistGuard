@@ -90,6 +90,9 @@ def assess_inventory(
                 custom_signals += ((IOC_MATCH_POINTS, f"IOC match: {values}"),)
         result = {"artifact_index": index, "mechanism": record.mechanism, "path": record.path,
                   **assess(artifact, custom_signals)}
+        hashes = sorted({command.executable_sha256 for command in record.commands if command.executable_sha256})
+        if hashes:
+            result["executable_hashes"] = hashes
         if record.mechanism == "startup_folder" and isinstance(record.metadata.get("shortcut"), dict):
             result["shortcut"] = record.metadata["shortcut"]
         if result["score"] > 0 and (technique := PERSISTENCE_TECHNIQUES.get(record.mechanism)):

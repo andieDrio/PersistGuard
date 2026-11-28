@@ -1,5 +1,6 @@
 import { createServer } from "node:http";
 import { createCaseFixtures } from "./case-workspace.mjs";
+import { createVirusTotalFixtures, digest } from "./virustotal.mjs";
 
 const endpoint = {
   id: "bca1da67-0a54-48e8-b857-f037a467cf41",
@@ -43,6 +44,7 @@ const scheduledScan = { ...sourceScan, id: "5b746050-eb06-414b-8cd0-2ab6bfda1b63
   schedule_id: fixtureScheduleId, created_at: "2026-11-10T01:30:09Z" };
 const runningScan = { ...scheduledScan, id: "a44dee07-13cf-4f76-ad6f-ff1ceca374f8", status: "running" };
 const serviceFinding = {
+  executable_hashes: [digest],
   artifact_index: 0, reasons: ["Fixture service finding"], path: "HKLM\\SYSTEM\\CurrentControlSet\\Services\\SampleAgent",
   severity: "high", score: 70, fingerprint: "a".repeat(64), attack_technique: "T1543.003",
 };
@@ -68,6 +70,7 @@ if (process.env.DASHBOARD_SHORTCUT_EVIDENCE === "network") {
 const findings = [["services", serviceFinding], ["scheduled_tasks", taskFinding], ["startup_folders", startupFinding]].map(([source, finding]) => ({
   ...finding, source, scan_job_id: sourceScan.id, scan_created_at: sourceScan.created_at, hostname: endpoint.hostname,
 }));
+const virusTotalFixtures = createVirusTotalFixtures([sourceScan.id, scheduledScan.id]);
 const caseFixtures = createCaseFixtures((scanID, source, index) => {
   if (![sourceScan.id, scheduledScan.id].includes(scanID) || index !== 0) return null;
   const finding = { services: serviceFinding, scheduled_tasks: taskFinding, startup_folders: startupFinding }[source];
@@ -102,6 +105,7 @@ createServer(async (request, response) => {
   // Roles sharing the test token suffix share this case workspace. Other suffixes
   // remain isolated, enabling repeatable manual role and isolation checks.
   const caseScope = credentials[2];
+  if (await virusTotalFixtures.handle(request, pathname, searchParams, caseScope, role, send, readJSON)) return;
   if (await caseFixtures.handle(request, pathname, searchParams, caseScope, role, send, readJSON)) return;
 
   if (request.method === "GET") {

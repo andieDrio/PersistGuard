@@ -12,8 +12,8 @@ test("the dashboard keeps connection controls off the top bar and opens API Inte
   await expect(page.getByRole("heading", { name: "API Integration", exact: true })).toBeVisible();
   await expect(page.getByRole("link", { name: "API Integration", exact: true })).toHaveAttribute("aria-current", "page");
   await expect(page.getByLabel("Access token", { exact: true })).toHaveAttribute("type", "password");
-  await expect(page.getByText("No external API integrations configured", { exact: true })).toBeVisible();
-  await expect(page.getByText("External API setup is not available yet.", { exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "VirusTotal", exact: true })).toBeVisible();
+  await expect(page.getByText("Connect the PersistGuard API to view your organization's VirusTotal integration settings.", { exact: true })).toBeVisible();
   await page.screenshot({ path: test.info().outputPath("api-integration-disconnected.png"), fullPage: true });
 });
 

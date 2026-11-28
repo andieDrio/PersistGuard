@@ -247,3 +247,20 @@ the automated checks above. The pre-commit review reran typecheck and the full
 54-test browser suite against the matching isolated dashboard copy, preserving
 the user's manual server. No new blocker was found. External API provider setup
 and fresh VM validation remain separate follow-up work.
+
+### VirusTotal manual lookup increment (2026-11-28)
+
+The first provider setup is now available in API Integration. Follow the
+[VirusTotal setup, fixture commands, and expected results](VIRUSTOTAL_INTEGRATION.md#manual-gui-test-with-synthetic-data).
+Restart an old manual launcher in its own terminal to load this version; this
+resets synthetic cases. Use `fixture-virustotal-key` only in the fixture server.
+The service fixture has an executable hash and a VirusTotal report button;
+the network shortcut fixture has no collected target hash and no report button.
+Admin configures/tests/removes the connector; Analyst requests manual lookups;
+Viewer reads the shared cached report without write controls.
+
+All 65 backend tests with disposable PostgreSQL, migration round-trip/model
+checks, typecheck, and all 59 browser tests passed. Desktop/mobile screenshots
+were reviewed. Provider calls were mocked; the UI labels synthetic reports.
+User-operated testing of this new provider flow and live VirusTotal entitlement
+verification have not yet been confirmed.

@@ -191,10 +191,15 @@ Open `http://127.0.0.1:3000`. The dashboard opens with labeled sample data.
 To view live scan history, start the backend with PostgreSQL and authentication
 configured, open **API Integration** in the sidebar, enter a linked account's
 access token, and select **Connect API**. Connection controls are kept off the
-top bar and initial Dashboard. External API provider setup is not available yet.
+top bar and initial Dashboard.
 The token stays in browser memory until disconnect or reload. Set the dashboard
 server's `PERSISTGUARD_API_URL` before starting it if the backend uses a different
 address than `http://127.0.0.1:8000`.
+
+VirusTotal is available as the first external connector under **API Integration**:
+Admin-managed encrypted credentials, manual collected-hash lookups, and tenant-cached
+reputation reports. Follow the [setup and manual GUI test](docs/VIRUSTOTAL_INTEGRATION.md)
+for migration 0020, backend secret storage, role permissions, and provider terms.
 
 In a live session, admins and analysts can select **Queue scan**, find an
 approved Windows endpoint by hostname, and queue its inventory job. The target

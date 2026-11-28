@@ -104,7 +104,12 @@ Viewer:  dashboard-viewer-deadbeef
 
 Connection controls are in API Integration. The top bar shows Operations only.
 After connecting, open Findings and follow the source-scan link without reloading.
-External API provider setup is not available yet.
+VirusTotal synthetic test: use only fixture-virustotal-key in API Integration.
+Admin: enable manual lookups -> Save VirusTotal settings -> Test connection.
+Findings: Fixture service finding -> VirusTotal report -> Look up hash.
+Viewer can read the cached report with the matching token suffix, without a lookup button.
+Only the service fixture has a collected executable hash. The shortcut has no lookup button.
+No real VirusTotal requests or uploads are made by this fixture server.
 
 Expected: Baseline shows "No baseline". Findings shows "Stored shortcut evidence".
 ${shortcutMode === "network"

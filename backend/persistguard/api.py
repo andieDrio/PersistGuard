@@ -21,6 +21,7 @@ from persistguard.client_certificates import CertificateIssuanceError, issue_cli
 from persistguard.custom_rules import CustomRule
 from persistguard.device_enrollment import router as device_enrollment_router
 from persistguard.enrollment import TOKEN_LIFETIME, issue_enrollment_token
+from persistguard.integrations import router as integrations_router
 from persistguard.ioc_matching import IndicatorKind, build_ioc_index, normalize_indicator
 from persistguard.models import AgentCredential, CaseFinding, CaseRecord, CoverageValidation, DetectionRule, Endpoint, Indicator, Organization, PublishedDetectionRule, ScanJob, User
 from persistguard.normalize_inventory import ArtifactCommand, Source
@@ -38,6 +39,7 @@ app = FastAPI(title="PersistGuard", lifespan=scheduler_lifespan)
 app.include_router(device_enrollment_router)
 app.include_router(rotation_router)
 app.include_router(scan_schedules_router)
+app.include_router(integrations_router)
 
 ENDPOINT_HEARTBEAT_WINDOW = timedelta(minutes=2)
 

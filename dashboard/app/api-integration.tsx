@@ -2,9 +2,10 @@
 
 import type { FormEvent } from "react";
 import { Plug, Unplug } from "lucide-react";
+import { VirusTotalIntegration } from "./virustotal";
 
-export function APIIntegration({ connected, busy, error, connect, disconnect, cancel }: {
-  connected: boolean; busy: boolean; error: string;
+export function APIIntegration({ token, connected, busy, error, connect, disconnect, cancel }: {
+  token: string; connected: boolean; busy: boolean; error: string;
   connect: (event: FormEvent<HTMLFormElement>) => void;
   disconnect: () => void; cancel: () => void;
 }) {
@@ -30,13 +31,6 @@ export function APIIntegration({ connected, busy, error, connect, disconnect, ca
         </div>
       </form>}
     </section>
-    <section className="panel integration-panel" aria-labelledby="external-api-title">
-      <h2 id="external-api-title">External APIs</h2>
-      <p>Connections to other services will be managed here, separately from your PersistGuard session.</p>
-      <div className="integration-empty"><Plug size={24} aria-hidden="true" />
-        <strong>No external API integrations configured</strong>
-        <p>External API setup is not available yet.</p>
-      </div>
-    </section>
+    {connected ? <VirusTotalIntegration token={token} /> : <section className="panel integration-panel"><h2>VirusTotal</h2><p>Connect the PersistGuard API to view your organization&apos;s VirusTotal integration settings.</p></section>}
   </main>;
 }

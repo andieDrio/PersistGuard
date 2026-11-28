@@ -16,6 +16,7 @@ import { activeStatuses, parseScanLink, previewAssessment, previewJobs, scanSche
 import { sections, WorkspaceSection } from "./workspace";
 import { ShortcutEvidence } from "./shortcut-evidence";
 import { APIIntegration } from "./api-integration";
+import { VirusTotalButton } from "./virustotal";
 
 const pageSize = 7;
 const batchSize = 100;
@@ -89,7 +90,8 @@ function CollectorCoverage({ source, collector }: { source: string; collector: C
   </div>;
 }
 
-function ScanDetail({ job, assessment, pending, error, cancel, attach, target }: {
+function ScanDetail({ token = "", job, assessment, pending, error, cancel, attach, target }: {
+  token?: string;
   job: Job | undefined; assessment: Assessment | null; pending: boolean; error: string; cancel?: () => void;
   attach?: (finding: ScanFinding) => void; target?: ScanFindingTarget;
 }) {
@@ -156,6 +158,7 @@ function ScanDetail({ job, assessment, pending, error, cancel, attach, target }:
             <small>{sourceNames[finding.source] ?? label(finding.source)}{finding.baseline_status === "new" ? " · New since baseline" : ""}</small>
             {finding.attack_technique && <small className="attack-context">ATT&amp;CK context · {finding.attack_technique}</small>}
             <ShortcutEvidence evidence={finding.shortcut} />
+            <VirusTotalButton token={token} jobId={job.id} source={finding.source} finding={finding} />
             {attach && finding.fingerprint && <button className="button attach-finding-button" type="button" onClick={() => attach(finding)}>Attach to case</button>}
           </div>)}
         </div></> : <div className="detail-content">
@@ -240,7 +243,7 @@ function SourceScan({ target, token, endpoints, notice, attach }: {
       !token ? <p className="panel section-note">Connect the API to open this source scan.</p> :
       issue && !loaded ? <p className="api-error" role="alert">{issue}</p> :
       !loaded || !job ? <p className="panel section-note" role="status">Loading source scan...</p> :
-      <ScanDetail job={job} target={target.finding} assessment={loaded.assessment} pending={false} error={loaded.error}
+      <ScanDetail token={token} job={job} target={target.finding} assessment={loaded.assessment} pending={false} error={loaded.error}
         attach={attach ? finding => attach(job.id, finding) : undefined} />}
   </main>;
 }
@@ -483,7 +486,7 @@ export default function Page() {
         <WorkspaceSection key={`findings-${live}`} section="findings" token={token} />
       </div>}
       {findingsOpen ? null : currentView === "api-integration" ?
-        <APIIntegration connected={live} busy={loading} error={connectionIssue} connect={connect} disconnect={disconnect}
+        <APIIntegration token={token} connected={live} busy={loading} error={connectionIssue} connect={connect} disconnect={disconnect}
           cancel={() => { listRequest.current?.abort(); setLoading(false); setConnectionIssue(""); }} /> : sourceScanOpen ?
         <SourceScan key={`${route.query}-${live}`} target={parseScanLink(route.query)} token={token} endpoints={endpoints} notice={notice}
           attach={canManage ? attachFinding : undefined} /> :
@@ -533,7 +536,7 @@ export default function Page() {
               <button className="button icon-button" type="button" aria-label="Next page" disabled={currentPage === lastPage} onClick={() => setPage(currentPage + 1)}><ArrowRight size={15} /></button>
             </div></footer>
           </section>
-          <ScanDetail key={selectedJobId} job={selected} assessment={assessment}
+          <ScanDetail token={token} key={selectedJobId} job={selected} assessment={assessment}
             pending={Boolean(live && selectedJobId && hasResult && detail?.id !== selectedJobId)} error={detail?.id === selectedJobId ? detail?.error ?? "" : ""}
             attach={live && canManage && selected ? finding => attachFinding(selected.id, finding) : undefined}
             cancel={live && canManage && selected?.status === "queued" ? () => { setNotice(""); setScanAction({ kind: "cancel", job: selected }); } : undefined} />

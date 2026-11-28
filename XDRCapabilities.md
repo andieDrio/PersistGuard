@@ -43,6 +43,13 @@ technique definitions in the [MITRE Enterprise Matrix](https://attack.mitre.org/
   Kubernetes RBAC and secrets access.
 - Data security: mass access, collection, staging and exfiltration.
 - Threat intelligence: IOC enrichment, actor/TTP correlation, STIX/TAXII.
+
+  Implemented increment (2026-11-28): manual VirusTotal reputation enrichment for
+  collected executable SHA-256 hashes, tenant-scoped cache and Admin configuration.
+  Synthetic transport/API/browser tests validate permissions and metadata flow;
+  live provider entitlement validation remains pending. This is partial threat
+  intelligence enrichment, not STIX/TAXII ingestion, execution detection, or a
+  malware verdict. See [connector setup and evidence](docs/VIRUSTOTAL_INTEGRATION.md).
 - Analytics: cross-domain correlation, behavioral analysis, UEBA, risk scoring.
 - Investigation: unified incidents, entity graph, timelines, historical search.
 - Threat hunting: advanced queries and ATT&CK-based hypotheses.

@@ -317,3 +317,44 @@ class CaseFinding(Base):
         Index("ix_case_findings_scan_job", "scan_job_id"),
     )
 
+
+class VirusTotalIntegration(Base):
+    __tablename__ = "virustotal_integrations"
+
+    organization_id: Mapped[UUID] = mapped_column(ForeignKey("organizations.id"), primary_key=True)
+    encrypted_key: Mapped[bytes | None] = mapped_column(LargeBinary)
+    credential_hash: Mapped[str | None] = mapped_column(Text)
+    enabled: Mapped[bool] = mapped_column(server_default="false")
+    revision: Mapped[int] = mapped_column(server_default="0")
+    last_test_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    last_test_status: Mapped[str | None] = mapped_column(Text)
+
+    __table_args__ = (
+        CheckConstraint("revision >= 0 AND (encrypted_key IS NULL) = (credential_hash IS NULL) "
+                        "AND (NOT enabled OR encrypted_key IS NOT NULL)", name="ck_vt_integration_config"),
+    )
+
+
+class VirusTotalCache(Base):
+    __tablename__ = "virustotal_cache"
+
+    organization_id: Mapped[UUID] = mapped_column(ForeignKey("organizations.id"), primary_key=True)
+    sha256: Mapped[str] = mapped_column(Text, primary_key=True)
+    status: Mapped[str] = mapped_column(Text)
+    report: Mapped[dict | None] = mapped_column(JSONB(none_as_null=True))
+    checked_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+    __table_args__ = (
+        CheckConstraint("sha256 ~ '^[0-9a-f]{64}$' AND status IN ('found', 'not_found') "
+                        "AND (status = 'found') = (report IS NOT NULL) AND expires_at > checked_at", name="ck_vt_cache_result"),
+    )
+
+
+class VirusTotalQuota(Base):
+    __tablename__ = "virustotal_quotas"
+
+    # Internal shared quota state, never returned to a tenant API.
+    credential_hash: Mapped[str] = mapped_column(Text, primary_key=True)
+    next_request_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
