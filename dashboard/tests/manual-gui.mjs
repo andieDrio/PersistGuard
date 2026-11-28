@@ -97,10 +97,14 @@ try {
 Open this address in your own browser:
 ${dashboardURL}/#scan-history?scan=9d0be757-f8b9-4cbe-856e-dff4ba0c4e95&source=startup_folders&artifact=0
 
-Click Connect API and enter one of these test-only tokens:
+Open API Integration in the sidebar, enter a test-only token, and click Connect API:
 Admin:   dashboard-admin-deadbeef
 Analyst: dashboard-analyst-deadbeef
 Viewer:  dashboard-viewer-deadbeef
+
+Connection controls are in API Integration. The top bar shows Operations only.
+After connecting, open Findings and follow the source-scan link without reloading.
+External API provider setup is not available yet.
 
 Expected: Baseline shows "No baseline". Findings shows "Stored shortcut evidence".
 ${shortcutMode === "network"

@@ -71,12 +71,24 @@ export function AttachFindingDialog({ token, jobId, finding, close, saved }: {
       <button className="button icon-button" type="button" aria-label="Close" disabled={busy} onClick={() => dialog.current?.close()}><X size={17} /></button></div>
     <form onSubmit={attach}>
       <label htmlFor="case-query">Find a case</label>
-      <input id="case-query" value={query} maxLength={200} disabled={busy} onChange={event => { setQuery(event.target.value); changePage(0); }} />
+      <input id="case-query" value={query} maxLength={200} disabled={busy} aria-describedby="case-query-help" onChange={event => { setQuery(event.target.value); changePage(0); }} />
+      <p id="case-query-help" className="case-picker-help">Search existing cases. This does not create a case.</p>
       <label htmlFor="attach-case">Case</label>
       <select id="attach-case" required value={selection} disabled={busy || !data?.cases.length} onChange={event => setSelection(event.target.value)}>
         <option value="">{loadError ? "Cases unavailable" : !data ? "Loading cases…" : data.cases.length ? "Select a case" : "No matching cases"}</option>
         {data?.cases.map(item => <option key={item.id} value={item.id}>{item.title} · {item.status.replaceAll("_", " ")} · #{item.id.slice(0, 8)}</option>)}
       </select>
+      {data && !loadError && data.cases.length === 0 && <div className="case-picker-empty">
+        <p role="status">{query.trim() ? "No cases match your search. Clear the search or open Cases to create one."
+          : offset > 0 ? "No cases on this page. Try the previous page or open Cases."
+            : "No cases are available yet. Create a case in Cases, then return to attach this finding."}</p>
+        <div className="heading-actions">
+          {query && <button className="button" type="button" disabled={busy} onClick={() => { setQuery(""); changePage(0); }}>Clear case search</button>}
+          <button className="button" type="button" disabled={busy} onClick={() => {
+            dialog.current?.close(); window.location.hash = "cases";
+          }}>Go to Cases</button>
+        </div>
+      </div>}
       {(offset > 0 || offset + pageSize < total) && <div className="action-footer">
         <button className="button" type="button" disabled={busy || !offset} onClick={() => changePage(offset - pageSize)}>Previous cases</button>
         <button className="button" type="button" disabled={busy || offset + pageSize >= total} onClick={() => changePage(offset + pageSize)}>Next cases</button>
@@ -85,7 +97,7 @@ export function AttachFindingDialog({ token, jobId, finding, close, saved }: {
       {loadError && <button className="button" type="button" disabled={busy} onClick={() => {
         setLoadError(""); setLoaded(undefined); setCaseRevision(value => value + 1);
       }}>Retry cases</button>}
-      <button className="button primary" type="submit" disabled={busy || !selection}>{busy ? "Attaching…" : "Attach finding"}</button>
+      <button className="button primary" type="submit" disabled={busy || !data?.cases.some(item => item.id === selection)}>{busy ? "Attaching…" : "Attach finding"}</button>
     </form>
   </dialog>;
 }

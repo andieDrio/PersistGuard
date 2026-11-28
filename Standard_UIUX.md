@@ -1,7 +1,7 @@
 # Standard UI/UX Guide — Advanced XDR
 
-**Version:** 1.3\
-**Date:** 2026-11-17\
+**Version:** 1.4\
+**Date:** 2026-11-27\
 **Status:** Baseline for GUI development
 
 ## 1. Purpose and Scope
@@ -191,6 +191,7 @@ For every GUI change, confirm:
 | 1.1 | 2026-11-15 | Restrict initial application roles to Admin, Analyst, Viewer; define RBAC matrix and enforcement rules | User-directed |
 | 1.2 | 2026-11-15 | Link the GUI baseline to the shared project loop and architecture-owned permissions | User-directed |
 | 1.3 | 2026-11-17 | Keep Operations as the only top navigation label | User-directed |
+| 1.4 | 2026-11-27 | Move connection controls from the top bar to sidebar API Integration; keep Operations in the top bar | User-directed |
 
 
 ## Locked Global Footer
@@ -212,7 +213,7 @@ Preserve the original dashboard layout, page content sizing, and spacing within 
 
 - Desktop sidebar remains anchored using sticky positioning. Its navigation list scrolls when the viewport is too short to show all links.
 - Top navigation remains visible using sticky positioning.
-- The top navigation displays `Operations` and the API connection control. Each view displays its title in the content area.
+- The top navigation displays `Operations` only. API connection controls belong in the sidebar's `API Integration` section; they are not shown on the default Dashboard or in the top bar. Each view displays its title in the content area.
 - Footer wording and year behavior remain unchanged.
 - Responsive navigation keeps its original sizing and wrapping; avoid clipping links.
 - Navigation branding and placement are not editable through user-facing GUI settings.

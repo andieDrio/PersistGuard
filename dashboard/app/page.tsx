@@ -4,7 +4,7 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 import {
   Activity, ArrowDown, ArrowLeft, ArrowRight, Check, ChevronDown, ChevronRight,
   CircleAlert, ClipboardList, Layers3, ListFilter, Monitor, Plug, RefreshCw, Search,
-  Plus, ShieldCheck, TriangleAlert, UserRoundPlus, X,
+  Plus, ShieldCheck, TriangleAlert, UserRoundPlus,
 } from "lucide-react";
 import { APIError, pollWhileVisible, readAPI } from "./api";
 import { AttachFindingDialog } from "./case-findings";
@@ -15,6 +15,7 @@ import { activeStatuses, parseScanLink, previewAssessment, previewJobs, scanSche
   type Assessment, type Collector, type Finding, type Job, type ScanFindingTarget, type ScanLinkTarget } from "./scan-data";
 import { sections, WorkspaceSection } from "./workspace";
 import { ShortcutEvidence } from "./shortcut-evidence";
+import { APIIntegration } from "./api-integration";
 
 const pageSize = 7;
 const batchSize = 100;
@@ -30,7 +31,7 @@ const serviceOperations = new Map([
   ["open_manager", "Open Service Control Manager"],
   ["enumerate_services", "Enumerate services"],
 ]);
-type View = typeof sections[number]["id"] | "scan-history" | "scan-schedules" | "endpoint-onboarding";
+type View = typeof sections[number]["id"] | "scan-history" | "scan-schedules" | "endpoint-onboarding" | "api-integration";
 type Route = { view: View } | { view: "source-scan"; query: string; keepFindings: boolean } |
   { view: "schedule-history"; scheduleId: string | null };
 type ScanFinding = Finding & { source: string };
@@ -263,12 +264,11 @@ export default function Page() {
   const [endpoints, setEndpoints] = useState<ScanTarget[]>([]);
   const [scanAction, setScanAction] = useState<ScanAction | null>(null);
   const [attachTarget, setAttachTarget] = useState<{ jobId: string; finding: ScanFinding } | null>(null);
-  const [dialogIssue, setDialogIssue] = useState("");
+  const [connectionIssue, setConnectionIssue] = useState("");
   const [detail, setDetail] = useState<{ id: string; data: Assessment | null; error: string } | null>(null);
   const [assessmentRevision, setAssessmentRevision] = useState(0);
   const sidebar = useRef<HTMLElement>(null);
   const topbar = useRef<HTMLElement>(null);
-  const dialog = useRef<HTMLDialogElement>(null);
   const listRequest = useRef<AbortController | null>(null);
   const live = token.length > 0;
   const sourceScanOpen = route.view === "source-scan";
@@ -346,6 +346,12 @@ export default function Page() {
   useEffect(() => () => listRequest.current?.abort(), []);
 
   useEffect(() => {
+    if (currentView !== "api-integration" && !live) {
+      listRequest.current?.abort(); setLoading(false); setConnectionIssue("");
+    }
+  }, [currentView, live]);
+
+  useEffect(() => {
     function syncView() {
       const [id, query] = window.location.hash.slice(1).split("?", 2);
       if (id === "scan-history" && query !== undefined) {
@@ -361,7 +367,7 @@ export default function Page() {
       const target = sections.find(section => section.id === id);
       if (target) setRoute({ view: target.id });
       else if (id === "scan-history" || id === "scan-detail") setRoute({ view: "scan-history" });
-      else setRoute({ view: id === "endpoint-onboarding" || id === "scan-schedules" ? id : "dashboard" });
+      else setRoute({ view: id === "endpoint-onboarding" || id === "scan-schedules" || id === "api-integration" ? id : "dashboard" });
     }
     syncView();
     window.addEventListener("hashchange", syncView);
@@ -374,7 +380,7 @@ export default function Page() {
     listRequest.current = request;
     setLoading(true);
     setIssue("");
-    setDialogIssue("");
+    setConnectionIssue("");
     try {
       const offset = mode === "older" ? liveJobs.length : 0;
       const [entries, targets] = await Promise.all([
@@ -399,12 +405,11 @@ export default function Page() {
         setSelectedId(entries[0]?.id ?? "");
         setSearch("");
         setStatus("all");
-        dialog.current?.close();
       }
     } catch (error) {
       if (!request.signal.aborted) {
         const message = error instanceof Error ? error.message : "Could not connect to the API.";
-        (mode === "connect" ? setDialogIssue : setIssue)(message);
+        (mode === "connect" ? setConnectionIssue : setIssue)(message);
       }
     } finally {
       if (!request.signal.aborted) setLoading(false);
@@ -464,21 +469,22 @@ export default function Page() {
             <Layers3 size={18} />Scan history</a>
           {live && canOnboard && <a className={currentView === "endpoint-onboarding" ? "nav-current" : ""} href="#endpoint-onboarding"
             aria-current={currentView === "endpoint-onboarding" ? "page" : undefined}><UserRoundPlus size={18} />Endpoint onboarding</a>}
+          <a className={currentView === "api-integration" ? "nav-current" : ""} href="#api-integration"
+            aria-current={currentView === "api-integration" ? "page" : undefined}><Plug size={18} />API Integration</a>
         </nav>
       </div>
       <div className="side-footer"><span className={`side-dot ${live ? "is-live" : ""}`} /><div><strong>{live ? "Live workspace" : "Preview workspace"}</strong><small>{live ? "PersistGuard API" : "Sample scan data"}</small></div></div>
     </aside>
     <div className="workspace">
       <header className="topbar" ref={topbar}>
-        
-        <button className="button connect" type="button" onClick={() => { setDialogIssue(""); dialog.current?.showModal(); }}>
-          <Plug size={16} />{live ? "API connected" : "Connect API"}
-        </button>
+        <span className="topbar-label">Operations</span>
       </header>
       {(findingsOpen || (sourceScanOpen && route.keepFindings)) && <div hidden={!findingsOpen}>
         <WorkspaceSection key={`findings-${live}`} section="findings" token={token} />
       </div>}
-      {findingsOpen ? null : sourceScanOpen ?
+      {findingsOpen ? null : currentView === "api-integration" ?
+        <APIIntegration connected={live} busy={loading} error={connectionIssue} connect={connect} disconnect={disconnect}
+          cancel={() => { listRequest.current?.abort(); setLoading(false); setConnectionIssue(""); }} /> : sourceScanOpen ?
         <SourceScan key={`${route.query}-${live}`} target={parseScanLink(route.query)} token={token} endpoints={endpoints} notice={notice}
           attach={canManage ? attachFinding : undefined} /> :
         scheduleHistoryOpen ? <ScanScheduleHistory key={`${route.scheduleId}-${live}`} token={token} scheduleId={route.scheduleId} /> :
@@ -534,18 +540,6 @@ export default function Page() {
         </div>
       </main>}
     </div>
-    <dialog ref={dialog} onClose={() => {
-      if (!live) { listRequest.current?.abort(); setLoading(false); }
-      dialog.current?.querySelector("form")?.reset();
-    }}>
-      <div className="dialog-title"><div><h2>{live ? "API connected" : "Connect to PersistGuard"}</h2><p>{live ? "This browser session is using live scan data." : "Enter a linked account's API access token."}</p></div>
-        <button className="button icon-button" type="button" aria-label="Close" onClick={() => dialog.current?.close()}><X size={17} /></button></div>
-      {live ? <button type="button" className="button" onClick={() => { disconnect(); dialog.current?.close(); }}>Disconnect</button> : <form onSubmit={connect}>
-        <label htmlFor="api-token">Access token</label><input id="api-token" type="password" name="token" required autoComplete="off" />
-        {dialogIssue && <p role="alert" className="api-error">{dialogIssue}</p>}
-        <button type="submit" className="button primary" disabled={loading}>{loading ? "Connecting..." : "Connect API"}</button>
-      </form>}
-    </dialog>
     {scanAction && <ScanControlDialog action={scanAction} token={token} close={() => setScanAction(null)} onSaved={saveScan} />}
     {attachTarget && <AttachFindingDialog token={token} jobId={attachTarget.jobId} finding={attachTarget.finding} close={() => setAttachTarget(null)}
       saved={title => { setAttachTarget(null); setNotice(`Finding attached to ${title}.`); }} />}

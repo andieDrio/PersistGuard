@@ -29,6 +29,32 @@ async function openShortcut(page: Page) {
 }
 
 for (const role of ["admin", "analyst"] as const) {
+  test(`${role} is guided from an empty case picker to case creation and a valid attachment`, async ({ page }) => {
+    if (role === "analyst") await page.setViewportSize({ width: 390, height: 844 });
+    await connect(page, role);
+    await page.getByRole("link", { name: "Findings", exact: true }).click();
+    await page.getByRole("row").filter({ has: page.getByText("New persistence entry", { exact: true }) })
+      .getByRole("button", { name: "Attach to case", exact: true }).click();
+    const empty = page.getByRole("dialog", { name: "Attach finding to case" });
+    await expect(empty.getByText("Search existing cases. This does not create a case.", { exact: true })).toBeVisible();
+    await expect(empty.getByText("No cases are available yet. Create a case in Cases, then return to attach this finding.", { exact: true })).toBeVisible();
+    await expect(empty.getByRole("button", { name: "Attach finding", exact: true })).toBeDisabled();
+    await empty.screenshot({ path: test.info().outputPath(`case-picker-empty-${role}.png`) });
+    await empty.getByRole("button", { name: "Go to Cases", exact: true }).press("Enter");
+    await expect(empty).toHaveCount(0);
+    const record = await createCase(page, `${role} guided investigation`);
+    const dialog = await openShortcut(page);
+    await dialog.getByLabel("Find a case", { exact: true }).fill("no matching fixture");
+    await expect(dialog.getByText("No cases match your search. Clear the search or open Cases to create one.", { exact: true })).toBeVisible();
+    await expect(dialog.getByRole("button", { name: "Attach finding", exact: true })).toBeDisabled();
+    await dialog.screenshot({ path: test.info().outputPath(`case-picker-no-match-${role}.png`) });
+    await dialog.getByRole("button", { name: "Clear case search", exact: true }).click();
+    await expect(dialog.getByLabel("Find a case", { exact: true })).toHaveValue("");
+    await dialog.getByLabel("Case", { exact: true }).selectOption(record.id);
+    await dialog.getByRole("button", { name: "Attach finding", exact: true }).click();
+    await expect(page.getByText(`Finding attached to ${record.title}.`, { exact: true })).toBeVisible();
+  });
+
   test(`${role} creates a case, attaches shortcut evidence and updates its status`, async ({ page }) => {
     if (role === "analyst") await page.setViewportSize({ width: 390, height: 844 });
     const token = await connect(page, role);

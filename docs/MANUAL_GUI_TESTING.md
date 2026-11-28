@@ -25,8 +25,10 @@ Open this address in your normal browser:
 
 [Startup Folder source scan](http://127.0.0.1:3426/#scan-history?scan=9d0be757-f8b9-4cbe-856e-dff4ba0c4e95&source=startup_folders&artifact=0)
 
-Click **Connect API**, enter a test-only token, then click **Connect API** in
-the dialog:
+Open **API Integration** in the sidebar, enter a test-only token in **Access
+token**, then click **Connect API**. The top bar displays **Operations** only.
+After connecting, open **Findings** in the sidebar and follow the finding's
+source-scan link. Use in-app navigation so the browser session stays connected:
 
 | Role | Test-only token |
 | --- | --- |
@@ -40,7 +42,7 @@ suffix uses an isolated case workspace. This is a local test convention, not
 production authentication. API-connected and live-session
 labels indicate an API connection; in this lab its data is fixtures. Reloading
 the browser clears the token, so reconnect after reloading. To switch roles,
-click **API connected → Disconnect**, then connect with another role token.
+open **API Integration → Disconnect**, then connect with another role token.
 
 ## Checks and expected results
 
@@ -92,8 +94,11 @@ strings, and no share or endpoint is contacted. Restarting resets fixture cases.
 7. **Mobile:** Set a 390 px viewport in browser developer tools. Evidence and
    coverage remain reachable by scrolling without horizontal page overflow;
    navigation and the locked footer remain usable.
-8. **Connection prompt:** Disconnect and open **Connect API**. The prompt reads
-   `Enter a linked account's API access token.` without garbled characters.
+8. **Connection controls:** On the initial Dashboard, no token field or Connect
+   button appears. Open **API Integration** from the sidebar. Verify the
+   PersistGuard connection form, Connected/Disconnected status, and empty
+   External APIs section. Connect, Disconnect, and role switching work here.
+   External API provider setup is not implemented by this increment.
 
 The fixture API implements case creation, status changes, finding attachment,
 saved evidence review, and selected regression actions. Rule creation/publication
@@ -126,6 +131,12 @@ If case options or evidence fail to load temporarily, use **Retry cases** or
 close the attach dialog, refresh the scan, and re-open it. Saved evidence is
 never replaced by a retry. Fixture isolation is checked with another token
 suffix in the automated tests.
+
+If the picker is empty, it explains that search does not create a case. Use
+**Go to Cases**, create a case, and return to the finding. An unmatched query
+offers **Clear case search**. **Attach finding** remains disabled until a valid
+existing case is selected; loading failures show Retry rather than a false
+empty-state message.
 
 All case changes here are in-memory fixtures. This does not establish real
 endpoint detection or production database/audit verification.
@@ -204,3 +215,35 @@ desktop/mobile screenshots were reviewed. The 56 backend tests with PostgreSQL,
 agent/gateway tests, typecheck, migration/model consistency, and whitespace checks
 also passed. No commit was made by the review, and the user's manual server was
 left running.
+
+### Sidebar connection and empty-case guidance (2026-11-27)
+
+The user directed that connection controls move off the top bar into sidebar
+**API Integration**. The initial Dashboard and top bar show no connection form
+or Connect button; the top bar displays **Operations**. API Integration separates
+the existing PersistGuard browser session from an honest External APIs empty
+state. Provider-specific external setup is intentionally outside this increment.
+
+All 54 browser tests passed with this navigation, including all three roles,
+connect/disconnect/reload, failed and cancelled connections, navigation during a
+pending connection, direct source links, footer/scroll boundaries, and existing
+case/rule/scan workflows. The final focused checks additionally verified empty
+picker guidance from the Findings-list attachment button, creation in Cases,
+clearing an unmatched search, and successful attachment. Typecheck passed.
+Desktop/mobile navigation, connection, and picker screenshots were reviewed.
+Tests used an isolated copy to preserve the user's active manual server.
+
+To inspect the new UI, stop the old manual launcher with Ctrl+C and restart it
+using the same `npm run test:manual:network` command. Restarting resets fixture
+cases. Open API Integration in the sidebar, connect with a fixture role token,
+then navigate to Findings/Cases. Test an empty attach picker before creating a
+case. These UI changes add no backend integration endpoint or credential store.
+
+On 2026-11-28, the user's manual screenshots confirmed the Operations-only top
+bar, creation of `Test Only`, and successful attachment/review of the saved
+network shortcut fields with an SGT timestamp. The screenshots did not directly
+show the API Integration page or empty-picker messages; those remain covered by
+the automated checks above. The pre-commit review reran typecheck and the full
+54-test browser suite against the matching isolated dashboard copy, preserving
+the user's manual server. No new blocker was found. External API provider setup
+and fresh VM validation remain separate follow-up work.

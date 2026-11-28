@@ -189,7 +189,9 @@ npm.cmd run dev
 
 Open `http://127.0.0.1:3000`. The dashboard opens with labeled sample data.
 To view live scan history, start the backend with PostgreSQL and authentication
-configured, select **Connect API**, and enter a linked account's access token.
+configured, open **API Integration** in the sidebar, enter a linked account's
+access token, and select **Connect API**. Connection controls are kept off the
+top bar and initial Dashboard. External API provider setup is not available yet.
 The token stays in browser memory until disconnect or reload. Set the dashboard
 server's `PERSISTGUARD_API_URL` before starting it if the backend uses a different
 address than `http://127.0.0.1:8000`.

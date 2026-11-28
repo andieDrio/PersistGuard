@@ -216,6 +216,23 @@ Production cases continue through the database-backed tenant and audit controls
 above. Case/evidence loading failures expose retry actions, and saved attachment
 timestamps display their Singapore timezone.
 
+### API Integration navigation and case guidance (2026-11-27)
+
+By user direction, the top navigation displays Operations only. The sidebar
+adds API Integration (`#api-integration`), which owns the existing PersistGuard
+browser-session token connection and disconnect controls. All three roles can
+connect their own session; backend identity, tenant isolation, and action
+permissions remain authoritative. Tokens remain in memory and clear on reload;
+no external API keys or connector configuration are persisted by this increment.
+The page separates the PersistGuard session from an honest external-API empty
+state. Provider-specific setup and secret storage require a subsequent scoped
+integration; the current increment adds no generic proxy or outbound requests.
+
+Finding attachment explains that case search finds existing cases and does not
+create them. Empty/no-match states offer a clear-search action where relevant
+and a Go to Cases action; navigation closes the dialog. Creation remains in the
+authorized Cases workflow, and no case is created automatically by a search.
+
 ### **Example SQL Schema**
 
 ```
