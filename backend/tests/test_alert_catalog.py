@@ -77,6 +77,18 @@ class AlertCatalogTests(unittest.TestCase):
         self.assertEqual(self.client.get('/api/alerts/'+detail['id']).json()['evidence'],detail['evidence'])
         self.assertEqual(self.client.post('/api/alerts',json={'title':'Manual'}).status_code,405)
 
+    def test_suppression_policy_roles_and_revision(self):
+        path='/api/alerts/suppression-settings'
+        self.assertEqual(self.client.get(path).json()['cooldown_hours'],24)
+        body={'enabled':False,'cooldown_hours':12,'revision':1}
+        self.actor=AuthenticatedUser('test',self.users[0],self.orgs[0],'analyst',True)
+        self.assertEqual(self.client.patch(path,json=body).status_code,403)
+        self.actor=AuthenticatedUser('test',self.users[0],self.orgs[0],'admin',True)
+        self.assertEqual(self.client.patch(path,json=body).status_code,200)
+        self.assertEqual(self.client.patch(path,json=body).status_code,409)
+        self.actor=AuthenticatedUser('test',self.users[1],self.orgs[1],'admin',True)
+        self.assertEqual(self.client.get(path).json()['cooldown_hours'],24)
+
     def test_alert_triage_permissions_tenant_ownership_and_revisions(self):
         process_alerts(self.engine)
         alert=self.client.get('/api/alerts').json()['alerts'][0]

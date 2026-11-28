@@ -10,6 +10,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import func, select
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session, defer
+from persistguard.alert_suppression import fingerprint, eligible
 from persistguard.audit import commit_audit_event
 from persistguard.auth import database_session, identity_engine, linked_account, local_identity, AuthenticatedUser
 from persistguard.models import AlertEvaluation, DetectionAlert, Endpoint, Indicator, Organization, PublishedDetectionRule, DetectionRule, ScanJob, AuditEvent
@@ -38,6 +39,11 @@ def process_alerts(engine, limit=20):
                 .order_by(ScanJob.finished_at,ScanJob.id).limit(1).with_for_update(of=ScanJob,skip_locked=True))
             if job is None:
                 return
+            # Serialize decisions and policy edits within the tenant. Recheck active state.
+            organization = session.scalar(select(Organization).where(
+                Organization.id == job.organization_id).with_for_update())
+            if organization.status != 'active':
+                continue
             published = list(session.scalars(select(PublishedDetectionRule).join(DetectionRule,
                 (DetectionRule.id == PublishedDetectionRule.rule_id) & (DetectionRule.published_version == PublishedDetectionRule.version))
                 .where(DetectionRule.organization_id == job.organization_id,DetectionRule.enabled.is_(True))
@@ -45,7 +51,8 @@ def process_alerts(engine, limit=20):
             indicators = build_ioc_index(session.execute(select(Indicator.kind,Indicator.value).where(Indicator.organization_id == job.organization_id)))
             assessment = scan_assessment(job,session,(tuple(matching_rule(row) for row in published),indicators))
             findings = [{'source':source, **finding_evidence(finding,assessment)} for source,finding in scored_findings(assessment)]
-            session.add(AlertEvaluation(scan_job_id=job.id,organization_id=job.organization_id,finding_count=len(findings)))
+            receipt = AlertEvaluation(scan_job_id=job.id,organization_id=job.organization_id,finding_count=len(findings))
+            session.add(receipt)
             if not findings:
                 continue
             maximum = max(findings,key=lambda row:row['score'])
@@ -56,6 +63,22 @@ def process_alerts(engine, limit=20):
                     'collectors':{source:{'status':collector['status'],'error':collector.get('error')} for source,collector in assessment['collectors'].items()},
                     'rules':[{'id':str(row.rule_id),'version':row.version,'name':row.name,'source':row.source,'field':row.field,
                               'pattern':row.pattern,'score':row.score} for row in published]})
+            alert.suppression_fingerprint = fingerprint(alert.evidence)
+            if organization.suppression_enabled and alert.severity != 'critical':
+                previous = session.scalar(select(DetectionAlert).where(
+                    DetectionAlert.organization_id == job.organization_id,
+                    DetectionAlert.endpoint_id == job.endpoint_id
+                ).order_by(DetectionAlert.created_at.desc(), DetectionAlert.id.desc())
+                 .limit(1).with_for_update())
+                now = session.scalar(select(func.clock_timestamp()))
+                if eligible(previous, alert.suppression_fingerprint, alert.severity, now, organization.suppression_hours):
+                    receipt.suppressed_alert_id = previous.id
+                    receipt.suppressed_evidence = alert.evidence
+                    session.add(AuditEvent(organization_id=job.organization_id,actor_id=UUID(int=0),
+                        action='alerts.suppressed',status_code=200,target_id=job.id))
+                    continue
+            # Use decision time rather than transaction start (which can precede lock acquisition).
+            alert.created_at = session.scalar(select(func.clock_timestamp()))
             session.add(alert)
             session.flush()
             session.add(AuditEvent(organization_id=job.organization_id,actor_id=UUID(int=0),action='alerts.generated',status_code=201,target_id=alert.id))
@@ -119,6 +142,59 @@ def list_alerts(user:Reader,session:DB,response:Response,
     last = session.scalar(select(func.max(AlertEvaluation.evaluated_at)).where(AlertEvaluation.organization_id == user.organization_id))
     return {'alerts':[summary(row) for row in rows],'counts':counts(session,scope),'total':session.scalar(select(func.count()).select_from(DetectionAlert).where(filtered)),
             'page_size':25,'can_manage':user.role in ('admin','analyst'),'last_evaluated_at':last}
+
+
+class SuppressionSettings(BaseModel):
+    model_config = ConfigDict(extra='forbid')
+    enabled: bool = Field(strict=True)
+    cooldown_hours: int = Field(ge=1, le=72, strict=True)
+    revision: int = Field(ge=1, strict=True)
+
+
+def policy_summary(org, user):
+    return {'enabled': org.suppression_enabled, 'cooldown_hours': org.suppression_hours,
+            'revision': org.suppression_revision, 'can_manage': user.role == 'admin' and user.organization_active}
+
+
+@router.get('/api/alerts/suppression-settings')
+def get_suppression_settings(user:Reader, session:DB, response:Response):
+    org = session.get(Organization, user.organization_id)
+    response.headers['Cache-Control'] = 'no-store'
+    return policy_summary(org, user)
+
+
+@router.patch('/api/alerts/suppression-settings')
+def update_suppression_settings(data:SuppressionSettings, user:Actor, session:DB, response:Response):
+    if not user.organization_active or user.role != 'admin':
+        commit_audit_event(session,user,'alerts.suppression_settings',403)
+        raise HTTPException(403,'Access denied')
+    org = session.scalar(select(Organization).where(Organization.id == user.organization_id).with_for_update())
+    if org.status != 'active':
+        raise HTTPException(403,'Access denied')
+    if org.suppression_revision != data.revision:
+        raise HTTPException(409,'Settings changed. Refresh before updating.')
+    org.suppression_enabled = data.enabled
+    org.suppression_hours = data.cooldown_hours
+    org.suppression_revision += 1
+    result = policy_summary(org, user)
+    commit_audit_event(session,user,'alerts.suppression_settings',200,target_id=org.id)
+    response.headers['Cache-Control'] = 'no-store'
+    return result
+
+
+@router.get('/api/alerts/{alert_id}/suppressed')
+def list_suppressed(alert_id:UUID,user:Reader,session:DB,response:Response,
+                    offset:Annotated[int,Query(ge=0,le=2_147_483_600)]=0):
+    if session.scalar(select(DetectionAlert.id).where(DetectionAlert.id == alert_id,
+            DetectionAlert.organization_id == user.organization_id)) is None:
+        raise HTTPException(404,'Alert not found')
+    scope = (AlertEvaluation.organization_id == user.organization_id) & (AlertEvaluation.suppressed_alert_id == alert_id)
+    rows = session.scalars(select(AlertEvaluation).where(scope).order_by(
+        AlertEvaluation.evaluated_at.desc(),AlertEvaluation.scan_job_id.desc()).offset(offset).limit(25))
+    response.headers['Cache-Control'] = 'no-store'
+    return {'total':session.scalar(select(func.count()).select_from(AlertEvaluation).where(scope)),
+            'page_size':25,'observations':[{'scan_job_id':row.scan_job_id,'evaluated_at':row.evaluated_at,
+                'finding_count':row.finding_count,'evidence':row.suppressed_evidence} for row in rows]}
 
 
 @router.get('/api/alerts/{alert_id}')

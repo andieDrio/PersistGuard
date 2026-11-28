@@ -33,6 +33,17 @@ Removal from Blocklist keeps the IOC; explicit IOC deletion removes the catalog
 entry but never edits already-saved alert/case evidence. Mutations are revision
 guarded, audited, and limited to the verified tenant's Admin/Analyst.
 
+Owner-approved alert cooldown backend: tenant policy defaults enabled, 24 hours.
+The worker serializes decisions with the organization row lock, then compares
+the latest generated alert on the same certified endpoint. Only unchanged
+noncritical evidence within the fixed generation-time window is suppressed;
+resolved alerts, changed evidence/rules and expired windows generate new alerts.
+Existing alerts without fingerprints are not suppression candidates. Suppressed
+receipts retain the complete evidence snapshot and parent alert reference; audit
+events identify the suppressed scan. Admin alone may edit revision-guarded
+policy; all authorized roles may read policy and suppressed observations.
+Migration 0024 adds the fields. GUI changes and local verification are pending.
+
 This file owns system design, data flows, authorization, and implementation order.
 Use the complementary baselines when planning and verifying changes.
 

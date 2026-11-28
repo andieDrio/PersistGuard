@@ -16,6 +16,10 @@ class Organization(Base):
     id: Mapped[UUID] = mapped_column(primary_key=True, default=uuid4)
     name: Mapped[str] = mapped_column(Text)
     status: Mapped[str] = mapped_column(Text, server_default="active")
+    suppression_enabled: Mapped[bool] = mapped_column(server_default="true")
+    suppression_hours: Mapped[int] = mapped_column(server_default="24")
+    suppression_revision: Mapped[int] = mapped_column(server_default="1")
+    __table_args__ = (CheckConstraint("suppression_hours BETWEEN 1 AND 72 AND suppression_revision > 0", name="ck_org_suppression"),)
     revision: Mapped[int] = mapped_column(server_default="1")
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
@@ -398,9 +402,13 @@ class AlertEvaluation(Base):
     organization_id: Mapped[UUID] = mapped_column()
     evaluated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     finding_count: Mapped[int] = mapped_column()
+    suppressed_alert_id: Mapped[UUID | None] = mapped_column()
+    suppressed_evidence: Mapped[dict | None] = mapped_column(JSONB(none_as_null=True))
     __table_args__ = (
         ForeignKeyConstraint(["scan_job_id","organization_id"],["scan_jobs.id","scan_jobs.organization_id"]),
         CheckConstraint("finding_count >= 0",name="ck_alert_evaluation_count"),
+        CheckConstraint("(suppressed_alert_id IS NULL) = (suppressed_evidence IS NULL)", name="ck_suppressed_evidence"),
+        Index("ix_alert_evaluation_suppressed", "organization_id", "suppressed_alert_id"),
     )
 
 
@@ -415,6 +423,7 @@ class DetectionAlert(Base):
     score: Mapped[int] = mapped_column()
     finding_count: Mapped[int] = mapped_column()
     evidence: Mapped[dict] = mapped_column(JSONB)
+    suppression_fingerprint: Mapped[str | None] = mapped_column(Text)
     status: Mapped[str] = mapped_column(Text,server_default="new")
     revision: Mapped[int] = mapped_column(server_default="1")
     detected_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
@@ -426,5 +435,6 @@ class DetectionAlert(Base):
         CheckConstraint("status IN ('new','in_progress','resolved')",name="ck_detection_alert_status"),
         CheckConstraint("severity IN ('critical','high','medium','low','info')",name="ck_detection_alert_severity"),
         CheckConstraint("score > 0 AND score <= 100 AND finding_count > 0 AND revision > 0",name="ck_detection_alert_values"),
+        Index("ix_alert_suppression_lookup","organization_id","endpoint_id","created_at"),
         Index("ix_detection_alert_org_created","organization_id","created_at","id"),
     )
