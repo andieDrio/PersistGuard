@@ -264,3 +264,9 @@ checks, typecheck, and all 59 browser tests passed. Desktop/mobile screenshots
 were reviewed. Provider calls were mocked; the UI labels synthetic reports.
 User-operated testing of this new provider flow and live VirusTotal entitlement
 verification have not yet been confirmed.
+
+Subsequently the operator confirmed the synthetic flow and completed live setup.
+Fresh VM inventory, a real collected-hash reputation report, cache reuse, and
+actual report role/tenant checks passed. The unscored inventory GUI entry point
+remains a gap; see the [live validation record](WINDOWS_VIRUSTOTAL_LIVE_VALIDATION_2026-11-28.md)
+for exact evidence and the guest-comparison confirmation limit.

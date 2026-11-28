@@ -52,7 +52,10 @@ technique definitions in the [MITRE Enterprise Matrix](https://attack.mitre.org/
   malware verdict. See [connector setup and evidence](docs/VIRUSTOTAL_INTEGRATION.md).
   A fresh Windows VM subsequently completed four-collector inventory and supplied
   executable hashes; live hash-reference role and tenant boundaries passed.
-  Independent guest hash comparison and real provider validation remain pending.
+  The operator acknowledged the guest hash-comparison step; a real provider report,
+  cache reuse, and cached-report role/tenant boundaries were verified. An unscored
+  inventory hash browser remains a GUI gap. This validates reputation enrichment,
+  not execution detection or a safe-file guarantee.
   [Live validation record](docs/WINDOWS_VIRUSTOTAL_LIVE_VALIDATION_2026-11-28.md).
 - Analytics: cross-domain correlation, behavioral analysis, UEBA, risk scoring.
 - Investigation: unified incidents, entity graph, timelines, historical search.

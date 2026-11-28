@@ -262,6 +262,12 @@ audited. The Admin connection test queries the SHA-256 of an empty file; a provi
 404 still verifies authenticated access. Public API use/quotas follow the provider's
 non-commercial/academic terms; commercial deployment requires appropriate access.
 
+  Live validation on 2026-11-28 verified fresh Windows VM inventory, one real
+  collected-hash report, cache reuse, and cached-report role/tenant boundaries.
+  Scored finding cards currently provide the GUI entry point; zero-score inventory
+  cannot open its report there. An inventory hash browser is the next GUI gap,
+  without inventing detection scores. See the [live validation record](docs/WINDOWS_VIRUSTOTAL_LIVE_VALIDATION_2026-11-28.md).
+
 ### **Example SQL Schema**
 
 ```

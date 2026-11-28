@@ -1,7 +1,9 @@
 # Windows VM and VirusTotal live validation — 2026-11-28
 
-Status: fresh VM enrollment, approval, authenticated heartbeat, and full inventory
-completed. Guest-side file-hash comparison and real VirusTotal requests remain pending.
+Status: fresh VM enrollment, approval, heartbeat, full inventory, and real
+VirusTotal hash lookup/cache/access checks completed. The operator acknowledged
+completion after the guest hash-comparison instructions; its raw terminal output
+was not separately retained. The unscored-inventory GUI limitation remains open.
 The operator confirmed the new VM is running and signed in, and will operate
 guest PowerShell and the browser. The previous VM enrollment is not reused.
 
@@ -81,8 +83,11 @@ contained exactly the four requested collectors and the enrolled endpoint ID.
 The reported native System32 `svchost.exe` hash was selected from services
 artifact index 0 for guest-side comparison:
 `b0b36bff7ae4057f687d839cd4b3d81159ab646f1ee1b22106a927e93decbb61`.
-This is collected telemetry; an independent `Get-FileHash` comparison inside the
-VM has not yet been received. Its initial reputation cache status is `not_cached`.
+This is collected telemetry. The operator replied "Okay na" after the prescribed
+guest `Get-FileHash` comparison and live connection setup. The guest comparison
+is operator-confirmed in context; no separate raw hash-output screenshot was
+retained. The live connection and provider result were independently verified by
+the host API. Initial reputation cache status was `not_cached`.
 
 Live checks against this actual scan/hash returned Admin/Analyst/Viewer cache
 reads HTTP 200, denied Viewer lookup HTTP 403, and other-tenant cache read HTTP
@@ -95,6 +100,39 @@ cannot currently be opened using a VirusTotal button in those views. Do not
 invent scores or modify persistence to make a button appear. The authorized
 hash-reference API can still validate this collected hash. A future inventory
 hash browser would improve the GUI workflow for unscored entries.
+
+## Real VirusTotal result and cache verification
+
+The host confirmed the live integration was configured/enabled, secret storage
+ready, and connection status `connected` (09:55:22 SGT). At 09:56:44 SGT on
+2026-11-28, one explicit Admin hash-reference request retrieved a real report for
+the selected collected hash. No file was uploaded to VirusTotal.
+
+| Provider field | Value |
+| --- | --- |
+| Lookup status | Found |
+| Malicious | 0 |
+| Suspicious | 0 |
+| Undetected | 69 |
+| Harmless | 0 |
+| Type unsupported | 4 |
+| Failure / timeout / confirmed-timeout | 0 / 0 / 0 |
+| Community reputation | 1 |
+| Provider analysis timestamp (Unix seconds) | 1795816565 |
+| Cache checked | 2026-11-28 09:56:44.838417 SGT |
+| Cache expires | 2026-11-29 09:56:44.838417 SGT |
+
+The repeat Admin POST returned identical report/check timestamps without changing
+the outbound lookup-request audit count or shared quota reservation. Exactly one
+new `virustotal.lookup.requested` event was observed for this lookup. The fresh
+cache TTL was 24 hours. Analyst and Viewer read the identical cached report
+(HTTP 200); Viewer lookup was denied (403), and another tenant's read was denied
+(404). Audits included lookup requested (202), lookup success (200), provider
+connection success (200), and denied Viewer writes (403), without secret fields.
+
+These are external reputation counts, not proof that a file is safe or that the
+endpoint executed it. The real backend lookup, cache, and access-control path is
+verified; displaying this unscored artifact's report in the GUI remains a follow-up.
 
 ## Resume on this host
 
@@ -118,8 +156,8 @@ prints that it is watching for read-only inventory scans. Leave that terminal
 open. Connected status and the first full scan are already verified above.
 No persistence settings should be changed.
 
-The immediate next step is an independent hash comparison in a second VM
-PowerShell terminal, leaving the watcher open:
+The guest hash comparison provided to the operator was run in a second VM
+PowerShell terminal, leaving the watcher open (operator-confirmed in context):
 
 ```powershell
 $vtExecutable = Join-Path $env:windir 'System32\svchost.exe'
@@ -130,10 +168,9 @@ $vtActualHash = (Get-FileHash -LiteralPath $vtExecutable -Algorithm SHA256).Hash
 $vtActualHash -eq 'b0b36bff7ae4057f687d839cd4b3d81159ab646f1ee1b22106a927e93decbb61'
 ```
 
-Expected: `True`. A mismatch must be investigated before interpreting the
-reputation lookup. After a match, configure and test the real provider key in
-the live integration page, then perform one explicit hash-reference API lookup
-and verify fresh-cache reuse. No provider key should be sent in chat.
+Expected: `True`. A mismatch must be investigated before interpreting any
+reputation lookup. Live provider setup, the hash-reference lookup, and cache
+reuse are completed above. No provider key should be sent in chat.
 
 The live host dashboard is `http://127.0.0.1:3446` (the synthetic dashboard is on
 3426). To connect as the test Admin, copy the live access token locally in
@@ -145,8 +182,9 @@ Get-Content 'C:\Users\APM\Desktop\PersistGuard\.venv\virustotal-vm-20261128\stat
 
 Do not copy another command between copying and pasting that access token. It is
 different from the consumed enrollment invitation and from the VirusTotal key.
-Only enter a real provider key in the live integration form. No provider key is
-currently configured in this lab. Dashboard tokens expire after 24 hours;
+Only enter a real provider key in the live integration form. The operator has
+configured one in this lab; keep it out of logs, source control, and chat.
+Dashboard tokens expire after 24 hours;
 refresh expired authentication using the protected lab signing state. If the
 host restarts or lab services stop, inspect and recover the existing lab first;
 the fresh-start script refuses to overwrite existing trust/enrollment state.
@@ -170,17 +208,15 @@ November 22 package, invitation, certificate, or device-state directory.
    secret storage. Guest download and enrollment connectivity also succeeded.
 2. Completed: pinned ZIP delivery, fresh enrollment, certificate approval,
    guest mTLS identity, and authenticated heartbeat.
-3. Completed: full read-only inventory and collected-hash selection. Remaining:
-   compare the selected hash with `Get-FileHash` in that same VM. The unscored
-   inventory GUI limitation is recorded above.
-4. Configure the real provider key only in the live API Integration page. Verify
-   authenticated provider access and one collected-hash lookup, then cache reuse.
-5. Check Viewer cached access and denied writes, other-tenant isolation, and
-   sanitized audit outcomes. Record not-found/quota/provider errors honestly.
-6. Record sanitized scan IDs, role outcomes, timestamps, hash-match result, and
-   reputation provenance. No raw inventories, keys, tokens, or private material
-   belong in this record. Live reputation alone is not detection-effectiveness
-   or malicious-execution evidence.
+3. Completed: full read-only inventory and hash selection; guest comparison
+   operator-confirmed after instructions, without separately retained output.
+4. Completed: real provider connection, collected-hash lookup, and cache reuse.
+5. Completed: actual cached-report reads, denied Viewer writes, other-tenant
+   isolation, and sanitized audit outcomes. Live not-found/quota/error cases
+   were not deliberately induced; automated coverage remains separate evidence.
+6. Completed: sanitized evidence recorded above. Remaining product improvement:
+   browse collected executable hashes and cached reports for unscored inventory.
+   Live reputation alone is not detection-effectiveness or execution evidence.
 
 See [Windows integration testing](WINDOWS_AGENT_INTEGRATION_TESTING.md) and
 [VirusTotal configuration](VIRUSTOTAL_INTEGRATION.md) for the normal entry points.
