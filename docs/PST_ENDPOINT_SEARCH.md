@@ -82,5 +82,12 @@ cache. The final read-only check found VirusTotal unconfigured after existing AP
 remove/configure audit events at 11:57 PST; this update did not restore or replace
 that credential. Cached report checks still passed. Local binaries, update packages,
 credentials, database files, and screenshots
-remain outside Git. Live guest IP/MAC population requires the operator to run the
-new reporter inside the VM; fixture results do not establish guest-side completion.
+remain outside Git.
+
+Live guest reporting was subsequently confirmed at **12:05:59 PST** on 2026-11-28:
+the existing enrolled MAT endpoint supplied **two IPs and two MACs** while remaining
+connected. Read-only live browser checks passed for hostname, both IPs, hyphenated
+uppercase MAC and compact MAC searches. Platform Admin, Analyst, and Viewer could
+find their tenant's endpoint; a separate Tenant Admin could not. PST rendering
+also passed with the browser timezone set to US Pacific. Actual addresses and
+local test summaries remain in ignored lab storage.
