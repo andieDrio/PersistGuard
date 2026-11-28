@@ -398,4 +398,4 @@ A mapped ATT&CK ID alone does NOT prove detection effectiveness.
 
 ### Alert suppression verification
 
-Custom / partial verification: 76/76 prior backend baseline at 8761859. Dedicated suppression integration scenarios A01–E03 added; results pending. No claim of live endpoint effectiveness. See [regression setup](docs/SUPPRESSION_REGRESSION.md).
+Custom / partial verification: 76/76 prior backend baseline at 8761859. Dedicated suppression integration scenarios A01–E03 passed 20/20; full backend regression passed 96/96 in operator logs dated 2026-11-28. Suppression remains Custom / Partial for the broader suppression, allowlist and false-positive tracking requirement. No claim of live endpoint effectiveness. See [regression setup](docs/SUPPRESSION_REGRESSION.md).
