@@ -95,11 +95,16 @@ Actual verification in this development session:
 - Compatibility Python compileall: passed for backend source, tests, migrations,
   and the acceptance runner. `pip check`: **No broken requirements found**.
   Installed HTTPX **0.28.1**, HTTPX2 **2.16.2** preserved.
-- PostgreSQL dedicated/full tests and Alembic current/check: **not executed**.
-  Both database URL variables are missing from the Codex process and persistent
-  user/machine environment. The local dedicated server requires password
-  authentication. No database test ran without successful identity verification.
-  No claim is made about zero backend warnings in an unexecuted suite.
+- Operator acceptance transcript reviewed on 2026-11-29: **SUP21–SUP24 4/4 in
+  4.004s**, **full backend 120/120 in 32.629s**, no failures/skips or targeted
+  ResourceWarning, StarletteDeprecationWarning, or connection closure errors.
+  Both actual URL connections verified database/user `persistguard_regression`,
+  superuser off. Compileall and pip check passed; Alembic current was
+  `0024_alert_suppression (head)` and check found no new upgrade operations.
+  The runner reported `Acceptance completed`. This closes the initial Codex
+  credential blocker; credentials remain outside chat/Git. The transcript does
+  not print its Git SHA; the current clean checkout and origin/main were
+  independently verified at `9a579208d29b103245667e6dd5d237efd4e8d709`.
 - The acceptance runner's wrong-database guard was exercised: it rejects an
   unintended database before opening a connection or executing tests.
 
@@ -146,8 +151,20 @@ database. The fixture has 26 observations for pagination; its newest observation
 has a working source-scan/reputation fixture. Other synthetic scan IDs exercise
 historical display/pagination and may show unavailable source data. This does not
 establish live suppression effectiveness, provider entitlement, load resilience,
-or Windows VM behavior. Live endpoint/production validation remains pending.
+or Windows VM behavior by themselves. Scoped live verification is recorded
+separately below; production rollout qualification remains pending.
 
-Complete database acceptance before marking Phase 2 fully accepted. The next
-scope proposed for owner approval is **Live Database and Windows VM Validation**,
-followed by **Production Resilience Hardening** and **Detection Coverage Expansion**.
+Phase 2 regression acceptance is complete. On 2026-11-29 the owner authorized
+proceeding to **Live Database and Windows VM Validation**, followed in priority
+by **Production Resilience Hardening** and **Detection Coverage Expansion**.
+See [the live validation record](ALERT_SUPPRESSION_LIVE_VALIDATION.md). Regression
+acceptance does not substitute for live VM or production rollout qualification.
+
+
+Scoped live verification subsequently completed on 2026-11-29: ten actual VM scans,
+four role/tenant browser sessions, real suppression/bypass and immutable-history
+checks, and graceful API/gateway restart recovery. The lab uses a non-superuser
+runtime login and current-source dashboard on loopback 3447. A fresh full scan
+observed 64 new informational scheduled-task paths; that separate alert remains
+New. The temporary rule is disabled, original policy restored, and six validation
+alerts resolved. See [the complete live record and limitations](ALERT_SUPPRESSION_LIVE_VALIDATION.md).

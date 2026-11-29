@@ -319,3 +319,28 @@ history and desktop settings screenshots were reviewed. User-operated GUI and
 200% zoom confirmation remain pending. See [the Phase 2 guide](ALERT_SUPPRESSION_GUI.md)
 for actual backend acceptance status and the guarded PostgreSQL command. Database
 and live Windows VM validation are separate from these synthetic fixture checks.
+
+
+Phase 2 backend acceptance was subsequently supplied by the operator on
+2026-11-29: SUP21–SUP24 4/4 (4.004s), full 120/120 (32.629s), no failures/skips or
+targeted warnings, both isolated regression identities verified, Alembic 0024
+head/no drift. This completes regression acceptance; manual browser/200% zoom
+confirmation remains distinct. The owner authorized [live database and Windows
+VM validation](ALERT_SUPPRESSION_LIVE_VALIDATION.md), using the existing lab.
+
+
+## Current live suppression lab (2026-11-29)
+
+The current-source live GUI is [loopback port 3447](http://127.0.0.1:3447/#alerts).
+Port 3426 is synthetic; the older live dashboard on 3446 was preserved. Use the
+[host clipboard command, VM watcher command and expected results](ALERT_SUPPRESSION_LIVE_VALIDATION.md#manual-review-and-local-resume-commands).
+No new enrollment is required. Keep the existing VM Watch terminal open.
+
+Expected live state: historical suppressed total 2, six resolved validation-rule
+alerts, and one separate New informational alert with 64 new scheduled-task paths
+for review. Filter Resolved and choose View evidence on the alert whose source
+is `#f904bd2c` to inspect its two saved suppressed observations. The temporary rule is disabled and enabled/24-hour
+suppression policy restored. Four automated live role/tenant browser sessions,
+mobile history, cached-report/source identity, and a graceful restart/reconnect
+passed. No new provider lookup was made. These are scoped live checks; manual
+GUI/200% zoom review and production service rollout remain separate.

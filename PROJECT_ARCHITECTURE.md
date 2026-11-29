@@ -42,8 +42,9 @@ Existing alerts without fingerprints are not suppression candidates. Suppressed
 receipts retain the complete evidence snapshot and parent alert reference; audit
 events identify the suppressed scan. Admin alone may edit revision-guarded
 policy; all authorized roles may read policy and suppressed observations.
-Migration 0024 adds the fields. Phase 2 GUI is implemented; current verification
-and remaining database acceptance are recorded in [the GUI guide](docs/ALERT_SUPPRESSION_GUI.md).
+Migration 0024 adds the fields. Phase 2 GUI regression acceptance and scoped live
+VM verification are complete; see [the GUI guide](docs/ALERT_SUPPRESSION_GUI.md)
+and [live validation evidence](docs/ALERT_SUPPRESSION_LIVE_VALIDATION.md).
 
 This file owns system design, data flows, authorization, and implementation order.
 Use the complementary baselines when planning and verifying changes.
@@ -912,14 +913,50 @@ bypass are unchanged. No dependency, migration, or sidebar entry is introduced.
 
 Dedicated browser acceptance: 16/16 in 29.9s. Full browser acceptance: 91/91 in
 1.7 minutes, no failures/skips (75-test historical baseline reconfirmed).
-TypeScript, production build via Playwright setup, compileall, and pip check passed; HTTPX 0.28.1 and HTTPX2 2.16.2
-are preserved. Four new PostgreSQL cases SUP21–SUP24 are implemented but not
-executed: both approved regression URLs are absent and password authentication
-is required. Alembic current/check and full 120-test backend acceptance remain
-pending. A guarded runner verifies both actual regression database identities
-before executing any database acceptance work. See [decisions, actual results,
-manual commands, and limits](docs/ALERT_SUPPRESSION_GUI.md).
+TypeScript, production build via Playwright setup, compileall, and pip check
+passed; HTTPX 0.28.1 and HTTPX2 2.16.2 are preserved. Operator acceptance supplied
+on 2026-11-29 passed SUP21–SUP24 4/4 in 4.004s and full backend 120/120 in 32.629s,
+no failures/skips or targeted warnings. Both database connections verified the
+non-superuser persistguard_regression identity. Alembic current was 0024 at head
+and check found no drift. Phase 2 regression acceptance is complete; operator
+transcript evidence and its SHA attribution limit are in the [GUI guide](docs/ALERT_SUPPRESSION_GUI.md).
 
-Next proposed scope, after Phase 2 acceptance and owner approval: Live Database
-and Windows VM Validation, then Production Resilience Hardening and Detection
-Coverage Expansion. Browser fixtures do not establish live endpoint effectiveness.
+The owner authorized proceeding to Live Database and Windows VM Validation.
+Reuse the existing isolated lab and enrollment, back up its database, apply
+existing migration 0024, and restart current source with a dedicated non-superuser
+runtime database login. Preserve CA/auth/provider state and tenant/RBAC controls;
+add no platform grant. Temporary benign-inventory validation rules must be labeled
+and disabled after verification, leaving immutable evidence/audits intact.
+Production Resilience Hardening and Detection Coverage Expansion follow in
+priority. See [the live validation decisions and results](docs/ALERT_SUPPRESSION_LIVE_VALIDATION.md).
+
+
+### Live suppression validation and runtime boundary (2026-11-29)
+
+Reused the existing isolated November 28 VM lab without resetting enrollment,
+trust, provider configuration, or inventory. After a verified backup, existing
+migration 0024 and no-drift checks passed. The old lab superuser runtime was
+replaced with a non-superuser, non-owner table-DML login; no platform grant or
+tenant override was added. A current-source isolated dashboard serves loopback
+3447, preserving the old 3446 instance. All runtime credentials/builds remain
+ignored and local; use the new Phase 2 supervisors when resuming this host.
+
+Ten real VM scans completed (nine service-only plus a full inventory). Two
+unchanged observations were suppressed; resolved-anchor, disabled-policy,
+changed-rule and identical-critical bypass paths generated new alerts. Four live
+browser role/tenant sessions passed, using each observation's source scan and
+cached hash context with no provider lookup. The test rule is disabled, original
+enabled/24-hour policy restored, and six test-rule alerts resolved. Original
+snapshots/history remain unchanged. A controlled graceful API/gateway restart
+left zero runtime DB connections and recovered authenticated VM heartbeat without
+re-enrollment, preserving policy, counters, provider metadata and trust.
+
+The full follow-up found 64 informational new scheduled-task paths versus the
+prior 165-task baseline (now 229); saved findings match the added paths exactly.
+Its separate alert remains New for review. This is observed inventory change,
+not a claim about task execution, maliciousness, or controlled attack coverage.
+No production source behavior changed in this validation. Targeted live log
+warnings/closure errors were zero; production load, backup restore, signed
+service rollout and manual 200% zoom review remain unverified. See [sanitized
+scan IDs, evidence, commands and limitations](docs/ALERT_SUPPRESSION_LIVE_VALIDATION.md).
+Production Resilience Hardening is next, then Detection Coverage Expansion.

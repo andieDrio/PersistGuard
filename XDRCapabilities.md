@@ -426,10 +426,35 @@ observation's source-scan/VirusTotal reference are covered by GUI01–GUI16.
 Dedicated browser acceptance passed 16/16 in 29.9s; full browser acceptance passed
 91/91 in 1.7 minutes, no failures/skips (the prior 75-test baseline was reconfirmed).
 TypeScript, production build in Playwright setup, compileall, and pip check passed. HTTPX 0.28.1/HTTPX2 2.16.2 remain.
-SUP21–SUP24 are implemented; PostgreSQL 4/4 and full 120/120 plus Alembic checks
-remain unexecuted because approved regression credentials are unavailable to
-the agent. No tests ran against an unverified database. These GUI fixtures do
-not establish live endpoint effectiveness or complete broader allowlist/
-false-positive requirements. See [Phase 2 verification and limits](docs/ALERT_SUPPRESSION_GUI.md).
-Live Database and Windows VM Validation is the next scope proposed for owner approval,
-followed by Production Resilience Hardening and Detection Coverage Expansion.
+Operator acceptance reviewed on 2026-11-29 passed SUP21–SUP24 4/4 in 4.004s and
+full backend 120/120 in 32.629s, no skips/failures or targeted warnings. Both actual
+connections verified persistguard_regression/non-superuser identity; Alembic head
+0024 and no drift were confirmed. Phase 2 regression acceptance is complete.
+This does not establish live endpoint effectiveness or complete broader allowlist/
+false-positive requirements. See [Phase 2 evidence and attribution limits](docs/ALERT_SUPPRESSION_GUI.md).
+The owner authorized Live Database and Windows VM Validation. Its preflight
+required migration/current-source refresh and a non-superuser runtime role; these
+were completed with evidence and tenant enforcement preserved. See
+[the live validation record](docs/ALERT_SUPPRESSION_LIVE_VALIDATION.md). Production
+Resilience Hardening and Detection Coverage Expansion follow in priority.
+
+
+### Live suppression and scheduled-task inventory evidence (2026-11-29)
+
+Scoped live validation completed on the existing enrolled Windows VM with real
+PostgreSQL, TLS API and mTLS gateway under a non-superuser runtime login. Ten
+actual scans completed; unchanged observations were suppressed twice. Resolved,
+disabled-policy, changed-rule and same-fingerprint critical bypasses were observed.
+Four live browser role/tenant sessions passed; immutable history/counters survived
+policy changes, rule disabling and graceful restart. The test rule is disabled
+and original policy restored; zero new provider lookup requests were made.
+
+The fresh full scan collected Registry 7, Scheduled Tasks 229, Services 269 and
+Startup Folders 0 artifacts. Exactly 64 scheduled-task paths were added relative
+to the prior comparable 165-task scan; all 64 saved informational findings use
+New persistence entry/10 points with no custom rule enabled. The observed-change
+alert remains New for review. T1053.005 remains Partial: this verifies inventory
+comparison, not task execution or maliciousness, and is not a controlled attack
+emulation. Broader suppression/allowlist/false-positive coverage remains Custom /
+Partial. See [actual evidence and limits](docs/ALERT_SUPPRESSION_LIVE_VALIDATION.md).
+Next: Production Resilience Hardening, then evidence-led Detection Coverage Expansion.
