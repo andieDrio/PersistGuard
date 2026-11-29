@@ -6,6 +6,13 @@ Technical Architecture v1.0 | Multi-Endpoint Malware Persistence Detection Platf
 
 ## Loop Instruction for Project Updates
 
+Next milestone proposal (2026-11-29): the owner accepted username/password login
+and requested Production Resilience Hardening for approval, with Detection
+Coverage Expansion afterward. [The bounded proposal](docs/PRODUCTION_RESILIENCE_HARDENING.md)
+covers readiness/build identity, database failure deadlines, graceful recovery
+and an isolated synthetic restore drill. Implementation awaits approval; this
+documentation update does not change runtime behavior or authorize rollout.
+
 Owner-approved authentication refinement (2026-11-29): replace manual browser
 bearer-token connection with normal sign-in and a persistent server-side session.
 API Integration owns external providers only. The browser receives an opaque

@@ -472,3 +472,12 @@ passed; four scoped live role/account checks passed, including session survival
 across API restart. Email delivery and production resilience remain unvalidated.
 See [actual authentication verification
 and limitations](docs/BROWSER_AUTHENTICATION.md).
+
+### Next milestone proposal (2026-11-29)
+
+The owner accepted normal login and requested [Production Resilience Hardening
+for approval](docs/PRODUCTION_RESILIENCE_HARDENING.md), followed by Detection
+Coverage Expansion. No new hardening/detection behavior or validation is claimed
+by this documentation-only proposal. The first proposed detection candidate is
+controlled Scheduled Tasks telemetry for the existing T1053.005 Partial gap;
+scope and observable evidence require a separate review after hardening.
