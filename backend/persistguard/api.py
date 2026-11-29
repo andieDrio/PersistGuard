@@ -17,6 +17,7 @@ from sqlalchemy.orm import Session, load_only
 from persistguard.attack_coverage import CoverageUseCase, attack_coverage
 from persistguard.audit import commit_audit_event
 from persistguard.auth import AuthenticatedUser, LocalIdentity, database_session, linked_account, local_identity
+from persistguard.browser_auth import router as browser_auth_router
 from persistguard.client_certificates import CertificateIssuanceError, issue_client_certificate
 from persistguard.custom_rules import CustomRule
 from persistguard.device_enrollment import router as device_enrollment_router
@@ -39,6 +40,7 @@ from persistguard.scan_schedules import router as scan_schedules_router, schedul
 
 
 app = FastAPI(title="PersistGuard", lifespan=application_lifespan)
+app.include_router(browser_auth_router)
 app.include_router(device_enrollment_router)
 app.include_router(rotation_router)
 app.include_router(scan_schedules_router)

@@ -6,12 +6,12 @@ export class APIError extends Error {
 
 // Immutable, memory-only request contexts. Old callbacks cannot acquire a newly
 // selected tenant after the workspace has switched or logged out.
-const sessions = new Map<string, { bearer: string; tenant?: string; lifetime: AbortController }>();
-export function createAPISession(value: string, tenant?: string) {
+const sessions = new Map<string, { bearer: string; csrf?: string; tenant?: string; lifetime: AbortController }>();
+export function createAPISession(value: string, tenant?: string, csrf?: string) {
   const previous = sessions.get(value);
   if (value.startsWith("pg-session:") && !previous) throw new APIError(401, "Browser session ended. Reconnect the API.");
   const handle = `pg-session:${crypto.randomUUID()}`;
-  sessions.set(handle, { bearer: previous?.bearer ?? value, tenant, lifetime: new AbortController() });
+  sessions.set(handle, { bearer: previous?.bearer ?? value, csrf: previous?.csrf ?? csrf, tenant, lifetime: new AbortController() });
   return handle;
 }
 export function revokeAPISession(handle: string) {
@@ -42,13 +42,19 @@ export async function readAPI<T>(path: string, token: string, signal: AbortSigna
   const session = sessions.get(token);
   if (token.startsWith("pg-session:") && !session) throw new DOMException("Browser session ended", "AbortError");
   const response = await fetch(`/pg-api/${path}`, {
-    method, headers: { Authorization: `Bearer ${session?.bearer ?? token}`, ...(session?.tenant && { "X-PersistGuard-Tenant": session.tenant }),
+    method, credentials: "same-origin", headers: { ...((session?.bearer ?? token) && { Authorization: `Bearer ${session?.bearer ?? token}` }),
+      ...(session?.csrf && !["GET", "HEAD", "OPTIONS"].includes(method) && { "X-CSRF-Token": session.csrf }),
+      ...(session?.tenant && { "X-PersistGuard-Tenant": session.tenant }),
       ...(body && { "Content-Type": "application/json" }) },
     body: body && JSON.stringify(body), cache: "no-store", redirect: "error", signal: session ? AbortSignal.any([signal, session.lifetime.signal]) : signal,
   });
   if (!response.ok) {
     const apiError = (message: string) => new APIError(response.status, message);
-    if (response.status === 401 || response.status === 403) throw apiError("Access denied. Check your API access token and role.");
+    if (response.status === 401) {
+      if (session?.csrf && !session.lifetime.signal.aborted) window.dispatchEvent(new Event("pg-auth-expired"));
+      throw apiError("Your session has ended. Sign in to continue.");
+    }
+    if (response.status === 403) throw apiError("Access denied. Your account does not have permission for this action.");
     if (path.startsWith("integrations/") || /^(session|profile|tenants|blocklist|notifications|iocs|alerts)(\/|\?|$)/.test(path) || /^scan-jobs\/[^/]+\/virustotal/.test(path)) {
       const info = await response.json().catch(() => null);
       throw apiError(typeof info?.detail === "string" ? info.detail : "The integration request failed. Refresh and try again.");

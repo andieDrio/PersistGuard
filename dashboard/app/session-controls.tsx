@@ -76,7 +76,7 @@ export function SessionControls({ token, logout, switchTenant, refresh = 0 }: {
     } catch (cause) { if (!request.signal.aborted) setFeedError(cause instanceof Error ? cause.message : "Could not mark notifications read."); }
     finally { if (!request.signal.aborted) setBusy(false); }
   }
-  const role = session?.platform_admin ? "Platform Admin" : session?.profile.role === "admin" ? "Tenant Admin" : session?.profile.role;
+  const role = session?.platform_admin ? "Super Admin" : session?.profile.role === "admin" ? "Tenant Admin" : session?.profile.role;
   return <div className="session-controls" ref={container}>
     {token && session && <label className="tenant-context"><span>Tenant</span><select aria-label="Current tenant" value={session.tenant.id}
       disabled={!session.platform_admin} onChange={event => { setMenu(null); switchTenant(event.target.value); }}>

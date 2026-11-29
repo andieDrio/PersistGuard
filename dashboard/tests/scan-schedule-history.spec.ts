@@ -39,7 +39,7 @@ test("viewer opens a schedule's run history and follows the exact job outside th
 
 test("direct run history links require a connected API and a visible schedule", async ({ page }) => {
   await page.goto(historyUrl);
-  await expect(page.getByText("Connect the API to view run history.")).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Sign in to PersistGuard", exact: true })).toBeVisible();
   await connect(page, "analyst", historyUrl);
   await expect(page.getByRole("main").getByRole("alert")).toHaveText("Scan schedule not found");
   await expect(page.getByRole("region", { name: "Schedule runs" })).toHaveCount(0);

@@ -38,7 +38,7 @@ test("analyst creates, edits, pauses and resumes a recurring Windows scan", asyn
 test("viewer can read a schedule on mobile through its direct link", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/#scan-schedules");
-  await expect(page.getByText("Connect the API to view scan schedules.")).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Sign in to PersistGuard", exact: true })).toBeVisible();
   await connect(page, "viewer", "/#scan-schedules");
   const schedules = page.getByRole("region", { name: "Recurring Windows scans" });
   await expect(schedules.getByText("Skipped · unfinished scan")).toBeVisible();

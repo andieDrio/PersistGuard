@@ -9,7 +9,7 @@ import jwt
 from cryptography.exceptions import UnsupportedAlgorithm
 from cryptography.hazmat.primitives.asymmetric.rsa import RSAPublicKey
 from cryptography.hazmat.primitives.serialization import load_pem_public_key
-from fastapi import Depends, Header, HTTPException
+from fastapi import Depends, Header, HTTPException, Request
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlalchemy import select
 from sqlalchemy.exc import ArgumentError, OperationalError
@@ -26,6 +26,7 @@ bearer = HTTPBearer(auto_error=False)
 class VerifiedIdentity:
     issuer: str
     subject: str
+    local_user_id: UUID | None = None
 
 
 @dataclass(frozen=True)
@@ -44,6 +45,7 @@ class AuthenticatedUser(LocalIdentity):
 
 
 def verified_identity(
+    request: Request,
     credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(bearer)],
 ) -> VerifiedIdentity:
     unauthorized = HTTPException(
@@ -52,7 +54,24 @@ def verified_identity(
         headers={"WWW-Authenticate": "Bearer"},
     )
     if credentials is None:
-        raise unauthorized
+        from persistguard.browser_sessions import BrowserSessions, COOKIE_NAME, StoreUnavailable, allowed_origin
+        import hmac
+        # An explicitly supplied malformed Authorization header cannot silently
+        # fall back to a cookie identity.
+        if request.headers.get("authorization") or not request.cookies.get(COOKIE_NAME):
+            raise unauthorized
+        try:
+            record = BrowserSessions.configured().load(request.cookies.get(COOKIE_NAME))
+            if record is None:
+                raise unauthorized
+            if request.method not in ("GET","HEAD","OPTIONS") and (
+                not allowed_origin(request.headers.get("origin"))
+                or not hmac.compare_digest(request.headers.get("x-csrf-token", "").encode("utf-8"), record["csrf"].encode("utf-8"))
+            ):
+                raise HTTPException(403,"Invalid browser request. Reload and try again.")
+            return VerifiedIdentity(record["issuer"],record["subject"],UUID(record["user_id"]))
+        except (StoreUnavailable, KeyError, ValueError) as error:
+            raise HTTPException(503,"Authentication unavailable") from error
 
     issuer = os.getenv("PERSISTGUARD_AUTH_ISSUER")
     audience = os.getenv("PERSISTGUARD_AUTH_AUDIENCE")
@@ -117,7 +136,7 @@ def linked_account(
         )
     )
     account = session.execute(statement).one_or_none()
-    if account is None:
+    if account is None or (identity.local_user_id is not None and account.id != identity.local_user_id):
         raise HTTPException(status_code=403, detail="No active local account")
     organization_id, active = account.organization_id, account.status == "active"
     if selected_tenant is not None and selected_tenant != organization_id:

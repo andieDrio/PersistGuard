@@ -187,14 +187,17 @@ npm.cmd ci
 npm.cmd run dev
 ```
 
-Open `http://127.0.0.1:3000`. The dashboard opens with labeled sample data.
-To view live scan history, start the backend with PostgreSQL and authentication
-configured, open **API Integration** in the sidebar, enter a linked account's
-access token, and select **Connect API**. Connection controls are kept off the
-top bar and initial Dashboard.
-The token stays in browser memory until disconnect or reload. Set the dashboard
-server's `PERSISTGUARD_API_URL` before starting it if the backend uses a different
-address than `http://127.0.0.1:8000`.
+Open `http://127.0.0.1:3000` and sign in with your provisioned **username and
+password**. The HttpOnly server session survives refresh for up to eight hours;
+logout revokes it. PostgreSQL remains authoritative for account/tenant status,
+roles and the Super Admin grant. External API keys are optional and never gate
+access to PersistGuard tenant data. API Integration manages external providers.
+Email remains contact/recovery/communications metadata, not the login identifier.
+
+Configure/provision browser authentication using [the authentication setup and
+manual tests](docs/BROWSER_AUTHENTICATION.md). Existing bearer API clients remain
+supported. Set the dashboard server's `PERSISTGUARD_API_URL` before starting it
+if the backend uses a different address than `http://127.0.0.1:8000`.
 
 VirusTotal is available as the first external connector under **API Integration**:
 Admin-managed encrypted credentials, manual collected-hash lookups, and tenant-cached

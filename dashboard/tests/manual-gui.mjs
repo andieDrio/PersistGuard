@@ -97,26 +97,28 @@ try {
 Open this address in your own browser:
 ${dashboardURL}/#scan-history?scan=9d0be757-f8b9-4cbe-856e-dff4ba0c4e95&source=startup_folders&artifact=0
 
-Open API Integration in the sidebar, enter a test-only token, and click Connect API:
-Platform Admin: dashboard-platform-deadbeef
-Tenant Admin:   dashboard-admin-deadbeef
-Analyst: dashboard-analyst-deadbeef
-Viewer:  dashboard-viewer-deadbeef
+Sign in using these synthetic usernames and the shared fixture-only password:
+Super Admin: platform-deadbeef
+Tenant Admin: admin-deadbeef
+Analyst: analyst-deadbeef
+Viewer: viewer-deadbeef
+Password: Fixture-signin-only-2026!
 
-Connection controls are in API Integration. The top bar contains tenant, notifications, and user controls.
+API Integration contains external providers only. No external key is needed to view tenant data.
+The top bar contains tenant, notifications, and user controls.
 Platform Admin: Tenant -> create/edit/archive/restore a company; delete only empty tenants.
 Endpoints -> Filter endpoints by tenant -> All tenants or Second company.
 Tenant Admin/Analyst/Viewer stay in their own company; tenant CRUD requires Platform Admin.
 Blocklist -> add blocked.example.test (Admin/Analyst); Viewer reads only.
 User menu -> Settings -> edit your own display name/timezone/badges, then Notifications.
 Custom API platforms: use only fixture-custom-api-key; unknown adapters are unavailable.
-After connecting, open Alerts -> View evidence -> Open source scan without reloading.
+After signing in, open Alerts -> View evidence -> Open source scan without reloading.
 VirusTotal synthetic test: use only fixture-virustotal-key in API Integration.
 Admin: enable manual lookups -> Save VirusTotal settings -> Test connection.
 Alerts -> View evidence -> Fixture service finding -> VirusTotal report -> Look up hash.
 Scan details: Executable hashes -> search FixtureUnscoredService -> VirusTotal report.
 Expected: the unscored artifact shows 0 points and still has a report action.
-Viewer can read the cached report with the matching token suffix, without a lookup button.
+Viewer can read the cached report with the matching username suffix, without a lookup button.
 Only the service fixture has a collected executable hash. The shortcut has no lookup button.
 No real VirusTotal requests or uploads are made by this fixture server.
 
@@ -132,7 +134,7 @@ Admin/Analyst can triage alert status; Viewer reads evidence only.
 IOCs / Blocklist: Add -> entity auto-detection -> Comment + Severity -> Save.
 Use View/Edit/Delete modals. Removing Blocklist membership retains the IOC.
 Keep this terminal open. Press Ctrl+C to stop both test servers.
-Fixture actions reset when the server restarts. Reloading the browser requires reconnecting.
+Fixture actions reset when the server restarts. Reloading preserves sign-in. Log out ends the server session.
 `);
   }
 } catch (error) {

@@ -458,3 +458,17 @@ comparison, not task execution or maliciousness, and is not a controlled attack
 emulation. Broader suppression/allowlist/false-positive coverage remains Custom /
 Partial. See [actual evidence and limits](docs/ALERT_SUPPRESSION_LIVE_VALIDATION.md).
 Next: Production Resilience Hardening, then evidence-led Detection Coverage Expansion.
+
+
+### Browser authentication boundary (2026-11-29)
+
+Normal username/password sign-in and revocable persistent server sessions replace
+manual browser bearer connection. Existing PostgreSQL role/platform grants and
+tenant checks remain authoritative; external API keys do not gate core tenant
+data. Cookie mutation CSRF/origin checks, account revocation, expiry, storage
+redaction and stale-response isolation have dedicated coverage. This adds no new
+telemetry or ATT&CK detection capability. Backend 149/149 and browser 101/101
+passed; four scoped live role/account checks passed, including session survival
+across API restart. Email delivery and production resilience remain unvalidated.
+See [actual authentication verification
+and limitations](docs/BROWSER_AUTHENTICATION.md).

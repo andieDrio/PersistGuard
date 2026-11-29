@@ -45,8 +45,8 @@ for (const role of ["admin", "analyst", "viewer"] as const) {
     await expect(page.getByRole("region", { name: "User profile menu" }).getByText(displayName, { exact: true })).toBeVisible();
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(role === "viewer" ? 390 : 1280);
     await page.getByRole("button", { name: "Log out", exact: true }).click();
-    await expect(page.getByText("Preview workspace", { exact: true })).toBeVisible();
-    await expect(page.getByRole("button", { name: "User menu", exact: true })).toBeDisabled();
+    await expect(page.getByRole("heading", { name: "Sign in to PersistGuard", exact: true })).toBeVisible();
+    await expect(page.getByRole("button", { name: "User menu", exact: true })).toHaveCount(0);
     await expect(page.getByText(displayName, { exact: true })).toHaveCount(0);
     expect(await page.evaluate(value => JSON.stringify([localStorage, sessionStorage]).includes(value), token)).toBe(false);
   });

@@ -44,7 +44,11 @@ for (const [name, viewport] of [
 ] as const) {
   test(`footer stays below the ${name} scrollbar at the end of Scan history`, async ({ page }) => {
     await page.setViewportSize(viewport);
-    await page.goto("/");
+    await page.route("**/pg-api/scan-jobs?*", route => route.fulfill({ json: Array.from({ length: 30 }, (_, index) => ({
+      id: index === 0 ? "9d0be757-f8b9-4cbe-856e-dff4ba0c4e95" : `00000000-0000-4000-8000-${String(index).padStart(12, "0")}`,
+      endpoint_id: "bca1da67-0a54-48e8-b857-f037a467cf41", status: "partial", scan_type: "persistence_full_scan", created_at: "2026-01-01T00:00:00Z",
+    })) }));
+    await connect(page, "admin");
     const footer = page.getByRole("contentinfo", { name: "PersistGuard footer" });
     const navigation = page.locator(".topbar");
     await expect(page.getByRole("heading", { name: "Dashboard", exact: true })).toBeVisible();
@@ -56,6 +60,7 @@ for (const [name, viewport] of [
     await page.getByRole("link", { name: "Scan history", exact: true }).click();
     await expect(page.getByRole("heading", { name: "Scan history", exact: true })).toBeVisible();
     await expect(navigation.locator(".topbar-label")).toHaveText(/^Operations$/);
+    await expect(page.locator("tbody tr")).toHaveCount(7);
     const scrollArea = page.getByRole("region", { name: "PersistGuard workspace" });
     await scrollArea.press("Home");
     await expect.poll(() => scrollArea.evaluate(el => el.scrollTop)).toBe(0);

@@ -416,3 +416,8 @@ body { height: 100dvh; display: flex; flex-direction: column; overflow: hidden; 
 .endpoint-identity strong, .endpoint-identity small { display: block; }
 .endpoint-identity small { margin-top: 5px; color: var(--muted); overflow-wrap: anywhere; }
 .endpoint-addresses { max-width: 230px; overflow-wrap: anywhere; line-height: 1.6; }
+.sign-in-page { min-height: 100%; display: flex; flex-direction: column; justify-content: center; align-items: center; gap: 24px; padding: 32px 16px; }
+.sign-in-brand { display: flex; align-items: center; gap: 10px; color: var(--green); font-size: 23px; }
+.sign-in-panel { width: min(440px, 100%); padding: 28px; display: grid; gap: 20px; }
+.sign-in-panel h1 { font-size: 24px; }
+.sign-in-panel > p { line-height: 1.6; }

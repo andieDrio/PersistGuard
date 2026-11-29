@@ -12,6 +12,11 @@ Admin grant is available only to Admin accounts, provisioned by an operator rath
 than through a customer-facing API or JWT claim. It permits company management
 and explicit operational tenant selection. Existing accounts default to no grant.
 
+Current authentication refinement (2026-11-29): use [username/password sign-in
+and persistent server sessions](BROWSER_AUTHENTICATION.md). Manual browser token
+connection/reconnect instructions below are historical. Existing role/platform
+grants and verified tenant selection remain authoritative.
+
 ## Data and access decisions
 
 - Migration 0021 adds the platform grant, tenant/profile revisions, profile/activity

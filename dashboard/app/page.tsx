@@ -1,7 +1,7 @@
 "use client";
 import { pstFormatter } from "./time";
 
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   Activity, ArrowDown, ArrowLeft, ArrowRight, Check, ChevronDown, ChevronRight,
   CircleAlert, ClipboardList, Layers3, ListFilter, Monitor, Plug, RefreshCw, Search,
@@ -16,6 +16,7 @@ import { activeStatuses, parseScanLink, previewAssessment, previewJobs, scanSche
 import { sections, WorkspaceSection } from "./workspace";
 import { ShortcutEvidence } from "./shortcut-evidence";
 import { APIIntegration } from "./api-integration";
+import { Authentication } from "./authentication";
 import { VirusTotalButton } from "./virustotal";
 import { InventoryHashes, inventoryHashArtifacts } from "./inventory-hashes";
 import { ProfileSettings, SessionControls } from "./session-controls";
@@ -252,29 +253,25 @@ function SourceScan({ target, token, endpoints, notice }: {
 }
 
 export default function Page() {
-  const [session, setSession] = useState({ token: "", revision: 0 });
-  function connected(value: string) {
-    const next = createAPISession(value);
-    revokeAPISession(session.token);
-    setSession(previous => ({ token: next, revision: previous.revision + 1 }));
-  }
+  return <Authentication>{(browser, logout) => <SignedInPage key={browser.csrf_token} csrf={browser.csrf_token} logout={logout} />}</Authentication>;
+}
+
+function SignedInPage({ csrf, logout }: { csrf: string; logout: () => void }) {
+  const [session, setSession] = useState(() => ({ token: createAPISession("", undefined, csrf), revision: 0 }));
+  useEffect(() => () => revokeAPISession(session.token), [session.token]);
   function switchTenant(tenantId: string) {
     const next = createAPISession(session.token, tenantId);
     revokeAPISession(session.token);
     window.location.hash = "#dashboard";
     setSession(previous => ({ token: next, revision: previous.revision + 1 }));
   }
-  function loggedOut() {
-    revokeAPISession(session.token);
-    setSession(previous => ({ token: "", revision: previous.revision + 1 }));
-  }
-  return <WorkspaceApp key={session.revision} initialToken={session.token} connected={connected} loggedOut={loggedOut} switchTenant={switchTenant} />;
+  return <WorkspaceApp key={session.revision} initialToken={session.token} loggedOut={logout} switchTenant={switchTenant} />;
 }
 
-function WorkspaceApp({ initialToken, connected, loggedOut, switchTenant }: {
-  initialToken: string; connected: (value: string) => void; loggedOut: () => void; switchTenant: (tenantId: string) => void;
+function WorkspaceApp({ initialToken, loggedOut, switchTenant }: {
+  initialToken: string; loggedOut: () => void; switchTenant: (tenantId: string) => void;
 }) {
-  const [token, setToken] = useState(initialToken);
+  const token = initialToken;
   const [liveJobs, setLiveJobs] = useState<Job[]>([]);
   const [hasOlder, setHasOlder] = useState(false);
   const [selectedId, setSelectedId] = useState(previewJobs[0].id);
@@ -291,7 +288,6 @@ function WorkspaceApp({ initialToken, connected, loggedOut, switchTenant }: {
   const [route, setRoute] = useState<Route>({ view: "dashboard" });
   const [endpoints, setEndpoints] = useState<ScanTarget[]>([]);
   const [scanAction, setScanAction] = useState<ScanAction | null>(null);
-  const [connectionIssue, setConnectionIssue] = useState("");
   const [detail, setDetail] = useState<{ id: string; data: Assessment | null; error: string } | null>(null);
   const [assessmentRevision, setAssessmentRevision] = useState(0);
   const [profileRevision, setProfileRevision] = useState(0);
@@ -375,11 +371,7 @@ function WorkspaceApp({ initialToken, connected, loggedOut, switchTenant }: {
 
   useEffect(() => { if (initialToken) void loadJobs(initialToken, "refresh"); }, [initialToken]);
 
-  useEffect(() => {
-    if (currentView !== "api-integration" && !live) {
-      listRequest.current?.abort(); setLoading(false); setConnectionIssue("");
-    }
-  }, [currentView, live]);
+
 
   useEffect(() => {
     function syncView() {
@@ -405,13 +397,12 @@ function WorkspaceApp({ initialToken, connected, loggedOut, switchTenant }: {
     return () => window.removeEventListener("hashchange", syncView);
   }, []);
 
-  async function loadJobs(accessToken: string, mode: "connect" | "refresh" | "older") {
+  async function loadJobs(accessToken: string, mode: "refresh" | "older") {
     listRequest.current?.abort();
     const request = new AbortController();
     listRequest.current = request;
     setLoading(true);
     setIssue("");
-    setConnectionIssue("");
     try {
       const offset = mode === "older" ? liveJobs.length : 0;
       const [entries, targets] = await Promise.all([
@@ -431,34 +422,19 @@ function WorkspaceApp({ initialToken, connected, loggedOut, switchTenant }: {
         setAssessmentRevision(value => value + 1);
         setPage(0);
       }
-      if (mode === "connect") {
-        connected(accessToken);
-        setSelectedId(entries[0]?.id ?? "");
-        setSearch("");
-        setStatus("all");
-      }
+
     } catch (error) {
       if (!request.signal.aborted) {
         const message = error instanceof Error ? error.message : "Could not connect to the API.";
-        (mode === "connect" ? setConnectionIssue : setIssue)(message);
+        setIssue(message);
       }
     } finally {
       if (!request.signal.aborted) setLoading(false);
     }
   }
 
-  function connect(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    const value = String(new FormData(event.currentTarget).get("token") ?? "").trim();
-    if (value) void loadJobs(value, "connect");
-  }
-
   function disconnect() {
     listRequest.current?.abort();
-    setLoading(false); setToken(""); setLiveJobs([]); setDetail(null); setIssue(""); setSearch(""); setStatus("all");
-    setLastStatusCheck(null); setPollIssue("");
-    setSelectedId(previewJobs[0].id); setPage(0);
-    setCanManage(false); setCanOnboard(false); setEndpoints([]); setScanAction(null); setNotice("");
     loggedOut();
   }
 
@@ -500,7 +476,7 @@ function WorkspaceApp({ initialToken, connected, loggedOut, switchTenant }: {
             aria-current={currentView === "api-integration" ? "page" : undefined}><Plug size={18} />API Integration</a>
         </nav>
       </div>
-      <div className="side-footer"><span className={`side-dot ${live ? "is-live" : ""}`} /><div><strong>{live ? "Live workspace" : "Preview workspace"}</strong><small>{live ? "PersistGuard API" : "Sample scan data"}</small></div></div>
+      <div className="side-footer"><span className={`side-dot ${live ? "is-live" : ""}`} /><div><strong>{live ? "Signed-in workspace" : "Sign in required"}</strong><small>{live ? "Account access verified" : "PersistGuard"}</small></div></div>
     </aside>
     <div className="workspace">
       <header className="topbar" ref={topbar}>
@@ -511,8 +487,7 @@ function WorkspaceApp({ initialToken, connected, loggedOut, switchTenant }: {
         <WorkspaceSection key={`findings-${live}`} section="alerts" token={token} />
       </div>}
       {findingsOpen ? null : currentView === "api-integration" ?
-        <APIIntegration token={token} connected={live} busy={loading} error={connectionIssue} connect={connect} disconnect={disconnect}
-          cancel={() => { listRequest.current?.abort(); setLoading(false); setConnectionIssue(""); }} /> : currentView === "profile" || currentView === "settings" ?
+        <APIIntegration token={token} /> : currentView === "profile" || currentView === "settings" ?
         <ProfileSettings key={currentView} mode={currentView} token={token} saved={() => setProfileRevision(value => value + 1)} /> : sourceScanOpen ?
         <SourceScan key={`${route.query}-${live}`} target={parseScanLink(route.query)} token={token} endpoints={endpoints} notice={notice}
           /> :

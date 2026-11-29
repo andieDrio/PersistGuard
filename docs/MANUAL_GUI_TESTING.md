@@ -18,22 +18,25 @@ The launcher binds fixture API 3425 and dashboard 3426 on loopback, and refuses
 occupied ports. It runs no automated browser actions. Use `npm ci` if needed.
 Do not build or run Playwright in the same checkout while its manual server runs.
 
-Open [API Integration](http://127.0.0.1:3426/#api-integration). Enter a test token
-in Access token and click Connect API. Connection controls stay in that sidebar
-page; the top bar contains tenant context, Notifications, and the user menu.
+Open [the dashboard](http://127.0.0.1:3426/). Sign in with a fixture username
+and the shared fixture-only password `Fixture-signin-only-2026!`.
 
-| Role | Test-only token |
+| Role | Test-only username |
 | --- | --- |
-| Platform Admin | `dashboard-platform-deadbeef` |
-| Tenant Admin | `dashboard-admin-deadbeef` |
-| Analyst | `dashboard-analyst-deadbeef` |
-| Viewer | `dashboard-viewer-deadbeef` |
+| Super Admin | `platform-deadbeef` |
+| Tenant Admin | `admin-deadbeef` |
+| Analyst | `analyst-deadbeef` |
+| Viewer | `viewer-deadbeef` |
 
-Tokens with matching suffixes share fixture data in the same selected company;
-different suffixes are isolated. These are synthetic conventions, not production
-identity. Reloading clears the browser session, so reconnect. Disconnect or Log
-out before changing roles. Use only `fixture-virustotal-key` and
-`fixture-custom-api-key` for synthetic integration tests.
+Matching username suffixes share fixture data in the selected company; different
+suffixes are isolated. These are synthetic identities, not production accounts.
+Refresh preserves sign-in; use the account menu to Log out before changing roles.
+API Integration contains external providers only. Use only `fixture-virustotal-key`
+and `fixture-custom-api-key` for synthetic provider checks. No external key is
+needed to view PersistGuard data. [Real sign-in setup, reset and session checks](BROWSER_AUTHENTICATION.md).
+
+The historical token/Connect API instructions later in this document are
+superseded by username/password sign-in; they remain as past verification records.
 
 ## Checks and expected results
 
@@ -344,3 +347,13 @@ suppression policy restored. Four automated live role/tenant browser sessions,
 mobile history, cached-report/source identity, and a graceful restart/reconnect
 passed. No new provider lookup was made. These are scoped live checks; manual
 GUI/200% zoom review and production service rollout remain separate.
+
+
+## Persistent username/password sign-in (2026-11-29)
+
+Follow [current setup and expected results](BROWSER_AUTHENTICATION.md). The live
+URL remains loopback 3447. Username is the sign-in identifier; email is reserved
+for contact/recovery/communications. No mail is sent by this increment. Reload
+preserves a valid eight-hour server session, while logout clears it across tabs.
+Core tenant access uses the existing server role/platform grant and needs no
+external provider key. The locked footer remains on sign-in and protected views.

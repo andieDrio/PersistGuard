@@ -261,7 +261,7 @@ test("GUI14 tenant switch and logout isolate pending settings and history", asyn
   await page.getByRole("button", { name: "User menu", exact: true }).click();
   await page.getByRole("button", { name: "Log out", exact: true }).click();
   logout.release();
-  await expect(page.getByText("Preview workspace", { exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Sign in to PersistGuard", exact: true })).toBeVisible();
   await expect(modal(page)).toHaveCount(0);
   await expect(total(page)).toHaveCount(0);
 });

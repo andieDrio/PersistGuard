@@ -1,7 +1,7 @@
 # Standard UI/UX Guide — Advanced XDR
 
-**Version:** 1.7\
-**Date:** 2026-11-28\
+**Version:** 1.8\
+**Date:** 2026-11-29\
 **Status:** Baseline for GUI development
 
 ## 1. Purpose and Scope
@@ -202,6 +202,7 @@ For every GUI change, confirm:
 | 1.5 | 2026-11-28 | Add tenant administration, Blocklist navigation, scoped tenant selector, notifications, profile/settings/logout; retain footer and session-token controls in API Integration | User-directed |
 | 1.6 | 2026-11-28 | Replace Cases/Findings navigation with automatic Alerts and evidence details; modal IOC/Blocklist CRUD with inferred type, comment, severity | User-directed |
 | 1.7 | 2026-11-28 | System-wide Philippine PST display/scheduling, hostname/IP/MAC search, polished IOC detail/delete cards, locked type textbox, contextual Blocklist form | User-directed |
+| 1.8 | 2026-11-29 | Normal username/password sign-in, persistent sessions, external-only API Integration; preserve server role/tenant authority | User-directed |
 
 
 ## Locked Global Footer
@@ -223,9 +224,22 @@ Preserve the original dashboard layout, page content sizing, and spacing within 
 
 - Desktop sidebar remains anchored using sticky positioning. Its navigation list scrolls when the viewport is too short to show all links.
 - Top navigation remains visible using sticky positioning.
-- The top navigation displays `Operations`, the authorized tenant selector, Notifications, and the user menu (Profile, Settings, Log out). API connection controls belong in the sidebar's `API Integration` section; they are not shown on the default Dashboard or in the top bar. Each view displays its title in the content area.
+- The top navigation displays `Operations`, the authorized tenant selector, Notifications, and the user menu (Profile, Settings, Log out). Signed-out users see the normal username/password sign-in screen. Signed-in sessions survive refresh; the account menu owns Log out. `API Integration` contains external provider credentials and supported log sources only, without a PersistGuard Connect API/access-token form. Each view displays its title in the content area.
 - Footer wording and year behavior remain unchanged.
 - Responsive navigation keeps its original sizing and wrapping; avoid clipping links.
 - Navigation branding and placement are not editable through user-facing GUI settings.
 - Validate desktop and mobile screenshots and long-content scrolling before declaring the layout verified.
 
+
+
+### Username/password sign-in (2026-11-29)
+
+Owner-approved refinement: authenticate before rendering protected navigation or
+tenant data; keep the shared locked footer on sign-in. Use labeled Username and
+Password fields with password-manager autocomplete. Email is contact/recovery/
+communications metadata. Show generic credential failures, loading/retry states,
+and a retryable sign-out failure rather than claiming revocation succeeded.
+Super Admin labels come from server-verified platform permission, never client
+claims. External integration keys do not gate core account access. Verify desktop,
+mobile, keyboard, refresh, logout/cross-tab revocation, expiry, CSRF, and stale
+request isolation. Existing authenticated shell/navigation/footer remain fixed.

@@ -1,95 +1,78 @@
 import { expect, test } from "@playwright/test";
 import { connect } from "./fixtures/connect";
 
-test("the dashboard keeps connection controls off the top bar and opens API Integration from the sidebar", async ({ page }) => {
-  await page.goto("/");
-  await expect(page.locator(".topbar-label")).toHaveText("Operations");
-  await expect(page.locator(".topbar").getByRole("button", { name: "Notifications", exact: true })).toBeDisabled();
-  await expect(page.locator(".topbar").getByRole("button", { name: "User menu", exact: true })).toBeDisabled();
+test("sign-in protects the workspace and API Integration contains only external providers", async ({ page }) => {
+  await page.goto("/#api-integration");
+  await expect(page.getByRole("heading", { name: "Sign in to PersistGuard", exact: true })).toBeVisible();
+  await expect(page.locator(".sidebar")).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Connect API", exact: true })).toHaveCount(0);
   await expect(page.getByLabel("Access token", { exact: true })).toHaveCount(0);
-  await page.screenshot({ path: test.info().outputPath("dashboard-navigation.png"), fullPage: true });
-  await page.getByRole("link", { name: "API Integration", exact: true }).press("Enter");
+  await expect(page.getByRole("contentinfo", { name: "PersistGuard footer" })).toBeVisible();
+  await connect(page, "platform", "/#api-integration");
+  await expect(page.locator(".topbar-label")).toHaveText("Operations");
   await expect(page.getByRole("heading", { name: "API Integration", exact: true })).toBeVisible();
-  await expect(page.getByRole("link", { name: "API Integration", exact: true })).toHaveAttribute("aria-current", "page");
-  await expect(page.getByLabel("Access token", { exact: true })).toHaveAttribute("type", "password");
+  await expect(page.getByRole("heading", { name: "PersistGuard API", exact: true })).toHaveCount(0);
   await expect(page.getByRole("heading", { name: "API platforms", exact: true })).toBeVisible();
-  await expect(page.getByText("Connect the PersistGuard API to manage your organization's encrypted API integrations.", { exact: true })).toBeVisible();
-  await page.screenshot({ path: test.info().outputPath("api-integration-disconnected.png"), fullPage: true });
+  await expect(page.getByText("Your PersistGuard account already provides access to your workspace.", { exact: false })).toBeVisible();
+  await expect(page.getByRole("link", { name: "API Integration", exact: true })).toHaveAttribute("aria-current", "page");
+  await page.screenshot({ path: test.info().outputPath("external-integrations.png"), fullPage: true });
 });
 
 for (const role of ["admin", "analyst", "viewer"] as const) {
-  test(`${role} connects and disconnects from API Integration without persisting the token`, async ({ page }) => {
+  test(`${role} retains its session on refresh and logout removes protected content`, async ({ page }) => {
     if (role === "viewer") await page.setViewportSize({ width: 390, height: 844 });
     const token = await connect(page, role, "/#api-integration");
-    await expect(page.getByText("Connected to PersistGuard API.", { exact: true })).toBeVisible();
     await expect(page.getByLabel("Access token", { exact: true })).toHaveCount(0);
-    expect(await page.evaluate(value => [...Object.values(localStorage), ...Object.values(sessionStorage)].includes(value), token)).toBe(false);
+    expect(await page.evaluate(value => JSON.stringify([localStorage, sessionStorage]).includes(value), token)).toBe(false);
     await page.getByRole("link", { name: "Alerts", exact: true }).click();
     await expect(page.getByRole("button", { name: "Create case", exact: true })).toHaveCount(0);
     await page.getByRole("link", { name: "API Integration", exact: true }).click();
     await expect(page.getByRole("heading", { name: "API Integration", exact: true })).toBeVisible();
-    await expect(page.getByText("Connected to PersistGuard API.", { exact: true })).toBeVisible();
-    await page.screenshot({ path: test.info().outputPath(`api-integration-connected-${role}.png`), fullPage: true });
-    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(role === "viewer" ? 390 : 1280);
     await page.reload();
-    await expect(page.getByLabel("Access token", { exact: true })).toHaveValue("");
-    await expect(page.getByText("Disconnected", { exact: true })).toBeVisible();
-    await page.getByLabel("Access token", { exact: true }).fill(token);
-    await page.getByRole("button", { name: "Connect API", exact: true }).click();
-    await expect(page.getByText("Connected to PersistGuard API.", { exact: true })).toBeVisible();
-    await page.getByRole("button", { name: "Disconnect", exact: true }).click();
-    await expect(page.getByLabel("Access token", { exact: true })).toHaveValue("");
-    await page.getByRole("link", { name: "Alerts", exact: true }).click();
-    await expect(page.getByText("Connect the API to view this tenant’s alerts.", { exact: true })).toBeVisible();
-    await expect(page.getByRole("button", { name: "Create case", exact: true })).toHaveCount(0);
+    await expect(page.getByText("Signed-in workspace", { exact: true })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "API Integration", exact: true })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Sign in", exact: true })).toHaveCount(0);
+    await page.screenshot({ path: test.info().outputPath(`persistent-${role}.png`), fullPage: true });
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(role === "viewer" ? 390 : 1280);
+    await page.getByRole("button", { name: "User menu", exact: true }).click();
+    await page.getByRole("button", { name: "Log out", exact: true }).click();
+    await expect(page.getByRole("heading", { name: "Sign in to PersistGuard", exact: true })).toBeVisible();
+    await expect(page.locator(".sidebar")).toHaveCount(0);
+    await page.reload();
+    await expect(page.getByRole("heading", { name: "Sign in to PersistGuard", exact: true })).toBeVisible();
+    await expect(page.getByRole("button", { name: "View evidence", exact: true })).toHaveCount(0);
   });
 }
 
-test("API Integration shows connection errors and cancels a pending connection", async ({ page }) => {
-  await page.goto("/#api-integration");
-  await page.getByLabel("Access token", { exact: true }).fill("invalid-fixture-token");
-  await page.getByRole("button", { name: "Connect API", exact: true }).click();
-  await expect(page.getByRole("main").getByRole("alert")).toContainText("Access denied");
-  let release!: () => void;
-  const pending = new Promise<void>(resolve => { release = resolve; });
-  await page.route("**/pg-api/scan-jobs?*", async route => {
-    await pending;
-    await route.fulfill({ json: [] }).catch(() => {});
+test("wrong credentials show a generic error and repeated submits produce one login", async ({ page }) => {
+  await page.goto("/");
+  await page.getByLabel("Username", { exact: true }).fill("unknown-user");
+  await page.getByLabel("Password", { exact: true }).fill("do-not-echo-this-password");
+  await page.getByRole("button", { name: "Sign in", exact: true }).click();
+  await expect(page.getByRole("main").getByRole("alert")).toHaveText("Username or password is incorrect.");
+  await expect(page.getByLabel("Password", { exact: true })).toHaveValue("");
+  await expect(page.getByText("do-not-echo-this-password")).toHaveCount(0);
+  let release!: () => void; const pending = new Promise<void>(resolve => { release = resolve; });
+  let submissions = 0;
+  await page.route("**/pg-api/auth/login", async route => { submissions++; await pending; await route.continue(); });
+  await page.getByLabel("Username", { exact: true }).fill("viewer-deadbeef");
+  await page.getByLabel("Password", { exact: true }).fill("Fixture-signin-only-2026!");
+  await page.locator("form").evaluate(form => {
+    form.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
+    form.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
   });
-  await page.getByLabel("Access token", { exact: true }).fill("dashboard-viewer-deadbeef");
-  await page.getByRole("button", { name: "Connect API", exact: true }).click();
-  await expect(page.getByText("Connecting to PersistGuard API...", { exact: true })).toBeVisible();
-  await page.getByRole("button", { name: "Cancel connection", exact: true }).click();
-  release();
-  await expect(page.getByRole("button", { name: "Connect API", exact: true })).toBeEnabled();
-  await expect(page.getByText("Disconnected", { exact: true })).toBeVisible();
-  await expect(page.getByRole("main").getByRole("alert")).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Signing in…", exact: true })).toBeDisabled();
+  await expect.poll(() => submissions).toBe(1); release();
+  await expect(page.getByText("Signed-in workspace", { exact: true })).toBeVisible();
+  expect(submissions).toBe(1);
 });
 
-test("leaving API Integration cancels a pending connection without connecting in the background", async ({ page }) => {
-  let release!: () => void;
-  const pending = new Promise<void>(resolve => { release = resolve; });
-  let completed!: () => void;
-  const handled = new Promise<void>(resolve => { completed = resolve; });
-  let notifyStarted!: () => void;
-  const started = new Promise<void>(resolve => { notifyStarted = resolve; });
-  await page.route("**/pg-api/scan-jobs?*", async route => {
-    notifyStarted();
-    await pending;
-    await route.fulfill({ json: [] }).catch(() => {});
-    completed();
-  });
-  await page.goto("/#api-integration");
-  await page.getByLabel("Access token", { exact: true }).fill("dashboard-viewer-deadbeef");
-  await page.getByRole("button", { name: "Connect API", exact: true }).click();
-  await started;
-  await expect(page.getByText("Connecting to PersistGuard API...", { exact: true })).toBeVisible();
-  await page.getByRole("link", { name: "Dashboard", exact: true }).click();
-  await expect(page.getByRole("heading", { name: "Dashboard", exact: true })).toBeVisible();
-  release();
-  await handled;
-  await page.getByRole("link", { name: "API Integration", exact: true }).click();
-  await expect(page.getByText("Disconnected", { exact: true })).toBeVisible();
-  await expect(page.getByLabel("Access token", { exact: true })).toHaveValue("");
+test("an unavailable session service offers retry without showing tenant data", async ({ page }) => {
+  await page.route("**/pg-api/auth/session", route => route.fulfill({ status: 503, json: { detail: "Sign-in service is unavailable." } }), { times: 1 });
+  await page.goto("/#tenant");
+  await expect(page.getByRole("main").getByRole("alert")).toHaveText("Sign-in service is unavailable.");
+  await expect(page.locator(".sidebar")).toHaveCount(0);
+  await page.getByRole("button", { name: "Retry session check", exact: true }).click();
+  await expect(page.getByLabel("Username", { exact: true })).toBeVisible();
+  await expect(page.getByRole("main").getByRole("alert")).toHaveCount(0);
 });

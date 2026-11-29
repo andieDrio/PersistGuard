@@ -1,5 +1,6 @@
 import { createDetectionFixtures } from "./detection-workspace.mjs";
 import { createServer } from "node:http";
+import { randomBytes } from "node:crypto";
 import { createCaseFixtures } from "./case-workspace.mjs";
 import { createVirusTotalFixtures, digest } from "./virustotal.mjs";
 import { createManagementFixtures, homeTenant } from "./management.mjs";
@@ -82,6 +83,8 @@ const caseFixtures = createCaseFixtures((scanID, source, index) => {
 });
 const detectionFixtures = createDetectionFixtures(endpoint, findings, sourceScan);
 const managementFixtures = createManagementFixtures(endpoint, scope => caseFixtures.snapshot(scope, "", 0), (scope,home) => detectionFixtures.snapshot(scope,home));
+const browserSessions = new Map();
+const browserPassword = 'Fixture-signin-only-2026!';
 
 async function readJSON(request) {
   try {
@@ -95,13 +98,38 @@ async function readJSON(request) {
 
 createServer(async (request, response) => {
   const { pathname, searchParams } = new URL(request.url, "http://127.0.0.1");
-  const send = (status, data) => {
-    response.writeHead(status, { "Content-Type": "application/json", "Cache-Control": "no-store" });
+  const send = (status, data, headers = {}) => {
+    response.writeHead(status, { "Content-Type": "application/json", "Cache-Control": "no-store", ...headers });
     response.end(JSON.stringify(data));
   };
   if (pathname === "/healthz") return send(200, { status: "ok" });
-
-  const rawAuthorization = request.headers.authorization;
+  const cookie = (request.headers.cookie ?? '').split(';').map(value=>value.trim()).find(value=>value.startsWith('pg_browser_session='))?.slice('pg_browser_session='.length);
+  const browserSession = browserSessions.get(cookie);
+  const activeSession = browserSession && browserSession.expires_at > Date.now() ? browserSession : undefined;
+  const cookieHeader = value => `pg_browser_session=${value}; Path=/; HttpOnly; SameSite=Strict; Max-Age=${value ? 28800 : 0}`;
+  const validOrigin = request.headers.origin === `http://127.0.0.1:${Number(process.env.DASHBOARD_FIXTURE_PORT ?? 3415)+1}`;
+  if (pathname === '/api/auth/login' && request.method === 'POST') {
+    if(!validOrigin) return send(403,{detail:'Invalid browser request.'});
+    const body=await readJSON(request);
+    const account=/^(platform|admin|analyst|viewer)-([a-f0-9-]+)$/.exec(body?.username ?? '');
+    if(!account||body.password!==browserPassword)return send(401,{detail:'Username or password is incorrect.'});
+    const id=randomBytes(32).toString('base64url'),csrf=randomBytes(32).toString('base64url'),expires_at=Date.now()+28800000;
+    if(cookie)browserSessions.delete(cookie);
+    browserSessions.set(id,{token:`dashboard-${account[1]}-${account[2]}`,csrf,expires_at});
+    return send(200,{authenticated:true,csrf_token:csrf,expires_at:new Date(expires_at).toISOString()},{'Set-Cookie':cookieHeader(id)});
+  }
+  if(pathname==='/api/auth/session'){
+    if(!activeSession)return send(401,{detail:'Sign in to continue.'});
+    return send(200,{authenticated:true,csrf_token:activeSession.csrf,expires_at:new Date(activeSession.expires_at).toISOString()});
+  }
+  if(pathname==='/api/auth/logout'&&request.method==='POST'){
+    if(!validOrigin||(activeSession&&request.headers['x-csrf-token']!==activeSession.csrf))return send(403,{detail:'Invalid browser request.'});
+    if(cookie)browserSessions.delete(cookie);
+    return send(200,{authenticated:false},{'Set-Cookie':cookieHeader('')});
+  }
+  const rawAuthorization = request.headers.authorization ?? (activeSession ? `Bearer ${activeSession.token}` : undefined);
+  if(!request.headers.authorization && activeSession && !['GET','HEAD','OPTIONS'].includes(request.method) &&
+     (!validOrigin||request.headers['x-csrf-token']!==activeSession.csrf))return send(403,{detail:'Invalid browser request.'});
   const credentials = /^Bearer dashboard-(platform|admin|analyst|viewer)-([a-f0-9-]+)$/.exec(rawAuthorization ?? "");
   if (!credentials) return send(401, { detail: "A fixture token is required" });
   const platform = credentials[1] === "platform";

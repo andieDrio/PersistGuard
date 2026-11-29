@@ -6,6 +6,33 @@ Technical Architecture v1.0 | Multi-Endpoint Malware Persistence Detection Platf
 
 ## Loop Instruction for Project Updates
 
+Owner-approved authentication refinement (2026-11-29): replace manual browser
+bearer-token connection with normal sign-in and a persistent server-side session.
+API Integration owns external providers only. The browser receives an opaque
+HttpOnly cookie; tokens/credentials never enter localStorage or sessionStorage.
+Encrypted, bounded-lifetime session files and separately provisioned credentials
+live in an operator-protected authentication directory outside Git, using an
+independent stable encryption key. This is a single-deployment shared-local-disk
+session store, not a distributed identity service. Existing PostgreSQL users,
+issuer/subject bindings, active status, role/platform grant and verified tenant
+selection remain authoritative on every request. Preserve bearer authentication
+for existing non-browser API clients. Mutations authenticated by cookie require
+an exact configured Origin and a session-bound CSRF token. Logout deletes the
+server session; password replacement/revocation invalidates existing sessions.
+Refresh/restart restores a valid session without manual API connection. A signed
+out browser sees sign-in rather than sample tenant data. No new dependency,
+PostgreSQL migration, tenant/platform override or sidebar entry is introduced.
+Owner selected username/password sign-in. Usernames bind to existing accounts
+through operator provisioning without changing tenant data tables. Email remains
+contact/recovery/communications metadata, not the sign-in identifier. Email
+delivery/reset links require a separately configured mail workflow; this change
+provides operator password reset/revocation without claiming mail delivery.
+Acceptance: 149/149 backend and 101/101 browser tests passed, with no skips or
+targeted connection/deprecation warnings. Existing schema remains at 0024 with
+no Alembic drift. Four live role/account sessions passed, including refresh,
+logout, verified tenant selection and Super Admin session survival across API
+restart. See [setup, evidence and limitations](docs/BROWSER_AUTHENTICATION.md).
+
 Owner-approved refinement (2026-11-28): use Philippine Standard Time (PST,
 `Asia/Manila`, UTC+08:00) throughout displayed dates and scheduling inputs;
 database/transport instants remain timezone-aware. Endpoint search filters the
