@@ -17,6 +17,7 @@ from persistguard.models import AlertEvaluation, DetectionAlert, Endpoint, Indic
 from persistguard.ioc_matching import build_ioc_index
 from persistguard.scan_schedules import scheduler_lifespan
 from persistguard.database import database_lifecycle
+from persistguard.readiness import Readiness, worker_health
 
 logger = logging.getLogger(__name__)
 router = APIRouter(tags=['Alerts'])
@@ -85,13 +86,17 @@ def process_alerts(engine, limit=20):
             session.add(AuditEvent(organization_id=job.organization_id,actor_id=UUID(int=0),action='alerts.generated',status_code=201,target_id=alert.id))
 
 
-async def run_alerts(database_url,stop):
+async def run_alerts(database_url,stop,health=None):
     while not stop.is_set():
         try:
             await asyncio.to_thread(process_alerts,identity_engine(database_url))
+            if health:
+                health.completed(True)
         except (SQLAlchemyError, ValueError, KeyError, TypeError):
             # No raw scan, indicator, or credential is logged.
             logger.warning('Automatic alert processing unavailable; retrying')
+            if health:
+                health.completed(False)
         try:
             await asyncio.wait_for(stop.wait(),timeout=5)
         except TimeoutError:
@@ -100,19 +105,31 @@ async def run_alerts(database_url,stop):
 
 @asynccontextmanager
 async def application_lifespan(app):
+    runtime = Readiness() if app is not None else None
+    if runtime:
+        app.state.readiness = runtime
     with database_lifecycle.lifespan():
-        async with scheduler_lifespan(app):
-            database_url = os.getenv('PERSISTGUARD_DATABASE_URL')
-            if not database_url:
-                yield
-                return
-            stop = asyncio.Event()
-            task = asyncio.create_task(run_alerts(database_url,stop))
-            try:
-                yield
-            finally:
-                stop.set()
-                await task
+        try:
+            async with scheduler_lifespan(app):
+                database_url = os.getenv('PERSISTGUARD_DATABASE_URL')
+                if not database_url:
+                    yield
+                    return
+                stop = asyncio.Event()
+                health = worker_health(app, "alerts")
+                task = asyncio.create_task(run_alerts(database_url,stop,health) if health else run_alerts(database_url,stop))
+                if health:
+                    health.task = task
+                try:
+                    yield
+                finally:
+                    if runtime:
+                        runtime.draining = True
+                    stop.set()
+                    await task
+        finally:
+            if runtime:
+                await runtime.close()
 
 
 def summary(row):

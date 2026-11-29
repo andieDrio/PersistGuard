@@ -39,6 +39,14 @@ func TestGatewayChecksTLSAndRegisteredCredential(t *testing.T) {
 		}
 		t.Cleanup(func() { reader.Close() })
 	}
+	// This fixture creates and removes rows; never run it against a live database.
+	for _, target := range []*sql.DB{db, reader} {
+		var database, user string
+		var superuser bool
+		if err := target.QueryRow(`SELECT current_database(), current_user, rolsuper FROM pg_roles WHERE rolname = current_user`).Scan(&database, &user, &superuser); err != nil || database != "persistguard_regression" || user != "persistguard_regression" || superuser {
+			t.Fatal("gateway test requires the dedicated non-superuser regression database")
+		}
+	}
 
 	ca, caKey := testCA(t, "PersistGuard gateway test CA")
 	otherCA, otherKey := testCA(t, "Untrusted gateway test CA")
@@ -306,6 +314,24 @@ func TestGatewayChecksTLSAndRegisteredCredential(t *testing.T) {
 	receipt := upload(ownJob, report, http.StatusOK)
 	if !strings.Contains(receipt, `"status":"partial"`) || upload(ownJob, report, http.StatusOK) != receipt {
 		t.Fatal("upload retry did not preserve the original receipt")
+	}
+	// Restart a fresh gateway over the same isolated database and device keys.
+	// A retry after losing the original response must retain the saved receipt.
+	server.Close()
+	server = httptest.NewUnstartedServer(gatewayHandler(reader, nil))
+	server.TLS = config.Clone()
+	server.StartTLS()
+	t.Cleanup(server.Close)
+	url = server.URL + "/api/agent/identity"
+	heartbeatURL = server.URL + "/api/agent/heartbeat"
+	assertStatus(device, http.StatusOK)
+	nextSeen = assertHeartbeat(device, http.StatusOK)
+	if !nextSeen.After(lastSeen) {
+		t.Fatal("heartbeat did not advance after gateway restart")
+	}
+	lastSeen = nextSeen
+	if upload(ownJob, report, http.StatusOK) != receipt {
+		t.Fatal("upload replay after restart changed the original receipt")
 	}
 	upload(ownJob, strings.Replace(report, "fixture unavailable", "different result", 1), http.StatusConflict)
 	poll(http.StatusNoContent)

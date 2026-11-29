@@ -1,5 +1,6 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import { Search, ShieldAlert, X } from "lucide-react";
 import { readAPI } from "./api";
 import { activityTime } from "./session-controls";
@@ -95,7 +96,10 @@ export function AlertsWorkspace({ token }: { token: string }) {
       <p className="section-note muted-help">{data.last_evaluated_at ? `Last scan evaluated ${activityTime(data.last_evaluated_at)}.` : "Waiting for scan evaluation."} Alerts preserve the rules and evidence at evaluation time; later rule/IOC changes apply to future scans.</p>
       {(offset > 0 || data.total > data.page_size) && <footer className="pagination"><span>{data.alerts.length ? offset + 1 : 0}–{offset + data.alerts.length} of {data.total}</span><div><button className="button" disabled={!offset} onClick={() => setOffset(offset - data.page_size)}>Previous alerts</button><button className="button" disabled={offset + data.page_size >= data.total} onClick={() => setOffset(offset + data.page_size)}>Next alerts</button></div></footer>}</>}
     </section>}
-    {settings && <SuppressionSettings token={token} close={() => { setSettings(false); window.requestAnimationFrame(() => settingsTrigger.current?.focus()); }} />}
+    {settings && <SuppressionSettings token={token} close={() => {
+      flushSync(() => setSettings(false));
+      settingsTrigger.current?.focus();
+    }} />}
     {selected && <AlertEvidenceDialog token={token} id={selected} close={() => { setSelected(undefined); trigger.current?.focus(); }} />}
   </main>;
 }

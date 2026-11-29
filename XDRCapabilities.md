@@ -481,3 +481,17 @@ Coverage Expansion. No new hardening/detection behavior or validation is claimed
 by this documentation-only proposal. The first proposed detection candidate is
 controlled Scheduled Tasks telemetry for the existing T1053.005 Partial gap;
 scope and observable evidence require a separate review after hardening.
+
+### Production resilience Stage A (2026-11-29)
+
+The owner approved Stage A: bounded readiness, server-authorized operator build
+diagnostics and per-connection database deadlines. This adds no telemetry or
+ATT&CK coverage. Prior detection and suppression evidence stays immutable.
+See [actual Stage A verification and limitations](docs/PRODUCTION_RESILIENCE_STAGE_A.md);
+Stage B remains in progress. The owner authorized continued work; Stage C has
+[preliminary synthetic restore evidence](docs/PRODUCTION_RESILIENCE_STAGE_C.md),
+and Detection Coverage Expansion remains to be implemented and verified.
+Stage A dedicated backend 23/23, full backend 172/172, and full browser 103/103
+passed with no skips/failures or targeted backend warnings. These validate
+resilience mechanisms and existing access/evidence boundaries, not new detection
+coverage, sustained production load or a live network recovery/restore drill.

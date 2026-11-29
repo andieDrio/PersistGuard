@@ -176,6 +176,9 @@ python -m uvicorn persistguard.api:app
 ```
 
 Open `http://127.0.0.1:8000/healthz` to check that the process is running.
+`/readyz` separately reports required database/authentication-store/worker readiness.
+Server-verified Super Admin diagnostics are at `/api/operations/readiness`.
+See [Stage A configuration, verification and deployment limits](docs/PRODUCTION_RESILIENCE_STAGE_A.md).
 Interactive API documentation is at `http://127.0.0.1:8000/docs`.
 
 ## Run the scan history dashboard

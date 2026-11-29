@@ -12,10 +12,10 @@ from cryptography.hazmat.primitives.serialization import load_pem_public_key
 from fastapi import Depends, Header, HTTPException, Request
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlalchemy import select
-from sqlalchemy.exc import ArgumentError, OperationalError
+from sqlalchemy.exc import ArgumentError, OperationalError, InterfaceError, TimeoutError as PoolTimeoutError
 from sqlalchemy.orm import Session
 
-from persistguard.database import identity_engine
+from persistguard.database import identity_engine, DatabaseConfigurationError
 from persistguard.models import Organization, User
 
 
@@ -111,14 +111,15 @@ def verified_identity(
 
 def database_session() -> Iterator[Session]:
     database_url = os.getenv("PERSISTGUARD_DATABASE_URL")
-    unavailable = HTTPException(status_code=503, detail="Identity database unavailable")
+    unavailable = HTTPException(status_code=503, detail="Database temporarily unavailable. Retry the request.",
+                                headers={"Retry-After": "5", "Cache-Control": "no-store"})
     if not database_url:
         raise unavailable
 
     try:
         with Session(identity_engine(database_url)) as session:
             yield session
-    except (ArgumentError, OperationalError) as error:
+    except (ArgumentError, OperationalError, InterfaceError, PoolTimeoutError, DatabaseConfigurationError) as error:
         raise unavailable from error
 
 

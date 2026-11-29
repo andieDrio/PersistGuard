@@ -1,9 +1,49 @@
 """Process-local engine ownership. Dispose only after consumers have stopped."""
 import atexit
 from contextlib import contextmanager
+from dataclasses import dataclass
+import os
 from threading import RLock
 
 from sqlalchemy import Engine, create_engine
+from sqlalchemy.engine import make_url
+
+
+class DatabaseConfigurationError(ValueError):
+    pass
+
+
+def bounded_integer(name, default, minimum, maximum):
+    value = os.getenv(name, str(default))
+    if len(value) > 6 or not value.isascii() or not value.isdecimal() or not minimum <= int(value) <= maximum:
+        raise DatabaseConfigurationError("Invalid resilience configuration: " + name)
+    return int(value)
+
+
+@dataclass(frozen=True)
+class DatabaseDeadlines:
+    connect_seconds: int = 5
+    pool_seconds: int = 5
+    lock_ms: int = 5000
+    statement_ms: int = 15000
+
+    @classmethod
+    def configured(cls):
+        result = cls(
+            bounded_integer("PERSISTGUARD_DB_CONNECT_SECONDS", 5, 2, 30),
+            bounded_integer("PERSISTGUARD_DB_POOL_SECONDS", 5, 1, 30),
+            bounded_integer("PERSISTGUARD_DB_LOCK_MS", 5000, 50, 30000),
+            bounded_integer("PERSISTGUARD_DB_STATEMENT_MS", 15000, 100, 120000),
+        )
+        if result.lock_ms >= result.statement_ms:
+            raise DatabaseConfigurationError("Database lock deadline must be below statement deadline")
+        return result
+
+    def engine_options(self, existing_options=""):
+        return {"pool_timeout": self.pool_seconds, "connect_args": {
+            "connect_timeout": self.connect_seconds,
+            "options": f"{existing_options} -c lock_timeout={self.lock_ms} -c statement_timeout={self.statement_ms}".strip(),
+        }}
 
 
 class DatabaseLifecycle:
@@ -15,7 +55,15 @@ class DatabaseLifecycle:
     def engine(self, database_url: str) -> Engine:
         with self._lock:
             if database_url not in self._engines:
-                self._engines[database_url] = create_engine(database_url, pool_pre_ping=True)
+                # Preserve generic SQLite lifecycle fixtures. Runtime PostgreSQL
+                # deadlines are connection-local, never ALTER ROLE/DATABASE.
+                options = {}
+                if str(database_url).startswith("postgresql"):
+                    existing = make_url(database_url).query.get("options", "")
+                    if not isinstance(existing, str):
+                        raise DatabaseConfigurationError("Database options must be a single value")
+                    options = DatabaseDeadlines.configured().engine_options(existing)
+                self._engines[database_url] = create_engine(database_url, pool_pre_ping=True, **options)
             return self._engines[database_url]
 
     def dispose(self) -> None:

@@ -15,6 +15,7 @@ from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
 from persistguard.audit import commit_audit_event
+from persistguard.database import DatabaseConfigurationError
 from persistguard.auth import AuthenticatedUser, database_session, identity_engine, linked_account, local_identity
 from persistguard.models import AuditEvent, Endpoint, Organization, ScanJob, ScanSchedule, ScanScheduleRun, User
 from persistguard.scan_queue import ScanRequest, eligible_scan_endpoint, lock_scan_endpoint, open_scan_job
@@ -254,12 +255,16 @@ def process_due_schedules(engine: Engine, limit: int = 25) -> None:
                                         outcome=schedule.last_outcome))
 
 
-async def run_scheduler(database_url: str, stop: asyncio.Event) -> None:
+async def run_scheduler(database_url: str, stop: asyncio.Event, health=None) -> None:
     while not stop.is_set():
         try:
             await asyncio.to_thread(process_due_schedules, identity_engine(database_url))
-        except SQLAlchemyError:
+            if health:
+                health.completed(True)
+        except (SQLAlchemyError, DatabaseConfigurationError):
             logger.warning("Recurring scan scheduler could not process the queue")
+            if health:
+                health.completed(False)
         try:
             await asyncio.wait_for(stop.wait(), timeout=30)
         except TimeoutError:
@@ -274,7 +279,11 @@ async def scheduler_lifespan(app: FastAPI):
         return
 
     stop = asyncio.Event()
-    task = asyncio.create_task(run_scheduler(database_url, stop))
+    from persistguard.readiness import worker_health
+    health = worker_health(app, "scheduler")
+    task = asyncio.create_task(run_scheduler(database_url, stop, health))
+    if health:
+        health.task = task
     try:
         yield
     finally:

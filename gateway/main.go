@@ -13,6 +13,8 @@ import (
 	"log"
 	"net/http"
 	"os"
+	"os/signal"
+	"syscall"
 	"time"
 
 	_ "github.com/jackc/pgx/v5/stdlib"
@@ -192,5 +194,40 @@ func main() {
 		WriteTimeout:      10 * time.Second,
 		IdleTimeout:       30 * time.Second,
 	}
-	log.Fatal(server.ListenAndServeTLS(serverCert, serverKey))
+	stop, stopSignals := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stopSignals()
+	if err := serveUntilStopped(stop, server, func() error { return server.ListenAndServeTLS(serverCert, serverKey) }, 30*time.Second); err != nil {
+		db.Close()
+		log.Fatal("gateway stopped with an error")
+	}
+}
+
+// Wait for active handlers before returning so the caller does not close their DB.
+func serveUntilStopped(stop context.Context, server *http.Server, serve func() error, budget time.Duration) error {
+	result := make(chan error, 1)
+	go func() { result <- serve() }()
+	var serveErr error
+	serveFinished := false
+	select {
+	case serveErr = <-result:
+		serveFinished = true
+	case <-stop.Done():
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), budget)
+	err := server.Shutdown(ctx)
+	cancel()
+	if errors.Is(err, context.DeadlineExceeded) {
+		log.Print("gateway drain exceeded its budget; waiting for active requests")
+		err = server.Shutdown(context.Background())
+	}
+	if !serveFinished {
+		serveErr = <-result
+	}
+	if err != nil {
+		return err
+	}
+	if !errors.Is(serveErr, http.ErrServerClosed) {
+		return serveErr
+	}
+	return nil
 }

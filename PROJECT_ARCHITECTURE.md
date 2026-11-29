@@ -6,12 +6,24 @@ Technical Architecture v1.0 | Multi-Endpoint Malware Persistence Detection Platf
 
 ## Loop Instruction for Project Updates
 
-Next milestone proposal (2026-11-29): the owner accepted username/password login
-and requested Production Resilience Hardening for approval, with Detection
-Coverage Expansion afterward. [The bounded proposal](docs/PRODUCTION_RESILIENCE_HARDENING.md)
-covers readiness/build identity, database failure deadlines, graceful recovery
-and an isolated synthetic restore drill. Implementation awaits approval; this
-documentation update does not change runtime behavior or authorize rollout.
+Current resilience milestone (2026-11-29): the owner approved Stage A and later
+authorized Stage B of
+[Production Resilience Hardening](docs/PRODUCTION_RESILIENCE_HARDENING.md),
+with Detection Coverage Expansion afterward. Stage A preserves liveness, adds bounded
+readiness and server-authorized operator diagnostics, and configures per-connection
+database deadlines through the existing lifecycle. Readiness probes use one
+in-flight check per API process; timing out a response must not spawn unlimited
+abandoned synchronous probes. Database transactions are never automatically
+replayed. Stage B is in progress. The owner authorized continued work including
+Stage C; its synthetic restore has [preliminary evidence](docs/PRODUCTION_RESILIENCE_STAGE_C.md),
+but is not yet fully accepted. Production rollout remains a separate decision.
+See [Stage B progress and recovery runbook](docs/PRODUCTION_RESILIENCE_STAGE_B.md).
+See [implementation, actual acceptance and operational limits](docs/PRODUCTION_RESILIENCE_STAGE_A.md).
+Stage A acceptance: dedicated backend 23/23; full backend 172/172 in 121.416s;
+browser 103/103 in 58.4s; no skips/failures or targeted backend warnings.
+Compileall, pip check, TypeScript/build and Alembic head/no-drift checks passed.
+The existing live host remains on the accepted login build pending controlled
+deployment review; this increment does not claim production rollout validation.
 
 Owner-approved authentication refinement (2026-11-29): replace manual browser
 bearer-token connection with normal sign-in and a persistent server-side session.

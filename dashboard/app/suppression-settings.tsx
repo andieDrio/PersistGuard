@@ -50,15 +50,23 @@ export function SuppressionSettings({ token, close }: { token: string; close: ()
       }
     } finally { submitting.current = false; if (!request.signal.aborted) setBusy(false); }
   }
+  function dismiss() {
+    pending.current?.abort();
+    dialog.current?.close();
+    close();
+  }
   const editable = Boolean(policy?.can_manage) && !loading && !busy && !conflict;
-  return <dialog ref={dialog} className="indicator-dialog" aria-labelledby="suppression-title" onClose={close} onKeyDown={event => {
+  return <dialog ref={dialog} className="indicator-dialog" aria-labelledby="suppression-title" onCancel={event => {
+    event.preventDefault();
+    dismiss();
+  }} onKeyDown={event => {
     if (event.key !== "Tab") return;
     const controls = Array.from(event.currentTarget.querySelectorAll<HTMLElement>("button:not(:disabled), input:not(:disabled), [tabindex='0']"));
     const first = controls[0], last = controls[controls.length - 1];
     if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last?.focus(); }
     else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first?.focus(); }
   }}>
-    <div className="dialog-title"><h2 id="suppression-title">Suppression settings</h2><button className="button icon-button" aria-label="Close suppression settings" onClick={() => dialog.current?.close()}><X size={18} /></button></div>
+    <div className="dialog-title"><h2 id="suppression-title">Suppression settings</h2><button className="button icon-button" aria-label="Close suppression settings" onClick={dismiss}><X size={18} /></button></div>
     <p>Unchanged, noncritical detections share a fixed cooldown window. Default: 24 hours. Critical and changed evidence still generate alerts.</p>
     {loading && <p role="status">Loading suppression settings…</p>}
     {error && <p className="api-error" role="alert">{error}</p>}

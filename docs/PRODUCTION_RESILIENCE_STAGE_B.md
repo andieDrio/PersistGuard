@@ -1,0 +1,154 @@
+# Production resilience Stage B — work in progress
+
+The owner authorized Stage B and subsequent work. Stage B is not yet accepted or
+deployed; [Stage C preliminary evidence](PRODUCTION_RESILIENCE_STAGE_C.md) is
+recorded separately. Production rollout remains a separate decision.
+
+The gateway now handles termination or listener failure by draining HTTP
+requests before closing its database pool. A 30-second drain budget triggers a warning; the process
+continues waiting if a request is still active rather than closing a pool in
+use. An external supervisor may still forcibly terminate the process, so this
+is not a guarantee of bounded shutdown. Gateway startup errors remain failures.
+The API already awaits its alert and scheduler workers before engine disposal.
+
+Local gateway tests passed for an active request exceeding the drain budget,
+startup and listener failure with an active request, and a stopped/restarted loopback listener. The PostgreSQL-backed
+gateway test passed on a fresh isolated loopback cluster, including identity,
+heartbeat and identical upload replay after restarting the test gateway. The
+first run exposed an outdated heartbeat timestamp assertion in the test; after
+updating the expected timestamp, the integration rerun passed with no skips.
+
+The guarded backend runner verified both non-superuser regression identities,
+then passed 177/177 tests in 56.101s, including the three Stage B tests. Those
+tests show worker threads and an in-flight readiness probe complete before pool
+disposal, and terminate only a test-owned PostgreSQL connection to verify
+rollback and recovery. SUP21–SUP24 passed 4/4 in 3.589s; compilation, pip check,
+Alembic head and no-drift checks passed. The disposable clusters were stopped and
+removed. These tests do not establish a live agent or production recovery
+result; no VM watcher was interrupted.
+
+The next proposed exercise is documented in the [controlled drill plan](STAGE_B_CONTROLLED_DRILL_PLAN.md).
+It requires a separately identified test candidate and target-specific approval;
+no deployment has been performed by preparing that plan.
+
+Gateway `go test -v ./...` passed with the database integration enabled; the
+expected negative TLS cases logged rejected handshakes. Agent `go test ./...`
+passed in 4.822s outside the sandbox after the sandboxed run could not access
+user DPAPI and test Registry fixtures. Dashboard TypeScript checking passed.
+The full dashboard regression passed 103/103 in 1.4 minutes outside the sandbox,
+including its production build and the existing browser outage, retry, session,
+and tenant-isolation checks. Two earlier sandbox runs did not return a final
+summary and were interrupted; they are not counted as passes. Node printed
+color-environment notices during setup.
+
+An additional supervised API-process experiment used the previously verified
+source candidate, a fresh loopback-only PostgreSQL cluster on port 62368, and
+an API process on port 62369. The test verified database/user
+`persistguard_regression` as non-superuser, applied the schema and generated a
+synthetic authentication key. A test harness started the API, waited for
+readiness, and requested graceful stop via its private stdin control; the process
+exited successfully and no connections with the test application name remained.
+The harness restarted it and observed readiness. Stopping only the disposable
+database caused readiness HTTP 503; starting it again recovered readiness. The
+observed stop was 0.359 seconds and recovery after database start was 0.094
+seconds. These are fixture timings, not production guarantees. The process,
+database and synthetic files were removed after the test.
+
+This exercised a real API process and a test-only harness, not a configured
+production supervisor, Windows service control, gateway process, browser session
+or enrolled agent. No backoff policy, real heartbeat, production database or
+live VM was exercised. Stage B remains incomplete until the relevant remaining
+checks in the controlled drill plan are verified on an identified test candidate.
+
+The gateway candidate binary was subsequently exercised as a separate real
+Windows process with a synthetic CA, client certificate and registered test
+endpoint in a new disposable PostgreSQL cluster. The test controller delivered
+Ctrl-Break to the process's own console group. Shutdown exited successfully in
+0.062 seconds and left zero gateway-named database connections. After restart,
+the same synthetic mTLS identity authenticated and heartbeat advanced. Stopping
+only the test database made heartbeat return 503; after database restart, identity
+and heartbeat recovered. The successful run used gateway port 51332 and database
+port 51331; its temporary cluster, certificates and files were removed. The
+initial attempt failed because the test controller was still attached to its own
+console; detaching before attaching to the test process corrected the controller.
+No gateway code change was required. This does not establish a Windows Service
+Control Manager stop, a configured production supervisor/backoff, a real agent,
+or production recovery timing.
+
+## Supervisor and recovery runbook
+
+Use this guidance only for an independently configured isolated candidate or a
+deployment separately approved for a maintenance window. Record the candidate
+build and prior working build, configuration, and rollback procedure first.
+The gateway is a console process; this change does not add Windows Service
+Control Manager integration. A supervisor must use a stop mechanism actually
+delivered to the process (for a console session, Ctrl+C), and must not assume a
+Windows service stop sends a Unix signal.
+
+1. Start the intended PostgreSQL instance and verify its identity and schema.
+   Keep existing protected session keys, agent CA, TLS keys, database settings,
+   and endpoint identity unchanged. Start the API and wait for `/readyz` to
+   report ready before directing dashboard traffic to it. Start the gateway
+   using its established TLS and database configuration, then the dashboard
+   and existing agent watcher. Do not issue new enrollment credentials merely
+   to restart a component.
+2. For automatic recovery, configure the chosen supervisor with bounded retry
+   delay and a maximum retry count, alerting an operator when exhausted. A
+   suggested starting policy is 1, 2, 4, 8, then 16 seconds, at most five
+   attempts; these numbers are operational guidance, not measured guarantees.
+   Reset the count only after sustained healthy operation. Avoid concurrent
+   restart attempts or repeated writes on a failed request.
+3. On shutdown, remove the instance from traffic, request graceful stop and
+   allow API workers/probes and gateway requests to drain. The gateway logs a
+   warning after 30 seconds and still waits. The API can also wait beyond its
+   response budgets for synchronous work. A supervisor kill deadline can
+   interrupt work; record it and investigate a stalled drain before any forced
+   termination. Never manually dispose an in-use pool. A rolled-back or
+   uncertain write must be checked for its result before operator resubmission.
+4. If a candidate remains unready, inspect sanitized service logs and the
+   authorized operator diagnostics. Verify database and authentication-store
+   access and worker status; do not copy connection strings, tokens, or keys to
+   tickets. Restore the recorded previous build and its compatible configuration
+   under the deployment's rollback procedure if the candidate does not recover.
+   Do not replace stable keys or roll back schema without a separately reviewed
+   compatible recovery plan. Recheck readiness, agent heartbeat and a synthetic
+   scan receipt on the intended candidate before restoring traffic.
+
+After the candidate is already running, these read-only PowerShell checks use
+the operator's verified URL. Substitute the actual trusted HTTPS origin for a
+remote deployment; do not disable certificate validation.
+
+```powershell
+$pgCandidateBase = 'http://127.0.0.1:8000'
+Invoke-RestMethod "$pgCandidateBase/healthz" -TimeoutSec 7
+Invoke-RestMethod "$pgCandidateBase/readyz" -TimeoutSec 7
+```
+
+Expected: `status : ok` and `status : ready`. A 503 from readiness means the
+candidate is not ready; a 404 can mean an older build. These commands do not
+restart a service or prove heartbeat or upload recovery. For a separate test
+endpoint, follow [Windows integration testing](WINDOWS_AGENT_INTEGRATION_TESTING.md)
+to confirm identity, a fresh heartbeat and a scan receipt.
+
+## Running the remaining regression checks
+
+The operator must supply both database URLs privately to the guarded acceptance
+runner. It verifies both database/user identities and superuser status before
+any regression test. Do not use a live database or paste URLs in chat.
+
+```powershell
+Set-Location 'C:\Users\APM\Desktop\PersistGuard\backend'
+$pgCompatPython = Join-Path $env:LOCALAPPDATA 'PersistGuard\venv-compat\Scripts\python.exe'
+& $pgCompatPython .\run_phase2_acceptance.py
+```
+
+Expected: both identities verified as non-superuser `persistguard_regression`,
+the actual suite count and schema checks pass without skips, and `Acceptance
+completed`. The runner prompts privately for missing URLs. Gateway integration
+additionally needs a PostgreSQL driver-compatible URL in
+`PERSISTGUARD_GATEWAY_TEST_DATABASE_URL`; its test verifies the target identity
+before creating rows. Provision this only for the same isolated database and
+run from `gateway` with `go test -v ./...`. Expected: the gateway integration
+test passes rather than skips, including restart, heartbeat and replay checks.
+Do not print the URL. These tests create uniquely scoped fixture data and clean
+it up; they do not change the running live host.

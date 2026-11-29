@@ -1,7 +1,7 @@
 # Production Resilience Hardening — proposal for owner approval
 
 Prepared 2026-11-29 against `8de4a033f792767d72bb3554018b2380b95973ce`.
-Status: **proposed; implementation and operational drills await owner approval**.
+Status: **Stages A–C authorized on 2026-11-29; production rollout remains separate**.
 The owner accepted normal login and deferred other additional improvements.
 Detection Coverage Expansion follows this milestone.
 
@@ -94,9 +94,9 @@ No manual commands or service changes are required to review this proposal.
 
 ## Approval choices and following milestone
 
-Recommended: approve stages A–C as this bounded milestone, implemented and
-verified in order. Alternatively approve stage A first and review its results
-before recovery/restore work. This document does not authorize production rollout.
+The owner chose Stage A first. Review its implementation and acceptance before
+authorizing Stage B recovery work or Stage C restoration. This document does not
+authorize production rollout.
 
 After hardening acceptance, prepare Detection Coverage Expansion for separate
 approval using [the capability catalog](../XDRCapabilities.md). First candidate:
@@ -108,6 +108,8 @@ other improvements remain deferred.
 
 ## Results for this proposal
 
-Documentation-only preparation. No hardening implementation, new regression run,
-fault injection, backup/restore, service restart or database change was performed.
-The previous accepted application/test baseline remains the starting point.
+The initial proposal was documentation-only. The owner subsequently approved
+Stage A. See [Stage A implementation, evidence and limits](PRODUCTION_RESILIENCE_STAGE_A.md).
+Stage B is in progress; see [the recovery runbook and results](PRODUCTION_RESILIENCE_STAGE_B.md).
+Stage C synthetic restore work has begun; see [preliminary evidence](PRODUCTION_RESILIENCE_STAGE_C.md).
+Production rollout remains a separate decision.
