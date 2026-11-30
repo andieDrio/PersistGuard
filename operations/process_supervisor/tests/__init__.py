@@ -1,1 +1,1 @@
-package tests
+"""PersistGuard process supervisor test package."""
