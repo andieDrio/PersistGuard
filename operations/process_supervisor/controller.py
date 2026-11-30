@@ -120,9 +120,16 @@ class ProcessController:
 
                 try:
                     self.process = self.spawn()
-                except Exception:
-                    logger.warning("Process startup failed")
-                    self.process = None
+                except Exception as error:
+                    owned_process = getattr(error, "process", None)
+                    if owned_process is not None:
+                        # Startup input failed after process creation. Adopt the
+                        # still-owned child and drain it before releasing control.
+                        self.process = owned_process
+                        self.stop.set()
+                    else:
+                        logger.warning("Process startup failed")
+                        self.process = None
 
                 if self.process is not None:
                     while not self.stop.is_set():

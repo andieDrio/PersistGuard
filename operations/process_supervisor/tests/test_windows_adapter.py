@@ -4,14 +4,17 @@ import signal
 import subprocess
 import sys
 import io
+import threading
 import unittest
 
 from pathlib import Path
 from unittest.mock import Mock, patch
 
 from operations.process_supervisor.windows_adapter import (
+    OwnedProcessStartError,
     WindowsProcessAdapter,
 )
+from operations.process_supervisor.controller import ProcessController
 
 
 class WindowsAdapterTests(unittest.TestCase):
@@ -67,12 +70,31 @@ class WindowsAdapterTests(unittest.TestCase):
         def fail(_stream):
             raise OSError("synthetic transfer failure")
         adapter = self.adapter(stdin_writer=fail)
-        with self.assertRaises(OSError):
+        with self.assertRaises(OwnedProcessStartError):
             adapter.spawn()
         self.assertFalse(adapter.owned_process_exited())
         with self.assertRaises(RuntimeError):
             adapter.spawn()
         self.assertTrue(self.child.stdin.closed)
+
+    def test_controller_drains_owned_child_after_password_transfer_failure(self):
+        self.child.stdin = io.BytesIO()
+        self.child.poll.side_effect = [None, 0]
+        def fail(_stream):
+            raise OSError("synthetic transfer failure")
+        adapter = self.adapter(stdin_writer=fail)
+        controller = ProcessController(
+            spawn=adapter.spawn,
+            check_health=lambda _process: False,
+            request_stop=adapter.request_stop,
+            stop=threading.Event(),
+            poll_interval=0.01,
+        )
+        self.assertEqual(controller.run(), "stopped")
+        self.child.send_signal.assert_called_once_with(signal.CTRL_BREAK_EVENT)
+        self.child.kill.assert_not_called()
+        self.child.terminate.assert_not_called()
+        self.assertTrue(adapter.owned_process_exited())
 
     def test_duplicate_spawn_rejected(self):
         adapter = self.adapter()

@@ -96,17 +96,22 @@ func TestShortcutParserReadsWindowsGeneratedFixtureWithoutTargetAccess(t *testin
 	}
 	// COM is used only to create an interoperability fixture outside Startup.
 	// Remove the inert target before collection to prove it need not be accessed.
-	script := `$shell = New-Object -ComObject WScript.Shell; $link = $shell.CreateShortcut($env:PERSISTGUARD_SHORTCUT_FIXTURE); $link.TargetPath = $env:PERSISTGUARD_SHORTCUT_TARGET; $link.Arguments = '--fixture-only'; $link.WorkingDirectory = [IO.Path]::GetDirectoryName($env:PERSISTGUARD_SHORTCUT_TARGET); $link.Save()`
+	script := `$shell = New-Object -ComObject WScript.Shell; $link = $shell.CreateShortcut($env:PERSISTGUARD_SHORTCUT_FIXTURE); $link.TargetPath = $env:PERSISTGUARD_SHORTCUT_TARGET; $link.Arguments = '--fixture-only'; $link.WorkingDirectory = [IO.Path]::GetDirectoryName($env:PERSISTGUARD_SHORTCUT_TARGET); $link.Save(); Write-Output $link.TargetPath`
 	command := exec.Command("powershell.exe", "-NoProfile", "-NonInteractive", "-Command", script)
 	command.Env = append(os.Environ(), "PERSISTGUARD_SHORTCUT_FIXTURE="+path, "PERSISTGUARD_SHORTCUT_TARGET="+target)
-	if output, err := command.CombinedOutput(); err != nil {
+	output, err := command.CombinedOutput()
+	if err != nil {
 		t.Fatalf("create Windows fixture: %v: %s", err, output)
+	}
+	storedTarget := strings.TrimSpace(string(output))
+	if storedTarget == "" {
+		t.Fatal("Windows Shell Link fixture did not report its stored target")
 	}
 	if err := os.Remove(target); err != nil {
 		t.Fatal(err)
 	}
 	result := newShortcutReader().read(context.Background(), path)
-	if result.Status != "parsed" || result.TargetPath != target || result.Arguments != "--fixture-only" || result.WorkingDirectory != dir {
+	if result.Status != "parsed" || result.TargetPath != storedTarget || result.Arguments != "--fixture-only" || result.WorkingDirectory != dir {
 		t.Fatalf("Windows-generated stored fields were not preserved: %+v", result)
 	}
 }

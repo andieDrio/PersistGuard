@@ -8,6 +8,14 @@ import threading
 from pathlib import Path
 
 
+class OwnedProcessStartError(RuntimeError):
+    """Child was created, but private startup input could not be delivered."""
+
+    def __init__(self, process):
+        super().__init__("Owned child startup input failed")
+        self.process = process
+
+
 class WindowsProcessAdapter:
     def __init__(self, command, cwd, *, env=None, stdin_writer=None):
         if os.name != "nt":
@@ -79,6 +87,8 @@ class WindowsProcessAdapter:
             if self.stdin_writer is not None:
                 try:
                     self.stdin_writer(self._child.stdin)
+                except Exception:
+                    raise OwnedProcessStartError(self._child) from None
                 finally:
                     self._child.stdin.close()
             return self._child
