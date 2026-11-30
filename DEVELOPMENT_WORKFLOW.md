@@ -1,0 +1,38 @@
+# PersistGuard Development Workflow
+
+## 1. Establish context
+- Confirm current `main` commit and working-tree/repository state.
+- Read `AGENTS.md`, `CONSTRAINTS.md`, and relevant existing baseline documents.
+- Inspect actual source, tests, package manifests, lockfiles, CI workflow, and prior failure evidence. Do not rely on stale notes when current source can be checked.
+
+## 2. Plan
+- State scope, assumptions, trust boundaries, affected components, acceptance criteria, and prohibited operations.
+- Identify the applicable `.agents/skills/*/SKILL.md` instructions.
+- Classify the task as defect, feature, refactor, environment/configuration, documentation, or operational work.
+
+## 3. Reproduce and implement
+- For behavioral changes, write a focused regression test first and establish the failing condition.
+- Distinguish source defects from test-harness defects, environment/configuration failures, dependency/toolchain issues, and architecture gaps.
+- Implement the smallest complete fix. Do not alter unrelated code or relax security controls.
+
+## 4. Verify
+- Run the focused test first, then the component suite, then relevant cross-component checks.
+- For database tests, verify the exact disposable target, role, and privileges before connecting.
+- Do not run production migrations, database maintenance, or service lifecycle actions without separate explicit authorization.
+- Record exact commands and relevant output. Record failures, skips, warnings, and environment limitations.
+
+## 5. Review and commit
+- Inspect the complete diff and ensure baseline documents, secrets, and unrelated files are untouched.
+- Verify no tests were weakened or removed and no unsupported success claim is made.
+- Commit directly to `main`; no branches, PRs, force pushes, or history rewriting.
+- Verify the resulting commit and CI status. A pushed change with pending CI is not fully validated.
+
+## 6. Failure lifecycle
+1. Capture exact failure and command.
+2. Reproduce in a safe isolated environment.
+3. Classify the failure and identify the responsible boundary.
+4. Apply the relevant debugging and TDD skills.
+5. Fix and add a regression test.
+6. Run focused and full relevant regression.
+7. Update `engineering/FAILURE_REGISTER.md` with evidence and disposition.
+8. If root cause or safe reproduction is uncertain, leave the issue open and escalate rather than guessing.
