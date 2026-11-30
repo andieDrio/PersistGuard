@@ -9,7 +9,7 @@ from pathlib import Path
 
 
 class WindowsProcessAdapter:
-    def __init__(self, command, cwd, *, env=None):
+    def __init__(self, command, cwd, *, env=None, stdin_writer=None):
         if os.name != "nt":
             raise RuntimeError("Windows platform required")
 
@@ -48,6 +48,9 @@ class WindowsProcessAdapter:
 
         self.cwd = str(directory.resolve())
         self.env = None if env is None else dict(env)
+        if stdin_writer is not None and not callable(stdin_writer):
+            raise ValueError("Invalid stdin writer")
+        self.stdin_writer = stdin_writer
 
         self._lock = threading.Lock()
         self._child = None
@@ -67,12 +70,17 @@ class WindowsProcessAdapter:
                 cwd=self.cwd,
                 env=self.env,
                 shell=False,
-                stdin=subprocess.DEVNULL,
+                stdin=(subprocess.PIPE if self.stdin_writer else subprocess.DEVNULL),
                 creationflags=(
                     subprocess.CREATE_NEW_PROCESS_GROUP
                 ),
             )
 
+            if self.stdin_writer is not None:
+                try:
+                    self.stdin_writer(self._child.stdin)
+                finally:
+                    self._child.stdin.close()
             return self._child
 
     def owned_process_exited(self):

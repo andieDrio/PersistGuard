@@ -26,6 +26,7 @@ from cryptography.hazmat.primitives.asymmetric import rsa
 from sqlalchemy.engine import make_url
 
 from .api_launcher import build_api_config
+from .secret_transfer import read_password
 from .candidate_environment import (
     CANDIDATE_API_HOST,
     CANDIDATE_API_PORT,
@@ -553,19 +554,28 @@ def main(argv=None):
         required=True,
     )
 
-    parser.parse_args(argv)
+    parser.add_argument(
+        "--supervisor-stdin",
+        action="store_true",
+        help=argparse.SUPPRESS,
+    )
+
+    args = parser.parse_args(argv)
 
     try:
         # Never fall back to echoed password input.
-        with warnings.catch_warnings():
-            warnings.simplefilter(
-                "error",
-                getpass.GetPassWarning,
-            )
+        if args.supervisor_stdin:
+            password = read_password(sys.stdin.buffer)
+        else:
+            with warnings.catch_warnings():
+                warnings.simplefilter(
+                    "error",
+                    getpass.GetPassWarning,
+                )
 
-            password = getpass.getpass(
-                "Candidate PostgreSQL password: "
-            )
+                password = getpass.getpass(
+                    "Candidate PostgreSQL password: "
+                )
 
         run_candidate(
             candidate_only=True,

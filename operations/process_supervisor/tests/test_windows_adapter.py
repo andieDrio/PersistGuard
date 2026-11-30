@@ -3,6 +3,7 @@
 import signal
 import subprocess
 import sys
+import io
 import unittest
 
 from pathlib import Path
@@ -50,6 +51,28 @@ class WindowsAdapterTests(unittest.TestCase):
             options["creationflags"],
             subprocess.CREATE_NEW_PROCESS_GROUP,
         )
+
+    def test_private_pipe_writer_is_closed(self):
+        stream = io.BytesIO()
+        self.child.stdin = stream
+        calls = []
+        adapter = self.adapter(stdin_writer=lambda pipe: calls.append(pipe))
+        adapter.spawn()
+        self.assertEqual(calls, [stream])
+        self.assertTrue(stream.closed)
+        self.assertEqual(self.popen.call_args.kwargs["stdin"], subprocess.PIPE)
+
+    def test_failed_transfer_keeps_child_ownership(self):
+        self.child.stdin = io.BytesIO()
+        def fail(_stream):
+            raise OSError("synthetic transfer failure")
+        adapter = self.adapter(stdin_writer=fail)
+        with self.assertRaises(OSError):
+            adapter.spawn()
+        self.assertFalse(adapter.owned_process_exited())
+        with self.assertRaises(RuntimeError):
+            adapter.spawn()
+        self.assertTrue(self.child.stdin.closed)
 
     def test_duplicate_spawn_rejected(self):
         adapter = self.adapter()

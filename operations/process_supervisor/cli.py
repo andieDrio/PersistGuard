@@ -161,6 +161,11 @@ def run_candidate(args):
         ),
     )
 
+    return supervise_runner(runner)
+
+
+def supervise_runner(runner):
+
     shutdown_requested = False
     relay_finished = threading.Event()
 

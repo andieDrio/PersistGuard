@@ -2,10 +2,12 @@
 
 import subprocess
 import sys
+import sysconfig
 import tempfile
 import threading
 import time
 import unittest
+import socket
 
 from pathlib import Path
 
@@ -22,6 +24,9 @@ from operations.process_supervisor.singleton import (
 from operations.process_supervisor.windows_adapter import (
     WindowsProcessAdapter,
 )
+from operations.process_supervisor.secret_transfer import write_password
+from operations.process_supervisor.health_probe import HttpReadinessProbe
+from operations.process_supervisor.listener_ownership import owned_listener_ready
 
 
 GRACEFUL_FIXTURE = """
@@ -61,6 +66,74 @@ class WindowsRecoveryTests(unittest.TestCase):
 
         self.ready = self.root / "ready.txt"
         self.stopped = self.root / "stopped.txt"
+
+    def test_actual_private_pipe_transfer(self):
+        marker = self.root / "pipe-result.txt"
+        child = (
+            "import sys; from pathlib import Path; "
+            "from operations.process_supervisor.secret_transfer import read_password; "
+            "value=read_password(sys.stdin.buffer); "
+            "Path(sys.argv[1]).write_text('ok' if value=='synthetic-only' else 'bad')"
+        )
+        adapter = WindowsProcessAdapter(
+            [sys.executable, "-c", child, str(marker)], self.cwd,
+            stdin_writer=lambda stream: write_password(stream, "synthetic-only"),
+        )
+        process = adapter.spawn()
+        self.assertEqual(process.wait(timeout=10), 0)
+        self.assertEqual(marker.read_text(), "ok")
+        self.assertTrue(adapter.owned_process_exited())
+
+    def test_supervised_pipe_listener_readiness_and_shutdown(self):
+        with socket.socket() as reservation:
+            reservation.bind(("127.0.0.1", 0))
+            port = reservation.getsockname()[1]
+        code = r'''
+import os, signal, sys, threading
+from http.server import BaseHTTPRequestHandler, HTTPServer
+from pathlib import Path
+from operations.process_supervisor.secret_transfer import read_password
+assert read_password(sys.stdin.buffer) == "synthetic-only"
+marker=Path(sys.argv[2])
+if not marker.exists():
+    marker.write_text("first attempt")
+    os._exit(19)
+class Handler(BaseHTTPRequestHandler):
+    def do_GET(self):
+        body=b'{"status":"ready"}'
+        self.send_response(200); self.send_header("Content-Length",str(len(body))); self.end_headers(); self.wfile.write(body)
+    def log_message(self,*args): pass
+server=HTTPServer(("127.0.0.1",int(sys.argv[1])),Handler)
+signal.signal(signal.SIGBREAK, lambda *_: threading.Thread(target=server.shutdown).start())
+server.serve_forever(poll_interval=0.05)
+server.server_close()
+'''
+        probe = HttpReadinessProbe("127.0.0.1", port)
+        runner = SupervisorRunner(
+            component="pipe-fixture", lock_directory=str(self.root),
+            command=[getattr(sys, "_base_executable", sys.executable), "-c",
+                     "import site,sys; p=sys.argv.pop(1); site.addsitedir(p); "
+                     "sys.path.remove(p); sys.path.insert(0,p); exec(sys.argv.pop(1))",
+                     sysconfig.get_paths()["purelib"], code, str(port),
+                     str(self.root / "restart-marker.txt")], cwd=self.cwd,
+            stdin_writer=lambda stream: write_password(stream, "synthetic-only"),
+            check_health=lambda process: owned_listener_ready(process, probe, port=port),
+            policy=ProcessRestartPolicy(initial_delay=0.05, max_delay=0.1),
+            poll_interval=0.05,
+        )
+        outcome = []
+        thread = threading.Thread(target=lambda: outcome.append(runner.run()))
+        thread.start()
+        try:
+            self.wait_until(lambda: runner.controller.state == "healthy")
+        finally:
+            runner.request_shutdown()
+            thread.join(timeout=10)
+        self.assertFalse(thread.is_alive())
+        self.assertEqual(outcome, ["stopped"])
+        self.assertEqual(runner.controller.budget.restart_count, 1)
+        self.assertTrue(runner.adapter.owned_process_exited())
+        self.assertFalse((self.root / "pipe-fixture.recovery").exists())
 
     def wait_until(self, condition, timeout=8):
         deadline = time.monotonic() + timeout

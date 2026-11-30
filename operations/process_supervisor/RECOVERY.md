@@ -69,6 +69,16 @@ Lock directories must be restricted to authorized operators.
 All launches of the same component must use the same
 canonical ownership directory and component identifier.
 
+For an independently provisioned Stage B candidate only, the interactive entry
+point is `python -m operations.process_supervisor.candidate_supervisor --candidate-only`.
+It validates the fixed candidate paths and storage ACLs before taking the lock,
+asks for the database password without echo, and transfers it over a private
+child stdin pipe on each start. The password is not placed in arguments, the
+child environment, or a file by the supervisor. The child repeats its guards.
+The password remains in the supervisor process's memory while it is running;
+Python strings cannot be reliably erased. Protect the operator account and
+process. No automatic launch or production service installation is included.
+
 The current adapter verifies the directly owned subprocess,
 not arbitrary descendant process trees.
 

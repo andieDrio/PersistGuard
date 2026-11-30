@@ -28,6 +28,11 @@ The candidate supervisor CLI treats readiness as healthy only when the
 supervised process owns the IPv4 loopback listener before and after the probe.
 Unverifiable or foreign ownership remains unready and never authorizes a
 process termination. Candidate supervision is not production deployment.
+The candidate-only supervisor validates the fixed candidate storage layout and
+ACLs, then transfers an operator-entered database password to each launcher via
+a bounded private stdin pipe. The launcher repeats its own guards. The password
+remains in supervisor memory for restarts and is not a command-line argument or
+an inherited environment value. This does not authorize a live deployment.
 See [implementation, actual acceptance and operational limits](docs/PRODUCTION_RESILIENCE_STAGE_A.md).
 Stage A acceptance: dedicated backend 23/23; full backend 172/172 in 121.416s;
 browser 103/103 in 58.4s; no skips/failures or targeted backend warnings.

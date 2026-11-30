@@ -102,6 +102,26 @@ verified for them. On 2026-11-30, 104 candidate security tests and the final
 targeted CLI suite passed 18/18. These tests do not establish deployment-supervisor
 acceptance.
 
+Candidate launcher/supervisor wiring now uses the bounded private stdin protocol
+for the operator-entered database password on every child start. The supervisor
+checks candidate layout and ACLs before creating its lock, sanitizes the child
+environment, verifies listener ownership and restarts the child under its
+existing budget. On Windows the base interpreter is launched directly with the
+configured virtual-environment site packages, so its owned PID can own the
+listener. The password remains in supervisor memory for restarts; Python strings
+cannot be reliably erased. Failed transfer retains unresolved child ownership
+and the recovery marker if exit cannot be confirmed.
+
+On 2026-11-30, the final 109 candidate/security tests passed, including the
+standalone bootstrap test; the targeted supervisor integration set passed 5/5.
+The 133-test supervisor suite passed, including a synthetic Windows child that
+restarted, received the private pipe again, became ready on its owned listener,
+and shut down gracefully. One initial integration test exposed Windows venv
+launcher PID indirection; the direct-interpreter fix passed on rerun. The guarded
+launcher has not yet been started under the integrated supervisor against a
+fully provisioned candidate database; these results do not establish live
+candidate or production acceptance.
+
 ## Supervisor and recovery runbook
 
 Use this guidance only for an independently configured isolated candidate or a

@@ -21,6 +21,7 @@ class SupervisorRunner:
         cwd,
         check_health,
         env=None,
+        stdin_writer=None,
         policy=None,
         poll_interval=1.0,
     ):
@@ -40,6 +41,7 @@ class SupervisorRunner:
             command,
             cwd,
             env=env,
+            stdin_writer=stdin_writer,
         )
 
         self.controller = ProcessController(
