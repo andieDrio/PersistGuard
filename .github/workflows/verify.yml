@@ -45,7 +45,9 @@ jobs:
         env:
           PERSISTGUARD_DATABASE_URL: postgresql+psycopg://persistguard_regression:persistguard_regression_ci_only@localhost:5432/persistguard_regression
         run: PYTHONPATH=backend alembic -c backend/alembic.ini upgrade head
-      - name: Run backend regression suite
+      - name: Run backend regression suite against isolated non-superuser database
+        env:
+          PERSISTGUARD_DATABASE_URL: postgresql+psycopg://persistguard_regression:persistguard_regression_ci_only@localhost:5432/persistguard_regression
         run: PYTHONPATH=backend python -m unittest discover -s backend/tests -v
 
   supervisor:
