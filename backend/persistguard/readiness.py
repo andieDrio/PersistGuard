@@ -1,5 +1,6 @@
 """Bounded, single-flight readiness with server-authorized operator diagnostics."""
 import asyncio
+import logging
 from dataclasses import dataclass
 import os
 import re
@@ -15,8 +16,11 @@ from persistguard.auth import AuthenticatedUser, local_identity
 from persistguard.browser_sessions import BrowserSessions, allowed_origin
 from persistguard.database import DatabaseDeadlines, bounded_integer, identity_engine
 
+from persistguard.worker_supervisor import WorkerSupervisor
+
 router = APIRouter(tags=["Operations"])
 SCHEMA_REVISION = "0024_alert_suppression"
+logger = logging.getLogger(__name__)
 
 
 @dataclass
@@ -24,14 +28,23 @@ class WorkerHealth:
     task: asyncio.Task | None = None
     successful: bool = False
     completed_at: float = 0
+    supervisor: WorkerSupervisor | None = None
+    stop: asyncio.Event | None = None
 
     def completed(self, successful):
         self.successful = successful
         self.completed_at = time.monotonic()
+        if self.supervisor is not None:
+            self.supervisor.completed(successful)
 
     def status(self, stale_seconds):
         if self.task is None or self.task.done():
             return "stopped"
+        if self.supervisor is not None:
+            if self.supervisor.state in (
+                "restarting", "exhausted"
+            ):
+                return self.supervisor.state
         if not self.completed_at:
             return "starting"
         if not self.successful:
@@ -44,6 +57,31 @@ def worker_health(app, name):
     if runtime is None:
         return None
     return runtime.workers.setdefault(name, WorkerHealth())
+
+
+def start_supervised_worker(
+    name, worker, stop, health, max_healthy_gap_seconds
+):
+    if health.task is not None and not health.task.done():
+        raise RuntimeError("Background worker already registered")
+
+    async def run_generation():
+        health.successful = False
+        health.completed_at = 0
+        await worker()
+
+    supervisor = WorkerSupervisor(
+        name,
+        run_generation,
+        stop,
+        max_healthy_gap_seconds=max_healthy_gap_seconds,
+    )
+
+    health.supervisor = supervisor
+    health.stop = stop
+    task = asyncio.create_task(supervisor.run())
+    health.task = task
+    return task
 
 
 def check_dependencies():
@@ -86,33 +124,148 @@ class Readiness:
         self.stale_seconds = bounded_integer("PERSISTGUARD_WORKER_STALE_SECONDS", 600, 30, 3600)
         self.workers: dict[str, WorkerHealth] = {}
         self.draining = False
+        self.shutdown_warning_seconds = bounded_integer(
+            "PERSISTGUARD_SHUTDOWN_WARNING_SECONDS",
+            30, 1, 300,
+        )
+        self._shutdown_warning_emitted = False
+        self._drain_started_at = None
         self.probe = None
+        self.cache_ttl = bounded_integer(
+            "PERSISTGUARD_READY_CACHE_SECONDS",
+            2, 0, 5,
+        )
+        self._dependency_cache = None
+        self._dependency_cache_at = 0.0
+
+    def begin_drain(self):
+        if not self.draining:
+            self.draining = True
+
+        if self._drain_started_at is None:
+            self._drain_started_at = time.monotonic()
+
+        for worker in self.workers.values():
+            if worker.stop is not None:
+                worker.stop.set()
+
+    async def wait_for_consumer(self, task):
+        if task is None:
+            return
+
+        if self._drain_started_at is None:
+            self.begin_drain()
+
+        cancellation = None
+
+        while not task.done():
+            try:
+                if not self._shutdown_warning_emitted:
+                    remaining = max(
+                        0,
+                        self.shutdown_warning_seconds
+                        - (
+                            time.monotonic()
+                            - self._drain_started_at
+                        ),
+                    )
+
+                    done, _ = await asyncio.wait(
+                        {task},
+                        timeout=remaining,
+                    )
+
+                    if not done:
+                        self._shutdown_warning_emitted = True
+                        logger.warning(
+                            "Graceful shutdown budget exceeded; "
+                            "waiting for active work"
+                        )
+                else:
+                    await asyncio.shield(task)
+
+            except asyncio.CancelledError as exc:
+                if cancellation is None:
+                    cancellation = exc
+
+            except Exception:
+                if not task.done():
+                    raise
+                break
+
+        if cancellation is not None:
+            if not task.cancelled():
+                task.exception()
+            raise cancellation
+
+        return task.result()
+
+    @staticmethod
+    def _observe_probe_completion(task):
+        if not task.cancelled():
+            task.exception()
+
+    async def _run_dependency_probe(self):
+        result = dict(
+            await asyncio.to_thread(check_dependencies)
+        )
+
+        if not self.draining and self.cache_ttl > 0:
+            self._dependency_cache = dict(result)
+            self._dependency_cache_at = time.monotonic()
+
+        return result
 
     async def snapshot(self):
         if self.draining:
             return {"lifecycle": "draining"}
-        if self.probe is None or self.probe.done():
-            self.probe = asyncio.create_task(asyncio.to_thread(check_dependencies))
-        try:
-            # Cancellation/timeout only ends this waiter. One retained probe
-            # owns its thread until completion, including under repeated polls.
-            result = dict(await asyncio.wait_for(asyncio.shield(self.probe), self.timeout))
-        except TimeoutError:
-            result = {"dependencies": "timeout"}
-        except Exception:
-            result = {"dependencies": "unavailable"}
+
+        if (
+            self.cache_ttl > 0
+            and self._dependency_cache is not None
+            and time.monotonic() - self._dependency_cache_at
+            < self.cache_ttl
+        ):
+            result = dict(self._dependency_cache)
+
+        else:
+            if self.probe is None or self.probe.done():
+                self.probe = asyncio.create_task(
+                    self._run_dependency_probe()
+                )
+                self.probe.add_done_callback(
+                    self._observe_probe_completion
+                )
+
+            try:
+                result = dict(
+                    await asyncio.wait_for(
+                        asyncio.shield(self.probe),
+                        self.timeout,
+                    )
+                )
+            except TimeoutError:
+                result = {"dependencies": "timeout"}
+            except Exception:
+                result = {"dependencies": "unavailable"}
+
         if self.draining:
             return {"lifecycle": "draining"}
+
         for name in ("alerts", "scheduler"):
             worker = self.workers.get(name)
-            result[name] = worker.status(self.stale_seconds) if worker else "stopped"
+            result[name] = (
+                worker.status(self.stale_seconds)
+                if worker else "stopped"
+            )
+
         return result
 
     async def close(self):
-        self.draining = True
+        self.begin_drain()
         if self.probe is not None:
             try:
-                await asyncio.shield(self.probe)
+                await self.wait_for_consumer(self.probe)
             except Exception:
                 pass
 

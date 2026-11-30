@@ -279,13 +279,38 @@ async def scheduler_lifespan(app: FastAPI):
         return
 
     stop = asyncio.Event()
-    from persistguard.readiness import worker_health
+    from persistguard.readiness import (
+        worker_health,
+        start_supervised_worker,
+    )
     health = worker_health(app, "scheduler")
-    task = asyncio.create_task(run_scheduler(database_url, stop, health))
-    if health:
-        health.task = task
+    if health is not None:
+        task = start_supervised_worker(
+            "scheduler",
+            lambda: run_scheduler(database_url, stop, health),
+            stop,
+            health,
+            max_healthy_gap_seconds=90,
+        )
+    else:
+        task = asyncio.create_task(
+            run_scheduler(database_url, stop, health)
+        )
     try:
         yield
     finally:
+        runtime = getattr(
+            getattr(app, "state", None),
+            "readiness",
+            None,
+        )
+
+        if runtime is not None:
+            runtime.begin_drain()
+
         stop.set()
-        await task
+
+        if runtime is not None:
+            await runtime.wait_for_consumer(task)
+        else:
+            await task

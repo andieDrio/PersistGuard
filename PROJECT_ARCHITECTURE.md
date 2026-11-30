@@ -18,6 +18,12 @@ replayed. Stage B is in progress. The owner authorized continued work including
 Stage C; its synthetic restore has [preliminary evidence](docs/PRODUCTION_RESILIENCE_STAGE_C.md),
 but is not yet fully accepted. Production rollout remains a separate decision.
 See [Stage B progress and recovery runbook](docs/PRODUCTION_RESILIENCE_STAGE_B.md).
+The local Stage B worker update supervises the alert and scheduler loops with
+bounded exponential restart attempts, marks exhausted workers unready, and
+drains consumers before disposing database engines. Readiness shares probes and
+caches dependency results for a bounded interval; tenant and role checks remain
+unchanged. The cache can delay observing dependency changes by its configured
+TTL. This is not evidence of deployment or real endpoint recovery.
 See [implementation, actual acceptance and operational limits](docs/PRODUCTION_RESILIENCE_STAGE_A.md).
 Stage A acceptance: dedicated backend 23/23; full backend 172/172 in 121.416s;
 browser 103/103 in 58.4s; no skips/failures or targeted backend warnings.

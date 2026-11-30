@@ -110,6 +110,9 @@ class ReadinessTests(unittest.IsolatedAsyncioTestCase):
         self.assertNotIn("build",result.text)
 
     async def test_a06_required_dependency_failure_returns_503_and_recovers(self):
+        # Verify immediate dependency recovery with caching disabled.
+        # Stage B RESB20 separately verifies cache reuse and expiry.
+        self.runtime.cache_ttl = 0
         for component in ("database","authentication"):
             with patch("persistguard.readiness.check_dependencies", return_value={"database":"ready","authentication":"ready",component:"unavailable"}):
                 result=await self.client.get("/readyz")

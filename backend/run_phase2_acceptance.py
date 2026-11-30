@@ -61,8 +61,8 @@ def main():
             log.flush()
             targeted_warning = re.search(r"(?:ResourceWarning|StarletteDeprecationWarning):|(?:unclosed|closing (?:the )?closed).*connection", result.stdout, re.I)
             skipped = re.search(r"\bskipped[= ]|\.\.\. skipped", result.stdout)
-            # 120 Phase 2 + 29 browser-authentication + 25 Stage A + 3 Stage B cases.
-            expected_count = 4 if name == "SUP21-SUP24" else 177 if name == "Full backend regression" else None
+            # 120 Phase 2 + 29 browser-authentication + 25 Stage A + 23 Stage B cases.
+            expected_count = 4 if name == "SUP21-SUP24" else 197 if name == "Full backend regression" else None
             count_ok = expected_count is None or re.search(rf"Ran {expected_count} tests? in", result.stdout)
             schema_ok = name != "Alembic current" or "0024_alert_suppression (head)" in result.stdout
             if result.returncode or targeted_warning or skipped or not count_ok or not schema_ok:

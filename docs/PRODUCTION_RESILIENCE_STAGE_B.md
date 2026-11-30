@@ -11,6 +11,25 @@ use. An external supervisor may still forcibly terminate the process, so this
 is not a guarantee of bounded shutdown. Gateway startup errors remain failures.
 The API already awaits its alert and scheduler workers before engine disposal.
 
+The subsequent local worker-supervision increment restarts unexpectedly exited
+alert and scheduler loops with at most five exponential-backoff retries; after
+exhaustion readiness reports an unready worker until process restart. The retry
+budget resets only after sustained successful cycles. Shutdown signals both
+workers and waits for them and any retained dependency probe before engine
+disposal; a warning reports an exceeded drain budget. Dependency checks may use
+a cache for two seconds by default (configurable from zero to five seconds), so
+dependency loss and recovery may be observed after that delay. This is separate
+from a deployment supervisor and does not prove production rollout.
+
+On 2026-11-30, the first full regression exposed a duplicate evaluation receipt
+under concurrent workers. The worker now rechecks the receipt after locking the
+scan, using a fresh statement snapshot. A subsequent guarded disposable-database
+run passed **197/197** backend tests in 125.347 seconds, including the concurrent
+alert test, plus **4/4** SUP21–SUP24 in 3.577 seconds. Compileall, pip check,
+Alembic head and no-drift checks passed; no test was skipped and no targeted
+resource/connection warning was detected. Dedicated supervisor and readiness
+tests passed **11/11** and **9/9**, respectively. No live deployment was tested.
+
 Local gateway tests passed for an active request exceeding the drain budget,
 startup and listener failure with an active request, and a stopped/restarted loopback listener. The PostgreSQL-backed
 gateway test passed on a fresh isolated loopback cluster, including identity,

@@ -13,6 +13,13 @@ node_modules/
 *.key
 *.p12
 *.pfx
+*.jwt
+*.dpapi
+*.enc
+backend/.local-auth/
+credentials.json
+secrets.json
+service-account.json
 
 .local-agent-ca/
 

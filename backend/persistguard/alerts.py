@@ -17,7 +17,11 @@ from persistguard.models import AlertEvaluation, DetectionAlert, Endpoint, Indic
 from persistguard.ioc_matching import build_ioc_index
 from persistguard.scan_schedules import scheduler_lifespan
 from persistguard.database import database_lifecycle
-from persistguard.readiness import Readiness, worker_health
+from persistguard.readiness import (
+    Readiness,
+    worker_health,
+    start_supervised_worker,
+)
 
 logger = logging.getLogger(__name__)
 router = APIRouter(tags=['Alerts'])
@@ -41,6 +45,11 @@ def process_alerts(engine, limit=20):
                 .order_by(ScanJob.finished_at,ScanJob.id).limit(1).with_for_update(of=ScanJob,skip_locked=True))
             if job is None:
                 return
+            # The candidate query's READ COMMITTED snapshot can predate a
+            # concurrent worker's commit even after this row lock is acquired.
+            # Recheck with a fresh statement snapshot while holding the lock.
+            if session.get(AlertEvaluation, job.id) is not None:
+                continue
             # Serialize decisions and policy edits within the tenant. Recheck active state.
             organization = session.scalar(select(Organization).where(
                 Organization.id == job.organization_id).with_for_update())
@@ -117,16 +126,29 @@ async def application_lifespan(app):
                     return
                 stop = asyncio.Event()
                 health = worker_health(app, "alerts")
-                task = asyncio.create_task(run_alerts(database_url,stop,health) if health else run_alerts(database_url,stop))
-                if health:
-                    health.task = task
+                if health is not None:
+                    task = start_supervised_worker(
+                        "alerts",
+                        lambda: run_alerts(database_url, stop, health),
+                        stop,
+                        health,
+                        max_healthy_gap_seconds=30,
+                    )
+                else:
+                    task = asyncio.create_task(
+                        run_alerts(database_url, stop)
+                    )
                 try:
                     yield
                 finally:
                     if runtime:
-                        runtime.draining = True
+                        runtime.begin_drain()
                     stop.set()
-                    await task
+
+                    if runtime:
+                        await runtime.wait_for_consumer(task)
+                    else:
+                        await task
         finally:
             if runtime:
                 await runtime.close()
