@@ -11,6 +11,11 @@ The marker is removed only after normal controller completion
 and confirmation that the directly owned process has exited.
 
 Readiness failure alone does not authorize process termination.
+Candidate CLI readiness requires the supervised child to own the exclusive
+`127.0.0.1` listener both before and after the HTTP probe. A different process
+answering on the port is not considered healthy. The current native ownership
+check covers IPv4 loopback only; the CLI rejects other health addresses. Listener
+query failure is unready, not permission to terminate another process.
 
 ## Recovery required
 

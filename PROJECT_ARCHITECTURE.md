@@ -24,6 +24,10 @@ drains consumers before disposing database engines. Readiness shares probes and
 caches dependency results for a bounded interval; tenant and role checks remain
 unchanged. The cache can delay observing dependency changes by its configured
 TTL. This is not evidence of deployment or real endpoint recovery.
+The candidate supervisor CLI treats readiness as healthy only when the
+supervised process owns the IPv4 loopback listener before and after the probe.
+Unverifiable or foreign ownership remains unready and never authorizes a
+process termination. Candidate supervision is not production deployment.
 See [implementation, actual acceptance and operational limits](docs/PRODUCTION_RESILIENCE_STAGE_A.md).
 Stage A acceptance: dedicated backend 23/23; full backend 172/172 in 121.416s;
 browser 103/103 in 58.4s; no skips/failures or targeted backend warnings.

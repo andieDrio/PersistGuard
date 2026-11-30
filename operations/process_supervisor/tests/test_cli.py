@@ -3,7 +3,9 @@
 import contextlib
 import io
 import json
+import os
 import signal
+import socket
 import threading
 import subprocess
 import sys
@@ -156,6 +158,44 @@ class SupervisorCliTests(unittest.TestCase):
         self.assertEqual(
             code, cli.EXIT_CONFIGURATION
         )
+
+    def test_ipv6_loopback_rejected_when_ownership_is_ipv4_only(self):
+        args = self.run_args()
+        index = args.index("--")
+        args[index:index] = ["--health-host", "::1"]
+        with patch.object(cli, "SupervisorRunner") as runner:
+            code, _, _ = self.invoke(args)
+            runner.assert_not_called()
+        self.assertEqual(code, cli.EXIT_CONFIGURATION)
+
+    def test_health_requires_listener_owned_by_child(self):
+        runner = Mock()
+        runner.run.return_value = "stopped"
+        process = Mock()
+        with patch.object(cli, "SupervisorRunner", return_value=runner) as factory, \
+             patch.object(cli, "owned_listener_ready", return_value=False) as ownership:
+            code, _, _ = self.invoke(self.run_args())
+            self.assertEqual(code, cli.EXIT_OK)
+            check = factory.call_args.kwargs["check_health"]
+            self.assertFalse(check(process))
+            self.assertIs(ownership.call_args.args[0], process)
+            self.assertEqual(ownership.call_args.kwargs["port"], 54321)
+            self.assertIsInstance(ownership.call_args.args[1], cli.HttpReadinessProbe)
+
+    def test_foreign_live_listener_is_not_healthy(self):
+        with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as listener:
+            listener.bind(("127.0.0.1", 0))
+            listener.listen(1)
+            args = self.run_args()
+            args[args.index("--health-port") + 1] = str(listener.getsockname()[1])
+            runner = Mock()
+            runner.run.return_value = "stopped"
+            with patch.object(cli, "SupervisorRunner", return_value=runner) as factory:
+                code, _, _ = self.invoke(args)
+                self.assertEqual(code, cli.EXIT_OK)
+                process = Mock(pid=os.getpid() + 1)
+                process.poll.return_value = None
+                self.assertFalse(factory.call_args.kwargs["check_health"](process))
 
     def test_successful_shutdown_exit_code(self):
         runner = Mock()

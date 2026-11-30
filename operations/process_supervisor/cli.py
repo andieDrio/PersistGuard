@@ -8,6 +8,7 @@ import sys
 import threading
 
 from .health_probe import HttpReadinessProbe
+from .listener_ownership import owned_listener_ready
 from .recovery_guard import RecoveryGuard, RecoveryRequired
 from .runner import SupervisorRunner
 from .singleton import SupervisorLock, SupervisorAlreadyRunning
@@ -139,6 +140,11 @@ def run_candidate(args):
     if not command:
         raise ValueError("Child command required")
 
+    # The native ownership check currently verifies IPv4 loopback listeners.
+    # Do not claim ownership for an address it cannot inspect.
+    if args.health_host != "127.0.0.1":
+        raise ValueError("Candidate health requires IPv4 loopback")
+
     probe = HttpReadinessProbe(
         args.health_host,
         args.health_port,
@@ -150,7 +156,9 @@ def run_candidate(args):
         lock_directory=args.lock_directory,
         command=command,
         cwd=args.cwd,
-        check_health=probe,
+        check_health=lambda process: owned_listener_ready(
+            process, probe, port=args.health_port
+        ),
     )
 
     shutdown_requested = False

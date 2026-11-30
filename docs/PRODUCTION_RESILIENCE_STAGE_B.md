@@ -94,6 +94,14 @@ No gateway code change was required. This does not establish a Windows Service
 Control Manager stop, a configured production supervisor/backoff, a real agent,
 or production recovery timing.
 
+The candidate supervisor CLI now checks that its own child owns the IPv4
+loopback listener before and after readiness probing. A foreign or unverifiable
+listener is unready; IPv6 health addresses are rejected until ownership can be
+verified for them. On 2026-11-30, 104 candidate security tests and the final
+129-test supervisor suite passed, including a live foreign-listener check. The
+targeted CLI suite passed 18/18. These tests do not establish deployment-supervisor
+acceptance.
+
 ## Supervisor and recovery runbook
 
 Use this guidance only for an independently configured isolated candidate or a
