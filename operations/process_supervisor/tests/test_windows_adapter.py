@@ -79,7 +79,7 @@ class WindowsAdapterTests(unittest.TestCase):
 
     def test_controller_drains_owned_child_after_password_transfer_failure(self):
         self.child.stdin = io.BytesIO()
-        self.child.poll.side_effect = [None, 0]
+        self.child.poll.side_effect = [None, None, 0]
         def fail(_stream):
             raise OSError("synthetic transfer failure")
         adapter = self.adapter(stdin_writer=fail)
