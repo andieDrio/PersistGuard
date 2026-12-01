@@ -1,7 +1,7 @@
 # Standard UI/UX Guide — Advanced XDR
 
-**Version:** 1.8\
-**Date:** 2026-11-29\
+**Version:** 1.9\
+**Date:** 2026-12-01\
 **Status:** Baseline for GUI development
 
 ## 1. Purpose and Scope
@@ -203,6 +203,7 @@ For every GUI change, confirm:
 | 1.6 | 2026-11-28 | Replace Cases/Findings navigation with automatic Alerts and evidence details; modal IOC/Blocklist CRUD with inferred type, comment, severity | User-directed |
 | 1.7 | 2026-11-28 | System-wide Philippine PST display/scheduling, hostname/IP/MAC search, polished IOC detail/delete cards, locked type textbox, contextual Blocklist form | User-directed |
 | 1.8 | 2026-11-29 | Normal username/password sign-in, persistent sessions, external-only API Integration; preserve server role/tenant authority | User-directed |
+| 1.9 | 2026-12-01 | Global enterprise design system, KPI priority, compact accessible OS filters, endpoint/artifact evidence detail, responsive Alerts controls, and consistent tenant forms/dialogs | User-directed |
 
 
 ## Locked Global Footer
@@ -243,3 +244,49 @@ Super Admin labels come from server-verified platform permission, never client
 claims. External integration keys do not gate core account access. Verify desktop,
 mobile, keyboard, refresh, logout/cross-tab revocation, expiry, CSRF, and stale
 request isolation. Existing authenticated shell/navigation/footer remain fixed.
+
+### Global enterprise GUI system (2026-12-01)
+
+PersistGuard uses one shared visual and interaction system across every web workspace and any future native clients. Platform-specific interaction may follow the host operating system, but visual hierarchy, semantic meaning, evidence structure, access control, and terminology stay consistent. The project-local UI/UX Pro Max skill is a design reference; the PersistGuard baseline and existing brand tokens remain authoritative when generated recommendations conflict.
+
+**Brand and visual language**
+- Preserve the established light analyst workspace: page `#F5F7F5`, surface `#FFFFFF`, ink `#182723`, muted `#53645D`, line `#E1E8E3`, primary deep green `#174F37`.
+- Use Inter / a compatible sans-serif for interface text and a system monospace only for hashes, identifiers, paths, IP/MAC values, and other fixed-width evidence.
+- Do not introduce a new neon palette, decorative gradients, glowing HUD motifs, oversized empty hero space, or gratuitous shadows. Status and severity use restrained semantic colors with text labels.
+- Shared spacing scale: 4, 8, 12, 16, 24, 32px. Use compact 12–16px card/grid gaps for operational dashboards; reserve 24–32px for major page or workflow separation.
+- Use consistent 8–12px surface radii, subtle borders, minimal elevation, 14–16px body text, and 12px minimum secondary labels where feasible.
+
+**Dashboard information priority**
+- The global overview KPI order is fixed: Tenants, Endpoints, Newly Installed Endpoints, Alerts, IOCs.
+- KPI cards should be compact and scannable. A page must not repeat the same dimension in a row of oversized cards when one grouped filter panel can express it.
+- Operating-system inventory is one compact filter group, not six standalone KPI cards. It exposes All, Windows, macOS, Linux, Server, Android, and iOS counts; selection is keyboard operable and visibly announced. Counts use the same tenant/platform scope as the inventory. Server classification must be explicit; Android/iOS inventory counts do not imply platform agent support.
+
+**Alerts and evidence presentation**
+- Separate historical suppression totals from alert queue search/severity/status controls. The historical total is tenant-wide and must not be represented as the current filtered queue count.
+- The alert evidence dialog begins with affected endpoint context: hostname, endpoint ID, OS/version, status, group, IP/MAC addresses, agent version, and last heartbeat when persisted and authorized. Missing values are explicitly labelled Not reported / Not recorded.
+- Each detected artifact presents artifact index, original path, evidence source, severity/score, detection reasons, ATT&CK mapping, fingerprint, and observed hashes when available. Keep source-scan navigation and original immutable evidence visible. Never fabricate hashes, telemetry, artifact execution, or OS support.
+- Endpoint enrichment must be organization-scoped and must not alter the immutable finding snapshot. Evidence dialogs use responsive grids that collapse to a single column on narrow screens.
+
+**Forms, actions, and dialogs**
+- Place a page's primary create action in the page heading/action area, not in an unrelated gap between KPIs and table controls.
+- Form labels sit above their full-width controls. Related inputs share a grid; field groups, help text, validation, and action footer are visually distinct. Never use unexplained empty whitespace to position a field or action.
+- Dialogs have a descriptive title, concise context, visible close/cancel action, predictable primary action, bounded viewport height, scrollable content, focus management, Escape behavior, and focus restoration to the trigger.
+- Destructive tenant/device actions use an explicit confirmation that names the target and consequence. Disabled/busy states must be distinguishable and must not imply success.
+
+**Responsive and cross-platform baseline**
+- Validate at 320, 375/390, 768, 1024, and 1440px. Use responsive grids with minmax(0,1fr), allow labels/chips/actions to wrap, and prevent document-level horizontal overflow.
+- At narrow widths, OS filters and form controls become stacked/two-column compact controls; evidence details become a single column; dialogs fit within the viewport and retain reachable actions.
+- Wide data tables may use a labelled horizontal scroll region; do not shrink evidence text until it is unreadable or silently hide columns containing critical values.
+- Maintain touch targets of at least 40–44px for primary mobile controls, visible focus, keyboard access, semantic labels, and status announcements. Respect `prefers-reduced-motion`, browser zoom, text scaling, and high-contrast settings.
+- Keep the locked sidebar/top navigation and footer specifications below. Content responsiveness must not rewrite navigation branding, role permissions, or footer behavior.
+
+**Reusable implementation requirements**
+- Use shared CSS variables and shared component patterns for cards, badges, buttons, fields, filter groups, dialogs, detail grids, empty/error states, and tables.
+- Every filter with interactive chips/buttons exposes programmatic selected state (`aria-pressed` or equivalent), a clear/reset action, and a meaningful accessible group label.
+- Preserve URL/query semantics and server-provided tenant/role scoping. Client-side filters may narrow the already authorized result set; they must not broaden access or substitute for API authorization.
+- Always represent Loading, Empty, No results, Error, Partial, Stale, Unavailable, and Permission denied states distinctly when applicable.
+- Page-specific overrides may refine a pattern but cannot contradict this global contract without an approved versioned change.
+
+**Canonical design references**
+- [PersistGuard UI/UX Master design system](design-system/enterprise-cybersecurity-xdr-soc-dashboard-analyst-workstation-react-next-js/MASTER.md)
+- [UI/UX Pro Max project-local skill](.agents/skills/ui-ux-pro-max/SKILL.md)

@@ -99,12 +99,13 @@ test("Platform Admin performs tenant CRUD with archive protection and real overv
 
 test("platform endpoint filters and tenant switching show company provenance", async ({ page }) => {
   await connect(page, "platform", "/#endpoints");
+  const osFilters = page.getByRole("group", { name: "Filter endpoints by operating system" });
   for (const platform of ["Windows", "macOS", "Linux", "Server", "Android", "iOS"]) {
-    await expect(page.getByText(platform, { exact: true })).toBeVisible();
+    await expect(osFilters.getByRole("button", { name: new RegExp(platform) })).toBeVisible();
   }
-  await expect(page.locator(".stat").filter({ hasText: "Windows" }).locator("strong")).toHaveText("1");
+  await expect(osFilters.getByRole("button", { name: /Windows/ })).toContainText("1");
   await page.getByLabel("Filter endpoints by tenant", { exact: true }).selectOption("all");
-  await expect(page.locator(".stat").filter({ hasText: "Windows" }).locator("strong")).toHaveText("2");
+  await expect(osFilters.getByRole("button", { name: /Windows/ })).toContainText("2");
   const table = page.getByRole("region", { name: "Enrolled endpoints" });
   await expect(table.getByText("Regression fixture", { exact: true })).toBeVisible();
   await expect(table.getByText("Second company device", { exact: true })).toBeVisible();
@@ -251,7 +252,8 @@ test("workspace layout keeps cards and sections visually separated at desktop an
   const stats = page.locator(".stats").first();
   await expect(stats).toBeVisible();
   const desktopSpacing = await stats.evaluate(element => Number.parseFloat(getComputedStyle(element).columnGap));
-  expect(desktopSpacing).toBeGreaterThanOrEqual(18);
+  expect(desktopSpacing).toBeGreaterThanOrEqual(12);
+  expect(desktopSpacing).toBeLessThanOrEqual(16);
 
   await page.setViewportSize({ width: 390, height: 844 });
   const mobileLayout = await page.locator(".workspace").evaluate(element => ({
@@ -260,5 +262,45 @@ test("workspace layout keeps cards and sections visually separated at desktop an
   }));
   expect(mobileLayout.contentWidth).toBeLessThanOrEqual(mobileLayout.viewportWidth);
   const mobileSpacing = await stats.evaluate(element => Number.parseFloat(getComputedStyle(element).rowGap));
-  expect(mobileSpacing).toBeGreaterThanOrEqual(16);
+  expect(mobileSpacing).toBeGreaterThanOrEqual(12);
+  expect(mobileSpacing).toBeLessThanOrEqual(16);
+});
+
+test("endpoint inventory exposes one compact accessible OS filter and applies it without changing tenant scope", async ({ page }) => {
+  await page.route("**/pg-api/workspace?section=endpoints**", async route => route.fulfill({ json: {
+    tenant: { name: "Regression tenant", count: 1 }, can_manage: true,
+    endpoint_counts: { total: 3, new_installed: 1, connected: 2, disconnected: 1 },
+    os_counts: { windows: 1, macos: 0, linux: 1, server: 1, android: 0, ios: 0 },
+    endpoint_scoped_counts: { total: 3, new_installed: 1, connected: 2, disconnected: 1 },
+    endpoints: [
+      { id: "11111111-1111-4111-8111-111111111111", hostname: "WIN-OPS", os_family: "windows", tenant_name: "Regression tenant", group_name: null, ip_addresses: [], mac_addresses: [], last_seen: null, created_at: "2026-12-01T00:00:00Z", status: "approved", connected: true },
+      { id: "22222222-2222-4222-8222-222222222222", hostname: "LINUX-OPS", os_family: "linux", tenant_name: "Regression tenant", group_name: null, ip_addresses: [], mac_addresses: [], last_seen: null, created_at: "2026-12-01T00:00:00Z", status: "approved", connected: true },
+      { id: "33333333-3333-4333-8333-333333333333", hostname: "DB-SRV", os_family: "server", tenant_name: "Regression tenant", group_name: null, ip_addresses: [], mac_addresses: [], last_seen: null, created_at: "2026-12-01T00:00:00Z", status: "approved", connected: false },
+    ],
+  } }));
+  await connect(page, "platform", "/#endpoints");
+  const osFilter = page.getByRole("group", { name: "Filter endpoints by operating system" });
+  await expect(osFilter).toBeVisible();
+  await expect(osFilter.getByRole("button")).toHaveCount(7);
+  await expect(page.getByRole("heading", { name: "Windows", exact: true })).toHaveCount(0);
+  await osFilter.getByRole("button", { name: /Linux/ }).click();
+  await expect(osFilter.getByRole("button", { name: /Linux/ })).toHaveAttribute("aria-pressed", "true");
+  await expect(page.getByRole("row").filter({ hasText: "LINUX-OPS" })).toBeVisible();
+  await expect(page.getByRole("row").filter({ hasText: "WIN-OPS" })).toHaveCount(0);
+  await expect(page.getByRole("row").filter({ hasText: "DB-SRV" })).toHaveCount(0);
+  await osFilter.getByRole("button", { name: /All operating systems/ }).click();
+  await expect(page.getByRole("row").filter({ hasText: "WIN-OPS" })).toBeVisible();
+});
+
+test("alerts keep suppression history separate from queue filters and preserve readable responsive controls", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await connect(page, "viewer", "/#alerts");
+  await expect(page.getByLabel("Tenant-wide historical suppression total")).toBeVisible();
+  const filters = page.getByRole("group", { name: "Alert filters" });
+  await expect(filters).toBeVisible();
+  await expect(filters.getByLabel("Search alerts by endpoint")).toBeVisible();
+  await expect(filters.getByLabel("Alert severity")).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+  const gap = await filters.evaluate(element => Number.parseFloat(getComputedStyle(element).rowGap));
+  expect(gap).toBeGreaterThanOrEqual(8);
 });

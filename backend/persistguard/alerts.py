@@ -279,7 +279,27 @@ def get_alert(alert_id:UUID,user:Reader,session:DB,response:Response):
     if row is None:
         raise HTTPException(404,'Alert not found')
     response.headers['Cache-Control']='no-store'
-    return {**summary(row),'evidence':row.evidence,'can_manage':user.role in ('admin','analyst')}
+    endpoint = session.execute(select(Endpoint, TenantGroup.name.label('group_name'))
+        .outerjoin(TenantGroup, and_(TenantGroup.id == Endpoint.group_id,
+                                     TenantGroup.organization_id == Endpoint.organization_id))
+        .where(Endpoint.id == row.endpoint_id,
+               Endpoint.organization_id == user.organization_id)).first()
+    endpoint_data = None
+    if endpoint is not None:
+        device, group_name = endpoint
+        endpoint_data = {
+            'id': str(device.id),
+            'hostname': device.hostname,
+            'os_family': device.os_family,
+            'os_version': device.os_version,
+            'agent_version': device.agent_version,
+            'status': device.status,
+            'last_seen': device.last_seen,
+            'ip_addresses': device.ip_addresses,
+            'mac_addresses': device.mac_addresses,
+            'group_name': group_name,
+        }
+    return {**summary(row),'endpoint':endpoint_data,'evidence':row.evidence,'can_manage':user.role in ('admin','analyst')}
 
 
 class Triage(BaseModel):

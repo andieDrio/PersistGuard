@@ -115,13 +115,12 @@ export function TenantManagement({ token, switchTenant }: { token: string; switc
     return () => request.abort();
   }, [token, groupTenant, groupRevision]);
   const rows = data?.tenants.filter(row => [row.name, row.id, row.status].join(" ").toLowerCase().includes(query.trim().toLowerCase())) ?? [];
-  return <main id="tenant"><div className="heading"><div><h1>Tenant</h1><p>{data?.can_manage ? "Manage customer companies and their access." : "Your organization"}</p></div></div>
+  return <main id="tenant"><div className="heading"><div><h1>Tenant</h1><p>{data?.can_manage ? "Manage customer companies and their access." : "Your organization"}</p></div>{data?.can_manage && <div className="heading-actions"><button className="button primary create-tenant-action" disabled={busy} onClick={() => { setCreatedTenant(null); setCreateOpen(true); }}>Create tenant</button></div>}</div>
     {!token ? <p className="panel section-note">Connect the API to view your tenant.</p> : <>
       <div className="stats"><div className="stat panel"><span>Number of Tenants</span><strong>{data?.tenants.length ?? "—"}</strong></div></div>
       {error && <p className="api-error" role="alert">{error}</p>}{notice && <p role="status" className="action-notice">{notice}</p>}
       {error && !data && <button className="button" onClick={() => setRevision(value => value + 1)}>Retry tenants</button>}
       {!data && !error && <p className="panel section-note" role="status">Loading tenants...</p>}
-      {data?.can_manage && <button className="button primary" disabled={busy} onClick={() => { setCreatedTenant(null); setCreateOpen(true); }}>Create tenant</button>}
       {editing && <form className="panel workspace-form" onSubmit={edit} aria-label="Edit tenant"><label>Tenant name<input name="name" defaultValue={editing.name} required maxLength={160} disabled={busy} autoFocus /></label>
         <label>Category<select name="category" defaultValue={editing.category} disabled={busy}><option value="public">Public</option><option value="private">Private</option></select></label>
         <button className="button primary" disabled={busy}>Save tenant</button><button className="button" type="button" disabled={busy} onClick={() => setEditing(null)}>Cancel tenant edit</button></form>}

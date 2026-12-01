@@ -53,6 +53,7 @@ export function WorkspaceSection({ section, token, switchTenant }: { section: Se
   const [revision, setRevision] = useState(0);
   const [tenantFilter, setTenantFilter] = useState("current");
   const [endpointQuery, setEndpointQuery] = useState("");
+  const [osFilter, setOsFilter] = useState("all");
   const requestKey = `${section}:${offset}:${tenantFilter}:${endpointQuery}`;
   const [detectionView, setDetectionView] = useState<"rules" | "coverage">("rules");
 
@@ -83,6 +84,7 @@ export function WorkspaceSection({ section, token, switchTenant }: { section: Se
   }, [section, token, offset, hasData, revision, tenantFilter, endpointQuery, requestKey]);
 
   const endpoints = snapshot?.endpoint_counts;
+  const filteredEndpoints = snapshot?.endpoints?.filter(endpoint => osFilter === "all" || endpoint.os_family.toLowerCase() === osFilter) ?? [];
   const listTotal = endpoints?.total ?? 0;
 
   if (section === "tenant") return <TenantManagement token={token} switchTenant={switchTenant} />;
@@ -94,11 +96,11 @@ export function WorkspaceSection({ section, token, switchTenant }: { section: Se
     <div className="heading"><div><h1>{heading}</h1></div></div>
     {section === "dashboard" && token && <p className="workspace-scope">{snapshot?.overview_scope === "platform" ? "Platform overview · All authorized companies" : snapshot?.tenant.name}</p>}
     {section === "dashboard" && <StatCards cards={[
-      { label: "Total Number of Endpoints", value: endpoints?.total, icon: Monitor, tone: "ink", href: "#endpoints" },
-      { label: "Total Alerts", value: snapshot?.alert_counts && Object.values(snapshot.alert_counts).reduce((sum, count) => sum + count, 0), icon: ShieldAlert, tone: "blue", href: "#alerts" },
       { label: "Total Number of Tenants", value: snapshot?.tenant.count, icon: Building2, tone: "green", href: "#tenant", caption: snapshot?.new_tenants !== undefined ? `${snapshot.new_tenants} created in the last 24 hours` : undefined },
-      { label: "Number of IOCs", value: snapshot?.indicator_count, icon: Fingerprint, tone: "amber", href: "#iocs" },
+      { label: "Total Number of Endpoints", value: endpoints?.total, icon: Monitor, tone: "ink", href: "#endpoints" },
       { label: "Newly enrolled endpoints", value: endpoints?.new_installed, icon: Plus, tone: "blue", caption: "Enrolled in the last 24 hours", href: "#endpoints" },
+      { label: "Total Alerts", value: snapshot?.alert_counts && Object.values(snapshot.alert_counts).reduce((sum, count) => sum + count, 0), icon: ShieldAlert, tone: "blue", href: "#alerts" },
+      { label: "Number of IOCs", value: snapshot?.indicator_count, icon: Fingerprint, tone: "amber", href: "#iocs" },
     ]} />}
     {section === "endpoints" && <StatCards cards={[
       { label: "Total Number of Endpoints", value: endpoints?.total, icon: Monitor, tone: "ink" },
@@ -106,14 +108,23 @@ export function WorkspaceSection({ section, token, switchTenant }: { section: Se
       { label: "Connected", value: endpoints?.connected, icon: Activity, tone: "green", caption: "Heartbeat within 2 minutes" },
       { label: "Disconnected", value: endpoints?.disconnected, icon: Unplug, tone: "amber", caption: "Approved endpoints without a recent heartbeat" },
     ]} />}
-    {section === "endpoints" && <StatCards cards={[
-      { label: "Windows", value: snapshot?.os_counts?.windows, icon: Monitor, tone: "blue" },
-      { label: "macOS", value: snapshot?.os_counts?.macos, icon: Apple, tone: "ink" },
-      { label: "Linux", value: snapshot?.os_counts?.linux, icon: Terminal, tone: "green" },
-      { label: "Server", value: snapshot?.os_counts?.server, icon: Server, tone: "amber" },
-      { label: "Android", value: snapshot?.os_counts?.android, icon: Smartphone, tone: "green" },
-      { label: "iOS", value: snapshot?.os_counts?.ios, icon: Apple, tone: "blue" },
-    ]} />}
+    {section === "endpoints" && <section className="panel os-filter-panel" aria-label="Operating system inventory">
+      <div className="os-filter-heading"><div><h2>Operating systems</h2><p>Filter the endpoint inventory by platform</p></div>
+        <span className="os-filter-total">{endpoints?.total?.toLocaleString() ?? "—"} endpoints</span></div>
+      <div className="os-filter-options" role="group" aria-label="Filter endpoints by operating system">
+        <button type="button" className="os-filter-option" aria-pressed={osFilter === "all"} onClick={() => setOsFilter("all")}><span>All operating systems</span><strong>{endpoints?.total?.toLocaleString() ?? "—"}</strong></button>
+        {([
+          { id: "windows", label: "Windows", icon: Monitor, value: snapshot?.os_counts?.windows },
+          { id: "macos", label: "macOS", icon: Apple, value: snapshot?.os_counts?.macos },
+          { id: "linux", label: "Linux", icon: Terminal, value: snapshot?.os_counts?.linux },
+          { id: "server", label: "Server", icon: Server, value: snapshot?.os_counts?.server },
+          { id: "android", label: "Android", icon: Smartphone, value: snapshot?.os_counts?.android },
+          { id: "ios", label: "iOS", icon: Apple, value: snapshot?.os_counts?.ios },
+        ] as const).map(({ id, label, icon: Icon, value }) => <button type="button" key={id} className="os-filter-option" aria-pressed={osFilter === id} onClick={() => setOsFilter(id)}>
+          <span><Icon size={16} aria-hidden="true" />{label}</span><strong>{value?.toLocaleString() ?? "—"}</strong></button>)}
+      </div>
+      {osFilter !== "all" && <p className="os-filter-active" role="status">Showing {osFilter} endpoints <button type="button" className="text-button" onClick={() => setOsFilter("all")}>Clear filter</button></p>}
+    </section>}
     {section === "dashboard" && snapshot?.recent_activity && <section className="panel activity-panel"><h2>Recent activity</h2><RecentActivity items={snapshot.recent_activity} zone={snapshot.activity_timezone} /></section>}
     {section === "endpoints" && (snapshot?.platform_admin || loaded?.snapshot.platform_admin) && <section className="panel endpoint-tenant-filter"><label>Filter endpoints by tenant<select aria-label="Filter endpoints by tenant" value={tenantFilter} onChange={event => { setTenantFilter(event.target.value); setOffset(0); }}>
       <option value="current">Current operational tenant</option><option value="all">All tenants</option>
@@ -135,11 +146,11 @@ export function WorkspaceSection({ section, token, switchTenant }: { section: Se
     {issue && <button className="button" onClick={() => setRevision(value => value + 1)}>Retry workspace</button>}
     {section === "endpoints" && token && <div className="panel endpoint-search"><label className="search"><Search size={17} /><input aria-label="Search endpoints" placeholder="Search hostname, IP address, or MAC address" value={endpointQuery} maxLength={250} onChange={event => { setEndpointQuery(event.target.value); setOffset(0); }} /></label></div>}
     {snapshot?.endpoints && <section className="panel table-scroll" aria-label="Enrolled endpoints"><table><thead><tr><th>Endpoint</th><th>Tenant</th><th>IP addresses</th><th>MAC addresses</th><th>Platform</th><th>Group</th><th>Status</th><th>Last heartbeat (PST)</th></tr></thead>
-      <tbody>{snapshot.endpoints.map(endpoint => <tr key={endpoint.id}><td className="endpoint-identity"><strong>{endpoint.hostname}</strong><small className="mono">{endpoint.id}</small></td><td>{endpoint.tenant_name ?? snapshot.tenant.name}</td><td className="mono endpoint-addresses">{endpoint.ip_addresses?.length ? endpoint.ip_addresses.join(" · ") : "Not reported"}</td><td className="mono endpoint-addresses">{endpoint.mac_addresses?.length ? endpoint.mac_addresses.join(" · ") : "Not reported"}</td><td>{endpoint.os_family}</td><td>{endpoint.group_name ?? "Unassigned"}</td>
+      <tbody>{filteredEndpoints.map(endpoint => <tr key={endpoint.id}><td className="endpoint-identity"><strong>{endpoint.hostname}</strong><small className="mono">{endpoint.id}</small></td><td>{endpoint.tenant_name ?? snapshot.tenant.name}</td><td className="mono endpoint-addresses">{endpoint.ip_addresses?.length ? endpoint.ip_addresses.join(" · ") : "Not reported"}</td><td className="mono endpoint-addresses">{endpoint.mac_addresses?.length ? endpoint.mac_addresses.join(" · ") : "Not reported"}</td><td>{endpoint.os_family}</td><td>{endpoint.group_name ?? "Unassigned"}</td>
         <td><span className={`badge ${endpoint.connected ? "green" : endpoint.status === "approved" ? "amber" : "neutral"}`}><span />
           {endpoint.connected ? "Connected" : endpoint.status === "approved" ? "Disconnected" : endpoint.status}</span></td>
         <td>{endpoint.last_seen ? timestamp.format(new Date(endpoint.last_seen)) : "Never"}</td></tr>)}</tbody>
-    </table>{snapshot.endpoints.length === 0 && <p className="section-note">No endpoints in this view.</p>}</section>}
+    </table>{filteredEndpoints.length === 0 && <p className="section-note">{osFilter === "all" ? "No endpoints in this view." : `No ${osFilter} endpoints in this tenant view.`}</p>}</section>}
     {snapshot && listTotal > pageSize && section === "endpoints" && <footer className="pagination workspace-pagination">
       <span>{offset + 1}–{Math.min(offset + pageSize, listTotal)} of {listTotal}</span><div>
         <button type="button" className="button icon-button" aria-label="Previous page" disabled={!offset} onClick={() => setOffset(offset - pageSize)}><ArrowLeft size={15} /></button>
