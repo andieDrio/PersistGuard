@@ -49,7 +49,7 @@ technique definitions in the [MITRE Enterprise Matrix](https://attack.mitre.org/
   Synthetic transport/API/browser tests and the live run below validate permissions
   and metadata flow. This is partial threat
   intelligence enrichment, not STIX/TAXII ingestion, execution detection, or a
-  malware verdict. See [connector setup and evidence](docs/VIRUSTOTAL_INTEGRATION.md).
+  malware verdict. See [connector setup and evidence](docs/features/VIRUSTOTAL_INTEGRATION.md).
   A fresh Windows VM subsequently completed four-collector inventory and supplied
   executable hashes; live hash-reference role and tenant boundaries passed.
   The operator acknowledged the guest hash-comparison step; a real provider report,
@@ -57,7 +57,7 @@ technique definitions in the [MITRE Enterprise Matrix](https://attack.mitre.org/
   inventory hash browser now provides report actions for zero-score artifacts.
   This validates reputation enrichment,
   not execution detection or a safe-file guarantee.
-  [Live validation record](docs/WINDOWS_VIRUSTOTAL_LIVE_VALIDATION_2026-11-28.md).
+  [Live validation record](docs/testing/WINDOWS_VIRUSTOTAL_LIVE_VALIDATION_2026-11-28.md).
 - Analytics: cross-domain correlation, behavioral analysis, UEBA, risk scoring.
 - Investigation: unified incidents, entity graph, timelines, historical search.
 - Threat hunting: advanced queries and ATT&CK-based hypotheses.
@@ -324,7 +324,7 @@ and zero-score behavior are validated in PostgreSQL tests. This adds an automati
 triage queue; it does not establish multi-stage or cross-domain correlation.
 IOC/Blocklist modal CRUD adds inferred types and analyst severity/comment metadata,
 without changing the existing matching score or enabling prevention.
-[Implementation and verification](docs/AUTOMATIC_ALERTS_IOCS.md).
+[Implementation and verification](docs/features/AUTOMATIC_ALERTS_IOCS.md).
 
 - [ ] Cross-domain correlation across endpoint, network, identity, email, cloud.
 - [ ] Multi-stage attack chain correlation and incident stitching.
@@ -346,7 +346,7 @@ by the existing inventory matching pipeline. Admin/Analyst can manage membership
 Viewer reads. It is a **Partial** investigation/detection aid, with role and tenant
 boundary tests; it does not implement the domain/IP/hash/URL enforcement items
 below. Custom API credentials without a supported provider adapter are likewise
-not functioning integrations. [Workspace behavior and evidence](docs/MULTITENANT_WORKSPACE.md).
+not functioning integrations. [Workspace behavior and evidence](docs/features/MULTITENANT_WORKSPACE.md).
 
 - [ ] Endpoint isolation with management access retained.
 - [ ] Malicious process termination and file quarantine.
@@ -398,17 +398,17 @@ A mapped ATT&CK ID alone does NOT prove detection effectiveness.
 
 ### Alert suppression verification
 
-Custom / partial verification: 76/76 prior backend baseline at 8761859. Dedicated suppression integration scenarios A01–E03 passed 20/20; full backend regression passed 96/96 in operator logs dated 2026-11-28. Suppression remains Custom / Partial for the broader suppression, allowlist and false-positive tracking requirement. No claim of live endpoint effectiveness. See [regression setup](docs/SUPPRESSION_REGRESSION.md).
+Custom / partial verification: 76/76 prior backend baseline at 8761859. Dedicated suppression integration scenarios A01–E03 passed 20/20; full backend regression passed 96/96 in operator logs dated 2026-11-28. Suppression remains Custom / Partial for the broader suppression, allowlist and false-positive tracking requirement. No claim of live endpoint effectiveness. See [regression setup](docs/testing/SUPPRESSION_REGRESSION.md).
 
 
 ## Database connection lifecycle hardening
 
-Centralized process-local engine ownership and coordinated application shutdown implemented; 12 new lifecycle scenarios pending operator execution. Existing 96-test baseline remains verified; target 108/108 and zero psycopg unclosed-connection warnings. No schema or authorization changes. See [database lifecycle documentation](docs/DATABASE_LIFECYCLE.md).
+Centralized process-local engine ownership and coordinated application shutdown implemented; 12 new lifecycle scenarios pending operator execution. Existing 96-test baseline remains verified; target 108/108 and zero psycopg unclosed-connection warnings. No schema or authorization changes. See [database lifecycle documentation](docs/operations/DATABASE_LIFECYCLE.md).
 
 
 ## Dependency compatibility hardening
 
-Operator smoke test passed with HTTPX2 2.16.2 alongside production HTTPX 0.28.1. Observed Windows Python 3.12 dependency constraints and separate development requirements added; eight compatibility scenarios pending execution. Prior 108/108 backend run passed with no observed unclosed psycopg warnings; final Alembic acceptance remains pending. Target 116/116. No production code, schema or RBAC changes. See [dependency compatibility](docs/DEPENDENCY_COMPATIBILITY.md).
+Operator smoke test passed with HTTPX2 2.16.2 alongside production HTTPX 0.28.1. Observed Windows Python 3.12 dependency constraints and separate development requirements added; eight compatibility scenarios pending execution. Prior 108/108 backend run passed with no observed unclosed psycopg warnings; final Alembic acceptance remains pending. Target 116/116. No production code, schema or RBAC changes. See [dependency compatibility](docs/testing/DEPENDENCY_COMPATIBILITY.md).
 
 
 ### Final regression acceptance (2026-11-28)
@@ -431,11 +431,11 @@ full backend 120/120 in 32.629s, no skips/failures or targeted warnings. Both ac
 connections verified persistguard_regression/non-superuser identity; Alembic head
 0024 and no drift were confirmed. Phase 2 regression acceptance is complete.
 This does not establish live endpoint effectiveness or complete broader allowlist/
-false-positive requirements. See [Phase 2 evidence and attribution limits](docs/ALERT_SUPPRESSION_GUI.md).
+false-positive requirements. See [Phase 2 evidence and attribution limits](docs/features/ALERT_SUPPRESSION_GUI.md).
 The owner authorized Live Database and Windows VM Validation. Its preflight
 required migration/current-source refresh and a non-superuser runtime role; these
 were completed with evidence and tenant enforcement preserved. See
-[the live validation record](docs/ALERT_SUPPRESSION_LIVE_VALIDATION.md). Production
+[the live validation record](docs/testing/ALERT_SUPPRESSION_LIVE_VALIDATION.md). Production
 Resilience Hardening and Detection Coverage Expansion follow in priority.
 
 
@@ -456,7 +456,7 @@ New persistence entry/10 points with no custom rule enabled. The observed-change
 alert remains New for review. T1053.005 remains Partial: this verifies inventory
 comparison, not task execution or maliciousness, and is not a controlled attack
 emulation. Broader suppression/allowlist/false-positive coverage remains Custom /
-Partial. See [actual evidence and limits](docs/ALERT_SUPPRESSION_LIVE_VALIDATION.md).
+Partial. See [actual evidence and limits](docs/testing/ALERT_SUPPRESSION_LIVE_VALIDATION.md).
 Next: Production Resilience Hardening, then evidence-led Detection Coverage Expansion.
 
 
@@ -471,12 +471,12 @@ telemetry or ATT&CK detection capability. Backend 149/149 and browser 101/101
 passed; four scoped live role/account checks passed, including session survival
 across API restart. Email delivery and production resilience remain unvalidated.
 See [actual authentication verification
-and limitations](docs/BROWSER_AUTHENTICATION.md).
+and limitations](docs/features/BROWSER_AUTHENTICATION.md).
 
 ### Next milestone proposal (2026-11-29)
 
 The owner accepted normal login and requested [Production Resilience Hardening
-for approval](docs/PRODUCTION_RESILIENCE_HARDENING.md), followed by Detection
+for approval](docs/operations/PRODUCTION_RESILIENCE_HARDENING.md), followed by Detection
 Coverage Expansion. No new hardening/detection behavior or validation is claimed
 by this documentation-only proposal. The first proposed detection candidate is
 controlled Scheduled Tasks telemetry for the existing T1053.005 Partial gap;
@@ -487,11 +487,16 @@ scope and observable evidence require a separate review after hardening.
 The owner approved Stage A: bounded readiness, server-authorized operator build
 diagnostics and per-connection database deadlines. This adds no telemetry or
 ATT&CK coverage. Prior detection and suppression evidence stays immutable.
-See [actual Stage A verification and limitations](docs/PRODUCTION_RESILIENCE_STAGE_A.md);
+See [actual Stage A verification and limitations](docs/operations/PRODUCTION_RESILIENCE_STAGE_A.md);
 Stage B remains in progress. The owner authorized continued work; Stage C has
-[preliminary synthetic restore evidence](docs/PRODUCTION_RESILIENCE_STAGE_C.md),
+[preliminary synthetic restore evidence](docs/operations/PRODUCTION_RESILIENCE_STAGE_C.md),
 and Detection Coverage Expansion remains to be implemented and verified.
 Stage A dedicated backend 23/23, full backend 172/172, and full browser 103/103
 passed with no skips/failures or targeted backend warnings. These validate
 resilience mechanisms and existing access/evidence boundaries, not new detection
 coverage, sustained production load or a live network recovery/restore drill.
+
+
+## Product security baseline and cross-platform parity
+
+The product security baseline is `docs/security/SECURITY_FEATURES.md`; platform implementation specifications are maintained in `docs/platforms/`. The Advanced XDR goal is consistent, authenticated and normalized endpoint telemetry/detection to the same Super Administrator Dashboard across supported operating systems, with explicit capability status where OS restrictions prevent equivalent collection. Documentation and detection catalog entries do not prove implementation; security gates require runtime evidence.

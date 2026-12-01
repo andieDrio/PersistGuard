@@ -142,7 +142,7 @@ npm run test:e2e -- --workers=1
 
 Expected: successful TypeScript check; 16 dedicated and 91 full tests with no
 failures/skips. Playwright builds the production dashboard before serving it.
-See [manual GUI verification](MANUAL_GUI_TESTING.md#alert-suppression-phase-2).
+See [manual GUI verification](../testing/MANUAL_GUI_TESTING.md#alert-suppression-phase-2).
 
 ## Limits and next priorities
 
@@ -157,7 +157,7 @@ separately below; production rollout qualification remains pending.
 Phase 2 regression acceptance is complete. On 2026-11-29 the owner authorized
 proceeding to **Live Database and Windows VM Validation**, followed in priority
 by **Production Resilience Hardening** and **Detection Coverage Expansion**.
-See [the live validation record](ALERT_SUPPRESSION_LIVE_VALIDATION.md). Regression
+See [the live validation record](../testing/ALERT_SUPPRESSION_LIVE_VALIDATION.md). Regression
 acceptance does not substitute for live VM or production rollout qualification.
 
 
@@ -167,4 +167,4 @@ checks, and graceful API/gateway restart recovery. The lab uses a non-superuser
 runtime login and current-source dashboard on loopback 3447. A fresh full scan
 observed 64 new informational scheduled-task paths; that separate alert remains
 New. The temporary rule is disabled, original policy restored, and six validation
-alerts resolved. See [the complete live record and limitations](ALERT_SUPPRESSION_LIVE_VALIDATION.md).
+alerts resolved. See [the complete live record and limitations](../testing/ALERT_SUPPRESSION_LIVE_VALIDATION.md).

@@ -20,7 +20,7 @@ git pull --ff-only origin main
 & .\agent\tests\windows-integration-smoke.ps1
 ```
 
-The script runs `go test ./...`, checks HTTPS agent configuration, and invokes `go run . --windows-inventory`. It validates JSON schema, aggregate status, and Registry, Scheduled Tasks, Services, and Startup Folders collector results. Partial coverage is reported, not silently treated as complete. This stage performs no enrollment or network writes. See [Startup Folder coverage](STARTUP_FOLDER_COVERAGE.md) for scope limits and deployment order.
+The script runs `go test ./...`, checks HTTPS agent configuration, and invokes `go run . --windows-inventory`. It validates JSON schema, aggregate status, and Registry, Scheduled Tasks, Services, and Startup Folders collector results. Partial coverage is reported, not silently treated as complete. This stage performs no enrollment or network writes. See [Startup Folder coverage](../features/STARTUP_FOLDER_COVERAGE.md) for scope limits and deployment order.
 
 Expected terminal message: `PASS: Windows agent local smoke test completed.`
 
@@ -44,7 +44,7 @@ Using the enrolled agent and its configured `--gateway-url`, `--device-key`, `--
 2. Run `--heartbeat` and verify `last_seen` advances for that endpoint only.
    With migration 0023 and the updated agent/gateway, also verify reported IP/MAC
    fields and tenant-scoped endpoint search. Legacy heartbeats preserve existing
-   metadata; missing reports show Not reported. See [PST and endpoint checks](PST_ENDPOINT_SEARCH.md).
+   metadata; missing reports show Not reported. See [PST and endpoint checks](../features/PST_ENDPOINT_SEARCH.md).
 3. Open **Queue scan**, select the approved endpoint, and confirm it shows
    **Connected** with the new heartbeat timestamp. Queue the persistence scan.
 4. Run `--run-inventory-job` (or `--watch-inventory-jobs` for ongoing polling), then verify the scan reaches a terminal status and its collector coverage is visible.

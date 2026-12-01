@@ -33,20 +33,20 @@ suffixes are isolated. These are synthetic identities, not production accounts.
 Refresh preserves sign-in; use the account menu to Log out before changing roles.
 API Integration contains external providers only. Use only `fixture-virustotal-key`
 and `fixture-custom-api-key` for synthetic provider checks. No external key is
-needed to view PersistGuard data. [Real sign-in setup, reset and session checks](BROWSER_AUTHENTICATION.md).
+needed to view PersistGuard data. [Real sign-in setup, reset and session checks](../features/BROWSER_AUTHENTICATION.md).
 
 The historical token/Connect API instructions later in this document are
 superseded by username/password sign-in; they remain as past verification records.
 
 ## Checks and expected results
 
-Follow [the automatic Alerts and modal IOC/Blocklist checklist](AUTOMATIC_ALERTS_IOCS.md#manual-browser-test).
+Follow [the automatic Alerts and modal IOC/Blocklist checklist](../features/AUTOMATIC_ALERTS_IOCS.md#manual-browser-test).
 Alerts appear without creating a case. View evidence groups supporting findings;
 there is no separate Cases or Findings menu. Admin/Analyst triage and manage
 indicators; Viewer opens details only. Old case records remain in the backend.
 
 For company CRUD, tenant filters, notifications and profile/logout, follow the
-[administrator checklist](MULTITENANT_WORKSPACE.md#manual-browser-test), using the
+[administrator checklist](../features/MULTITENANT_WORKSPACE.md#manual-browser-test), using the
 current IOC modals instead of its earlier inline Blocklist entry instructions.
 
 For Startup Folder collection limits, open the fixture alert -> View evidence ->
@@ -189,7 +189,7 @@ and fresh VM validation remain separate follow-up work.
 ### VirusTotal manual lookup increment (2026-11-28)
 
 The first provider setup is now available in API Integration. Follow the
-[VirusTotal setup, fixture commands, and expected results](VIRUSTOTAL_INTEGRATION.md#manual-gui-test-with-synthetic-data).
+[VirusTotal setup, fixture commands, and expected results](../features/VIRUSTOTAL_INTEGRATION.md#manual-gui-test-with-synthetic-data).
 Restart an old manual launcher in its own terminal to load this version; this
 resets synthetic cases. Use `fixture-virustotal-key` only in the fixture server.
 The service fixture has an executable hash and a VirusTotal report button;
@@ -319,7 +319,7 @@ Expected targets: 16 dedicated and 91 full browser checks, no failures/skips.
 Actual dedicated run: **16/16 passed in 29.9s**; full run: **91/91 passed in
 1.7 minutes**, no failures/skips. Desktop/mobile
 history and desktop settings screenshots were reviewed. User-operated GUI and
-200% zoom confirmation remain pending. See [the Phase 2 guide](ALERT_SUPPRESSION_GUI.md)
+200% zoom confirmation remain pending. See [the Phase 2 guide](../features/ALERT_SUPPRESSION_GUI.md)
 for actual backend acceptance status and the guarded PostgreSQL command. Database
 and live Windows VM validation are separate from these synthetic fixture checks.
 
@@ -351,7 +351,7 @@ GUI/200% zoom review and production service rollout remain separate.
 
 ## Persistent username/password sign-in (2026-11-29)
 
-Follow [current setup and expected results](BROWSER_AUTHENTICATION.md). The live
+Follow [current setup and expected results](../features/BROWSER_AUTHENTICATION.md). The live
 URL remains loopback 3447. Username is the sign-in identifier; email is reserved
 for contact/recovery/communications. No mail is sent by this increment. Reload
 preserves a valid eight-hour server session, while logout clears it across tabs.

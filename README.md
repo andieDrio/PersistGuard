@@ -122,7 +122,7 @@ Startup Folder paths, user SID, per-folder coverage, and eligible executable
 hashes. Supported stored `.lnk` targets, arguments, and working directories are
 parsed without opening or executing the target. Other profiles are not collected. Deploy the new
 control plane before upgrading agents. See [Startup Folder coverage and manual
-verification](docs/STARTUP_FOLDER_COVERAGE.md).
+verification](docs/features/STARTUP_FOLDER_COVERAGE.md).
 
 Each collector includes its original `report` when available. A collector that
 cannot return a report includes an `error` and the other collectors continue.
@@ -178,7 +178,7 @@ python -m uvicorn persistguard.api:app
 Open `http://127.0.0.1:8000/healthz` to check that the process is running.
 `/readyz` separately reports required database/authentication-store/worker readiness.
 Server-verified Super Admin diagnostics are at `/api/operations/readiness`.
-See [Stage A configuration, verification and deployment limits](docs/PRODUCTION_RESILIENCE_STAGE_A.md).
+See [Stage A configuration, verification and deployment limits](docs/operations/PRODUCTION_RESILIENCE_STAGE_A.md).
 Interactive API documentation is at `http://127.0.0.1:8000/docs`.
 
 ## Run the scan history dashboard
@@ -198,13 +198,13 @@ access to PersistGuard tenant data. API Integration manages external providers.
 Email remains contact/recovery/communications metadata, not the login identifier.
 
 Configure/provision browser authentication using [the authentication setup and
-manual tests](docs/BROWSER_AUTHENTICATION.md). Existing bearer API clients remain
+manual tests](docs/features/BROWSER_AUTHENTICATION.md). Existing bearer API clients remain
 supported. Set the dashboard server's `PERSISTGUARD_API_URL` before starting it
 if the backend uses a different address than `http://127.0.0.1:8000`.
 
 VirusTotal is available as the first external connector under **API Integration**:
 Admin-managed encrypted credentials, manual collected-hash lookups, and tenant-cached
-reputation reports. Follow the [setup and manual GUI test](docs/VIRUSTOTAL_INTEGRATION.md)
+reputation reports. Follow the [setup and manual GUI test](docs/features/VIRUSTOTAL_INTEGRATION.md)
 for migration 0020, backend secret storage, role permissions, and provider terms.
 Scan details includes **Executable hashes** to browse/search reported SHA-256
 values and open reputation reports for artifacts with no scored findings.
@@ -580,7 +580,7 @@ Invoke-RestMethod "http://127.0.0.1:8000/api/scan-jobs/$($job.id)/result" -Heade
 ### Build a Windows release package
 
 For production signing, canary verification, and rollback, use the
-[Windows production rollout checklist](docs/windows-production-rollout.md).
+[Windows production rollout checklist](docs/operations/windows-production-rollout.md).
 
 From the repository root on Windows with Go installed, build an x64 test ZIP.
 The output directory and archive name include the version and the `-unsigned`
@@ -783,18 +783,18 @@ The administrator workspace adds company CRUD, tenant endpoint filters,
 notifications/profile controls, Blocklist, and encrypted custom API credentials.
 Apply all migrations through `0023_ph_time_endpoint_network` before running the new dashboard.
 Existing Admin accounts remain Tenant Admin until an operator explicitly grants
-Platform Admin. See [setup, permissions, and manual browser checks](docs/MULTITENANT_WORKSPACE.md).
+Platform Admin. See [setup, permissions, and manual browser checks](docs/features/MULTITENANT_WORKSPACE.md).
 
 The current UI uses **automatic Alerts** with grouped findings in evidence details,
 replacing manual Cases and the separate Findings menu. IOC/Blocklist management
 uses modal CRUD with inferred entity type, Comment, and Severity.
-[Behavior, worker setup, and manual tests](docs/AUTOMATIC_ALERTS_IOCS.md).
+[Behavior, worker setup, and manual tests](docs/features/AUTOMATIC_ALERTS_IOCS.md).
 
 All displayed times and scheduling inputs now use Philippine Standard Time
 (`Asia/Manila`, **PST**). Endpoints support tenant-scoped hostname/IP/MAC search.
 Updated agents report bounded network identity through authenticated heartbeats;
 older agents show **Not reported** and preserve any previous report.
-[Setup and verification](docs/PST_ENDPOINT_SEARCH.md).
+[Setup and verification](docs/features/PST_ENDPOINT_SEARCH.md).
 
 ```bash
 cd backend
@@ -817,7 +817,7 @@ python -m alembic check
 For a test dashboard that you operate yourself in a normal browser, run
 `npm run test:manual` from `dashboard`. It prints the URL and local fixture role
 tokens, stays running until Ctrl+C, and uses no real endpoints. Follow the
-[manual GUI test steps and expected results](docs/MANUAL_GUI_TESTING.md).
+[manual GUI test steps and expected results](docs/testing/MANUAL_GUI_TESTING.md).
 Use `npm run test:manual:environment` for the unresolved environment-target
 fixture variant; its scan and alert evidence preserve variables without expansion.
 Use `npm run test:manual:network` for stored UNC share, mapped device, and suffix
@@ -837,3 +837,8 @@ controls for Analyst and Viewer. The dashboard verification job runs the
 same suite in GitHub Actions.
 
 **Status:** PersistGuard supports Windows agent enrollment, manual inventory scans and uploads, and a local dashboard for scan history, assessment, and coverage. Do not use for production security decisions.
+
+
+## Documentation
+
+See the [documentation index](docs/README.md) for feature guides, test procedures, operations runbooks, project baselines, and engineering control records. Documentation is maintained with the code: update the relevant baseline and status evidence in the same change as behavior or operational changes.

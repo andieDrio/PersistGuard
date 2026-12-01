@@ -144,7 +144,7 @@ Expected: `status : ok` and `status : ready`. Readiness HTTP 503 is a stop
 condition until diagnosed; HTTP 404 can indicate an older build. These commands
 do not prove identity, heartbeat or replay. Use the candidate's pre-existing
 device key and certificate on the test endpoint with the documented commands in
-[Windows integration testing](WINDOWS_AGENT_INTEGRATION_TESTING.md) and
+[Windows integration testing](../testing/WINDOWS_AGENT_INTEGRATION_TESTING.md) and
 [README agent identity and heartbeat](../README.md#check-the-windows-agents-gateway-identity).
 Expected: the recorded test endpoint/tenant identity and a fresh heartbeat; no
 new enrollment. Do not paste device credentials, URLs containing credentials,

@@ -174,7 +174,7 @@ Invoke-RestMethod "$pgCandidateBase/readyz" -TimeoutSec 7
 Expected: `status : ok` and `status : ready`. A 503 from readiness means the
 candidate is not ready; a 404 can mean an older build. These commands do not
 restart a service or prove heartbeat or upload recovery. For a separate test
-endpoint, follow [Windows integration testing](WINDOWS_AGENT_INTEGRATION_TESTING.md)
+endpoint, follow [Windows integration testing](../testing/WINDOWS_AGENT_INTEGRATION_TESTING.md)
 to confirm identity, a fresh heartbeat and a scan receipt.
 
 ## Running the remaining regression checks
@@ -199,3 +199,41 @@ run from `gateway` with `go test -v ./...`. Expected: the gateway integration
 test passes rather than skips, including restart, heartbeat and replay checks.
 Do not print the URL. These tests create uniquely scoped fixture data and clean
 it up; they do not change the running live host.
+
+
+## 2026-12-01 local target discovery (read-only; pre-provisioning baseline superseded by later execution results)
+
+The repository owner could not identify the Stage B/C operational targets, so a read-only inspection was performed on the local Windows host. No target was assumed or modified.
+
+- A directory exists at `%LOCALAPPDATA%\PersistGuard\StageB-Candidate`. It contains candidate-local authentication material and signing/session key files, plus `evidence`, `logs`, and `locks` directories. The evidence and log directories contained no files at inspection time.
+- `locks\candidate-api.lock` was zero bytes. This is not evidence of a running or healthy candidate.
+- No running process was identified by a PersistGuard/candidate command-line match during inspection. No candidate-owned listener was identified.
+- No candidate executable/build identity, artifact hash, verified API origin, dedicated database host/name/role, test endpoint, test tenant, or rollback operator/window was established from the inspected candidate directory.
+- The local `%LOCALAPPDATA%\PersistGuard\backups` tree contains named source-code snapshots. It is not proof of a database backup or a restorable candidate release.
+
+**Historical disposition at discovery time:** the legacy Stage B target was NOT IDENTIFIED and the controlled drill was BLOCKED. The legacy `StageB-Candidate` directory remains sensitive and must not be used. The separately created Stage B environment and its current limitations are documented in the later provisioning section below. Do not read, copy, expose, rotate, or delete credentials in the legacy directory.
+
+
+## 2026-12-01 isolated candidate provisioning
+
+A new empty filesystem scaffold is created at `%LOCALAPPDATA%\PersistGuard\StageB-Candidate-20261201-0922`, separate from the legacy sensitive candidate. Its database, candidate build, logs, artifacts, evidence, and rollback plan are not yet provisioned. See [Stage environment provisioning](STAGE_ENVIRONMENT_PROVISIONING.md) and the target's `ENVIRONMENT.md`. Stage B remains BLOCKED; no drill was run.
+
+
+## 2026-12-01 isolated cluster and candidate preparation
+
+PostgreSQL 18.6 clusters are running on loopback-only ports 55432 (Stage B) and 55433 (Stage C). Each has its own data directory, database, bootstrap role, and non-superuser application role. SCRAM-SHA-256 is configured for host/local authentication and password encryption. Application identities, data directories (via bootstrap role), ports, listen addresses, and role privilege flags were verified; cross-cluster app-role authentication was rejected. Credential passfiles are protected under each target's `database/private/` directory and are not in the repository.
+
+Stage B was migrated to `0024_alert_suppression (head)` with no Alembic drift. It contains only synthetic fixtures: one organization, user, endpoint, case, and completed scan job. Candidate artifacts include a committed source archive, Windows agent/gateway binaries, and dashboard production build; SHA-256 values are in `artifacts/build-manifest.json`. Build source commit: `ab3ee70647eb7c3c363db05a8e5f5c9b3b1eea3d`. Dashboard API rewrite target is the isolated placeholder `http://127.0.0.1:18000`; no application runtime was started.
+
+Stage C's input backup was generated from the Stage B synthetic database, not from production. The custom-format archive's SHA-256 is in `backup-input/backup-manifest.json` and the archive is marked read-only. Restore completed into the Stage C database. Row counts match across all 21 public tables, including the five seeded fixture rows; Stage C Alembic current is `0024_alert_suppression (head)` and Alembic check reports no drift. See `evidence/restore-validation.json`.
+
+**Historical isolation note (superseded 2026-12-01):** at initial provisioning both PostgreSQL processes used the interactive Windows account. Separate virtual service identities and per-environment ACLs were subsequently provisioned and verified below. Stage B runtime/API validation, representative approved non-synthetic backup, and operational drills remain pending.
+
+
+## 2026-12-01 elevated Windows service identity and ACL verification
+
+Stage B PostgreSQL is registered as demand-start service `PersistGuardStageB`, running as virtual account `NT SERVICE\PersistGuardStageB` with service SID type UNRESTRICTED. Stage C is registered as demand-start service `PersistGuardStageC`, running as `NT SERVICE\PersistGuardStageC` with service SID type UNRESTRICTED. Both services were started successfully. The actual PostgreSQL postmaster process owner was queried from Windows and matched the respective service account; listeners remained bound only to `127.0.0.1:55432` and `127.0.0.1:55433`.
+
+Filesystem ACLs now grant each service account read/execute on its own environment root/database parent and Modify (inheritable) on its own PostgreSQL cluster data and logs. Neither service account has an ACE on the other environment root or either `database/private` credential directory. The interactive operator, local Administrators, and SYSTEM retain administrative access. Both application roles authenticated to their own database and were rejected by the other cluster. Alembic current/check passed for Stage B and Stage C at `0024_alert_suppression (head)`; synthetic row counts still match across all 21 public tables.
+
+The services are intentionally demand-start/manual; automatic startup and reboot persistence have not been configured or tested. The existing `postgresql-x64-18` service on port 5432 remains running as `NT AUTHORITY\\NetworkService` and was not changed. Stage B candidate API/runtime and operational drills remain pending.

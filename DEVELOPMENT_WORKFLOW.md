@@ -36,3 +36,12 @@
 6. Run focused and full relevant regression.
 7. Update `engineering/FAILURE_REGISTER.md` with evidence and disposition.
 8. If root cause or safe reproduction is uncertain, leave the issue open and escalate rather than guessing.
+
+
+## 7. Documentation is part of implementation
+
+- Treat the canonical Markdown set as versioned project baselines. Start from [the documentation index](docs/README.md) and read the documents for the affected purpose.
+- Update the relevant architecture, feature, API/interface, security, test, operations, and UI baseline in the same change as the behavior it describes.
+- Update `PROJECT_STATUS.md` for current state; `engineering/QUALITY_GATES.md` for acceptance criteria/evidence; and `engineering/FAILURE_REGISTER.md` for unresolved risks. Do not duplicate these records in feature guides.
+- Keep implementation instructions executable and current. Move superseded instructions into a clearly labeled historical record or remove them only when their history is preserved elsewhere.
+- When moving/renaming Markdown, update inbound links and `docs/README.md`; validate links before commit.

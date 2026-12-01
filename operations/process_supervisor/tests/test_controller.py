@@ -2,7 +2,6 @@
 
 import threading
 import unittest
-
 from unittest.mock import Mock
 
 from operations.process_supervisor.controller import (
@@ -14,7 +13,6 @@ from operations.process_supervisor.restart_policy import (
 
 
 class ControllerTests(unittest.TestCase):
-
     def setUp(self):
         self.stop = threading.Event()
 
@@ -28,9 +26,7 @@ class ControllerTests(unittest.TestCase):
 
         self.spawn = Mock(return_value=self.child)
         self.health = Mock(return_value=True)
-        self.shutdown = Mock(
-            side_effect=self.exit_child
-        )
+        self.shutdown = Mock(side_effect=self.exit_child)
 
     def exit_child(self, process):
         process.poll.return_value = 0
@@ -62,10 +58,56 @@ class ControllerTests(unittest.TestCase):
         self.assertEqual(self.spawn.call_count, 6)
         self.assertEqual(controller.state, "exhausted")
 
-    def test_startup_failure_exhaustion(self):
-        self.spawn.side_effect = OSError(
-            "Synthetic startup failure"
+    def test_structured_startup_failure_redacts_exception_details(self):
+        self.spawn.side_effect = OSError("password=hunter2 token=secret-value")
+
+        controller = self.controller()
+
+        with self.assertLogs(
+            "operations.process_supervisor.controller", level="WARNING"
+        ) as captured:
+            controller.run()
+
+        events = [
+            __import__("json").loads(record.getMessage()) for record in captured.records
+        ]
+        startup = next(
+            event for event in events if event["event"] == "process_start_failed"
         )
+        self.assertEqual(startup["component"], "process_supervisor")
+        self.assertEqual(startup["state"], "starting")
+        self.assertRegex(startup["correlation_id"], r"^[0-9a-f]{32}$")
+        self.assertNotIn(
+            "hunter2", "\n".join(record.getMessage() for record in captured.records)
+        )
+        self.assertNotIn(
+            "secret-value",
+            "\n".join(record.getMessage() for record in captured.records),
+        )
+
+    def test_structured_events_share_controller_correlation_id(self):
+        def health(process):
+            self.stop.set()
+            return True
+
+        self.health.side_effect = health
+        controller = self.controller()
+
+        with self.assertLogs(
+            "operations.process_supervisor.controller", level="INFO"
+        ) as captured:
+            controller.run()
+
+        events = [
+            __import__("json").loads(record.getMessage()) for record in captured.records
+        ]
+        self.assertTrue(events)
+        self.assertEqual(
+            {event["correlation_id"] for event in events}, {controller.correlation_id}
+        )
+
+    def test_startup_failure_exhaustion(self):
+        self.spawn.side_effect = OSError("Synthetic startup failure")
 
         controller = self.controller()
         controller.run()
@@ -86,9 +128,7 @@ class ControllerTests(unittest.TestCase):
         failed = Mock()
         failed.poll.return_value = 7
 
-        self.spawn.side_effect = [
-            failed, self.child
-        ]
+        self.spawn.side_effect = [failed, self.child]
 
         def health(process):
             self.stop.set()
@@ -172,9 +212,7 @@ class ControllerTests(unittest.TestCase):
 
         controller = self.controller(policy)
 
-        timer = threading.Timer(
-            0.05, self.stop.set
-        )
+        timer = threading.Timer(0.05, self.stop.set)
 
         timer.start()
 

@@ -251,4 +251,4 @@ November 22 package, invitation, certificate, or device-state directory.
    reputation alone is not detection-effectiveness or execution evidence.
 
 See [Windows integration testing](WINDOWS_AGENT_INTEGRATION_TESTING.md) and
-[VirusTotal configuration](VIRUSTOTAL_INTEGRATION.md) for the normal entry points.
+[VirusTotal configuration](../features/VIRUSTOTAL_INTEGRATION.md) for the normal entry points.

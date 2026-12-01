@@ -37,7 +37,7 @@ their existing tenant permissions, revisions, audit, and evidence retention.
 
 Apply migration `0023_ph_time_endpoint_network`, restart the backend/gateway, and
 rebuild the dashboard. Deploy the updated agent through the existing
-[Windows rollout procedure](windows-production-rollout.md). No new enrollment is
+[Windows rollout procedure](../operations/windows-production-rollout.md). No new enrollment is
 needed. An old running agent cannot supply metadata it never collected; until
 upgraded, IP/MAC may remain Not reported. The existing lab provides a separate
 network-reporting binary using the VM's existing key/certificate. Running its

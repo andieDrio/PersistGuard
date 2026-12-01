@@ -223,5 +223,5 @@ controlled telemetry and observable evidence. The 64-task observation supports
 inventory/baseline visibility for T1053.005; it is not a controlled attack test
 or evidence of scheduled-task execution detection.
 
-See [the Phase 2 guide](ALERT_SUPPRESSION_GUI.md), [Windows integration entry points](WINDOWS_AGENT_INTEGRATION_TESTING.md),
-and [production signing/rollout limits](windows-production-rollout.md).
+See [the Phase 2 guide](../features/ALERT_SUPPRESSION_GUI.md), [Windows integration entry points](WINDOWS_AGENT_INTEGRATION_TESTING.md),
+and [production signing/rollout limits](../operations/windows-production-rollout.md).

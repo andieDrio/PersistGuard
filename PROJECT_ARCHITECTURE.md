@@ -8,16 +8,16 @@ Technical Architecture v1.0 | Multi-Endpoint Malware Persistence Detection Platf
 
 Current resilience milestone (2026-11-29): the owner approved Stage A and later
 authorized Stage B of
-[Production Resilience Hardening](docs/PRODUCTION_RESILIENCE_HARDENING.md),
+[Production Resilience Hardening](docs/operations/PRODUCTION_RESILIENCE_HARDENING.md),
 with Detection Coverage Expansion afterward. Stage A preserves liveness, adds bounded
 readiness and server-authorized operator diagnostics, and configures per-connection
 database deadlines through the existing lifecycle. Readiness probes use one
 in-flight check per API process; timing out a response must not spawn unlimited
 abandoned synchronous probes. Database transactions are never automatically
 replayed. Stage B is in progress. The owner authorized continued work including
-Stage C; its synthetic restore has [preliminary evidence](docs/PRODUCTION_RESILIENCE_STAGE_C.md),
+Stage C; its synthetic restore has [preliminary evidence](docs/operations/PRODUCTION_RESILIENCE_STAGE_C.md),
 but is not yet fully accepted. Production rollout remains a separate decision.
-See [Stage B progress and recovery runbook](docs/PRODUCTION_RESILIENCE_STAGE_B.md).
+See [Stage B progress and recovery runbook](docs/operations/PRODUCTION_RESILIENCE_STAGE_B.md).
 The local Stage B worker update supervises the alert and scheduler loops with
 bounded exponential restart attempts, marks exhausted workers unready, and
 drains consumers before disposing database engines. Readiness shares probes and
@@ -33,7 +33,7 @@ ACLs, then transfers an operator-entered database password to each launcher via
 a bounded private stdin pipe. The launcher repeats its own guards. The password
 remains in supervisor memory for restarts and is not a command-line argument or
 an inherited environment value. This does not authorize a live deployment.
-See [implementation, actual acceptance and operational limits](docs/PRODUCTION_RESILIENCE_STAGE_A.md).
+See [implementation, actual acceptance and operational limits](docs/operations/PRODUCTION_RESILIENCE_STAGE_A.md).
 Stage A acceptance: dedicated backend 23/23; full backend 172/172 in 121.416s;
 browser 103/103 in 58.4s; no skips/failures or targeted backend warnings.
 Compileall, pip check, TypeScript/build and Alembic head/no-drift checks passed.
@@ -65,7 +65,7 @@ Acceptance: 149/149 backend and 101/101 browser tests passed, with no skips or
 targeted connection/deprecation warnings. Existing schema remains at 0024 with
 no Alembic drift. Four live role/account sessions passed, including refresh,
 logout, verified tenant selection and Super Admin session survival across API
-restart. See [setup, evidence and limitations](docs/BROWSER_AUTHENTICATION.md).
+restart. See [setup, evidence and limitations](docs/features/BROWSER_AUTHENTICATION.md).
 
 Owner-approved refinement (2026-11-28): use Philippine Standard Time (PST,
 `Asia/Manila`, UTC+08:00) throughout displayed dates and scheduling inputs;
@@ -104,8 +104,8 @@ receipts retain the complete evidence snapshot and parent alert reference; audit
 events identify the suppressed scan. Admin alone may edit revision-guarded
 policy; all authorized roles may read policy and suppressed observations.
 Migration 0024 adds the fields. Phase 2 GUI regression acceptance and scoped live
-VM verification are complete; see [the GUI guide](docs/ALERT_SUPPRESSION_GUI.md)
-and [live validation evidence](docs/ALERT_SUPPRESSION_LIVE_VALIDATION.md).
+VM verification are complete; see [the GUI guide](docs/features/ALERT_SUPPRESSION_GUI.md)
+and [live validation evidence](docs/testing/ALERT_SUPPRESSION_LIVE_VALIDATION.md).
 
 This file owns system design, data flows, authorization, and implementation order.
 Use the complementary baselines when planning and verifying changes.
@@ -303,7 +303,7 @@ separate from product fixture evidence and product coverage classifications.
 
 Historical compatibility note: the case workflow below was superseded in the
 current GUI by automatic Alerts on 2026-11-28. The records and legacy APIs are
-retained. See [current Alerts and IOC behavior](docs/AUTOMATIC_ALERTS_IOCS.md).
+retained. See [current Alerts and IOC behavior](docs/features/AUTOMATIC_ALERTS_IOCS.md).
 
 Admin and analyst users previously attached scored findings from **Scan History** to an existing
 case. The backend verifies the current server assessment and stores a snapshot
@@ -371,7 +371,7 @@ non-commercial/academic terms; commercial deployment requires appropriate access
 Live validation on 2026-11-28 verified fresh Windows VM inventory, one real
 collected-hash report, cache reuse, and cached-report role/tenant boundaries.
 The inventory hash browser extends GUI report access to zero-score artifacts
-without inventing detection scores. See the [live validation record](docs/WINDOWS_VIRUSTOTAL_LIVE_VALIDATION_2026-11-28.md).
+without inventing detection scores. See the [live validation record](docs/testing/WINDOWS_VIRUSTOTAL_LIVE_VALIDATION_2026-11-28.md).
 
 ### Inventory hash browser (2026-11-28)
 
@@ -396,7 +396,7 @@ The owner approved Platform Admin company management plus customer Tenant Admin
 isolation, endpoint company filters, platform dashboard/activity, IOC Blocklist,
 custom encrypted API entries, and account/notification controls in the top bar.
 The access/data-flow decisions and verification requirements are defined in
-[the multi-tenant workspace design](docs/MULTITENANT_WORKSPACE.md). This explicitly
+[the multi-tenant workspace design](docs/features/MULTITENANT_WORKSPACE.md). This explicitly
 supersedes the Operations-only top-bar restriction while preserving the footer.
 
 ### **Example SQL Schema**
@@ -913,7 +913,7 @@ isolated test tenant. This used the signed-in Windows account, not a service
 rollout. The operator then reinstalled the VM; its old test credential was
 revoked, evidence preserved, and host test processes stopped. Guest-side
 revocation rejection and manual dashboard confirmation were not completed.
-See [the VM validation record](docs/WINDOWS_VM_E2E_2026-11-22.md).
+See [the VM validation record](docs/testing/WINDOWS_VM_E2E_2026-11-22.md).
 
 Initial Deployment Profile
 
@@ -936,17 +936,17 @@ Sa ganitong architecture, ang PersistGuard ay hindi lang simpleng malware scanne
 
 ### Alert suppression integration acceptance
 
-Prior verified baseline: 76/76 backend tests at 8761859; migration 0024 and Alembic check passed. Operator logs on 2026-11-28 confirm 20/20 dedicated integration tests (2.433 s) and 96/96 full backend tests (6.872 s), with no skips or failures, on the dedicated regression database. Migration 0024 is at head, Alembic check and Python compilation passed. Two psycopg unclosed-connection warnings and a Starlette/httpx deprecation warning remain. Live VM validation is pending; the supplied run log does not independently identify the local Git SHA. See [regression setup and limitations](docs/SUPPRESSION_REGRESSION.md). Production suppression behavior is unchanged.
+Prior verified baseline: 76/76 backend tests at 8761859; migration 0024 and Alembic check passed. Operator logs on 2026-11-28 confirm 20/20 dedicated integration tests (2.433 s) and 96/96 full backend tests (6.872 s), with no skips or failures, on the dedicated regression database. Migration 0024 is at head, Alembic check and Python compilation passed. Two psycopg unclosed-connection warnings and a Starlette/httpx deprecation warning remain. Live VM validation is pending; the supplied run log does not independently identify the local Git SHA. See [regression setup and limitations](docs/testing/SUPPRESSION_REGRESSION.md). Production suppression behavior is unchanged.
 
 
 ## Database connection lifecycle hardening
 
-Centralized process-local engine ownership and coordinated application shutdown implemented; 12 new lifecycle scenarios pending operator execution. Existing 96-test baseline remains verified; target 108/108 and zero psycopg unclosed-connection warnings. No schema or authorization changes. See [database lifecycle documentation](docs/DATABASE_LIFECYCLE.md).
+Centralized process-local engine ownership and coordinated application shutdown implemented; 12 new lifecycle scenarios pending operator execution. Existing 96-test baseline remains verified; target 108/108 and zero psycopg unclosed-connection warnings. No schema or authorization changes. See [database lifecycle documentation](docs/operations/DATABASE_LIFECYCLE.md).
 
 
 ## Dependency compatibility hardening
 
-Operator smoke test passed with HTTPX2 2.16.2 alongside production HTTPX 0.28.1. Observed Windows Python 3.12 dependency constraints and separate development requirements added; eight compatibility scenarios pending execution. Prior 108/108 backend run passed with no observed unclosed psycopg warnings; final Alembic acceptance remains pending. Target 116/116. No production code, schema or RBAC changes. See [dependency compatibility](docs/DEPENDENCY_COMPATIBILITY.md).
+Operator smoke test passed with HTTPX2 2.16.2 alongside production HTTPX 0.28.1. Observed Windows Python 3.12 dependency constraints and separate development requirements added; eight compatibility scenarios pending execution. Prior 108/108 backend run passed with no observed unclosed psycopg warnings; final Alembic acceptance remains pending. Target 116/116. No production code, schema or RBAC changes. See [dependency compatibility](docs/testing/DEPENDENCY_COMPATIBILITY.md).
 
 
 ### Final regression acceptance (2026-11-28)
@@ -980,7 +980,7 @@ on 2026-11-29 passed SUP21–SUP24 4/4 in 4.004s and full backend 120/120 in 32.
 no failures/skips or targeted warnings. Both database connections verified the
 non-superuser persistguard_regression identity. Alembic current was 0024 at head
 and check found no drift. Phase 2 regression acceptance is complete; operator
-transcript evidence and its SHA attribution limit are in the [GUI guide](docs/ALERT_SUPPRESSION_GUI.md).
+transcript evidence and its SHA attribution limit are in the [GUI guide](docs/features/ALERT_SUPPRESSION_GUI.md).
 
 The owner authorized proceeding to Live Database and Windows VM Validation.
 Reuse the existing isolated lab and enrollment, back up its database, apply
@@ -989,7 +989,7 @@ runtime database login. Preserve CA/auth/provider state and tenant/RBAC controls
 add no platform grant. Temporary benign-inventory validation rules must be labeled
 and disabled after verification, leaving immutable evidence/audits intact.
 Production Resilience Hardening and Detection Coverage Expansion follow in
-priority. See [the live validation decisions and results](docs/ALERT_SUPPRESSION_LIVE_VALIDATION.md).
+priority. See [the live validation decisions and results](docs/testing/ALERT_SUPPRESSION_LIVE_VALIDATION.md).
 
 
 ### Live suppression validation and runtime boundary (2026-11-29)
@@ -1019,5 +1019,17 @@ not a claim about task execution, maliciousness, or controlled attack coverage.
 No production source behavior changed in this validation. Targeted live log
 warnings/closure errors were zero; production load, backup restore, signed
 service rollout and manual 200% zoom review remain unverified. See [sanitized
-scan IDs, evidence, commands and limitations](docs/ALERT_SUPPRESSION_LIVE_VALIDATION.md).
+scan IDs, evidence, commands and limitations](docs/testing/ALERT_SUPPRESSION_LIVE_VALIDATION.md).
 Production Resilience Hardening is next, then Detection Coverage Expansion.
+
+
+## Cross-platform product scope and support policy (2026-12-01)
+
+PersistGuard is a cross-platform endpoint security platform targeting Windows, macOS, Linux distributions (including Ubuntu), Android, iOS, and other commonly used operating systems selected through an explicit support matrix. The centralized API, gateway, event schema, enrollment, detection logic and policy model should remain platform-neutral; endpoint collection, persistence discovery, key storage, service lifecycle, packaging and update behavior must use OS-specific adapters.
+
+A successful cross-compile is not a support claim. Each platform requires native runtime, security, lifecycle, packaging and recovery evidence. Android and iOS require a separate mobile capability profile because their sandboxing, background execution and privilege models do not permit assuming desktop-equivalent continuous monitoring or persistence inspection. The current Windows-specific Stage B launcher is a lab adapter, not the universal runtime design. See [Cross-Platform Support and Validation Matrix](docs/operations/CROSS_PLATFORM_SUPPORT_MATRIX.md) for current evidence, gaps and acceptance gates.
+
+
+## Advanced XDR platform parity and product security baseline (2026-12-01)
+
+PersistGuard is one centrally managed Advanced XDR product. Windows, macOS, Linux/Ubuntu, Android and iOS endpoint implementations must feed authenticated, normalized telemetry and capability/health status to the same control plane and Super Administrator Dashboard. The goal is equivalent security outcomes and detection coverage where each OS exposes the required signals—not identical low-level APIs or unsupported desktop privileges on mobile. Each OS has a dedicated implementation specification under `docs/platforms/`; all inherit the canonical [Product Security Features and Hardening Baseline](docs/security/SECURITY_FEATURES.md). Capability gaps must be explicit and must affect detection confidence/coverage rather than silently presenting empty data as complete visibility.

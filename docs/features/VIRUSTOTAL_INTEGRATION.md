@@ -155,7 +155,7 @@ separate administrator-operated check after deployment configuration.
 
 The operator subsequently confirmed the synthetic GUI flow worked. Live test
 host readiness, fresh VM enrollment, and certificate approval are recorded in
-[the Windows/VirusTotal live validation handoff](WINDOWS_VIRUSTOTAL_LIVE_VALIDATION_2026-11-28.md).
+[the Windows/VirusTotal live validation handoff](../testing/WINDOWS_VIRUSTOTAL_LIVE_VALIDATION_2026-11-28.md).
 That run subsequently verified guest heartbeat/full inventory, a real hash report,
 cache reuse, and live role/tenant checks. The operator acknowledged the guest
 hash-comparison step; its raw output was not separately retained. Unscored

@@ -25,8 +25,8 @@ Detection Coverage Expansion follows this milestone.
   A backup archive was checked, but a restore drill and sustained failure/load
   testing have not been performed. Existing Windows signing/rollout limits remain.
 
-Sources: [authentication evidence](BROWSER_AUTHENTICATION.md),
-[live validation](ALERT_SUPPRESSION_LIVE_VALIDATION.md),
+Sources: [authentication evidence](../features/BROWSER_AUTHENTICATION.md),
+[live validation](../testing/ALERT_SUPPRESSION_LIVE_VALIDATION.md),
 [database lifecycle](DATABASE_LIFECYCLE.md), and
 [Windows rollout](windows-production-rollout.md).
 
@@ -99,7 +99,7 @@ authorizing Stage B recovery work or Stage C restoration. This document does not
 authorize production rollout.
 
 After hardening acceptance, prepare Detection Coverage Expansion for separate
-approval using [the capability catalog](../XDRCapabilities.md). First candidate:
+approval using [the capability catalog](../../XDRCapabilities.md). First candidate:
 controlled, benign Windows Scheduled Tasks telemetry to address the existing
 T1053.005 Partial evidence gap. Define expected observations and negative controls
 before choosing source changes; inventory changes alone do not establish task

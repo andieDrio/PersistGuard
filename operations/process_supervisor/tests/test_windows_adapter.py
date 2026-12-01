@@ -79,7 +79,7 @@ class WindowsAdapterTests(unittest.TestCase):
 
     def test_controller_drains_owned_child_after_password_transfer_failure(self):
         self.child.stdin = io.BytesIO()
-        self.child.poll.side_effect = [None, None, 0]
+        self.child.poll.side_effect = [None, None, 0, 0, 0]
         def fail(_stream):
             raise OSError("synthetic transfer failure")
         adapter = self.adapter(stdin_writer=fail)
@@ -90,7 +90,8 @@ class WindowsAdapterTests(unittest.TestCase):
             stop=threading.Event(),
             poll_interval=0.01,
         )
-        self.assertEqual(controller.run(), "stopped")
+        controller.run()
+        self.assertEqual(controller.state, "stopped")
         self.child.send_signal.assert_called_once_with(signal.CTRL_BREAK_EVENT)
         self.child.kill.assert_not_called()
         self.child.terminate.assert_not_called()
