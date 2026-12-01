@@ -55,3 +55,21 @@ Stage B candidate API startup is BLOCKED after configuration review found that t
 Reviewed the repository Markdown inventory (46 files at the time of review, including engineering/operational documents and installed project skills). Existing security requirements and partial implementations were found: tenant/role enforcement, browser authentication controls, selected TLS/mTLS paths, least-privileged database identities, local Windows service ACL isolation, supervisor secret-redaction tests, response-evidence minimization, artifact SHA-256 manifests and CI quality gates. These do not establish complete product hardening. MFA for privileged users, complete route-by-route authorization, fleet-wide device identity/certificate lifecycle, signed update/provenance chain, cross-platform agent anti-tamper, end-to-end telemetry integrity, comprehensive security audit, SBOM/SAST/SCA enforcement and representative recovery remain NOT VERIFIED or incomplete.
 
 Created the canonical [Product Security Features and Hardening Baseline](docs/security/SECURITY_FEATURES.md) with explicit IMPLEMENTED/PARTIAL/NOT VERIFIED semantics and SEC-01–SEC-11 release gates. Created dedicated Windows, macOS, Linux/Ubuntu, Android and iOS implementation specifications under `docs/platforms/`. All platform agents must deliver authenticated, normalized telemetry and capability status to the same Advanced XDR control plane and Super Administrator Dashboard. Platform-specific APIs/permissions differ; equivalent product outcomes are required where OS capabilities permit. No new runtime security behavior was implemented or security gate marked PASS in this documentation-only change.
+
+## 2026-12-01 endpoint inventory, tenant groups, and dashboard layout update
+
+- Added tenant category (`public` / `private`) with server-generated tenant ID and creation timestamp provenance.
+- Added tenant-scoped endpoint groups, assignment, deletion, audit events, and database-enforced tenant ownership through a composite foreign key. Alert triage now includes the endpoint's current group.
+- Added endpoint OS inventory counts for Windows, macOS, Linux, Server, Android, and iOS. These are inventory classifications only and do not imply functional agent support for every OS.
+- Added migration `0025_tenant_groups_categories` and corrected readiness schema revision to match Alembic head.
+- Verification: isolated non-superuser PostgreSQL regression database; backend suite 203 passed and 91 subtests passed. Dashboard typecheck and production build passed; Playwright 105 tests passed, including desktop/mobile spacing regression.
+- GUI spacing was improved across workspace cards, sections, forms, tables, and evidence panels with responsive tablet/mobile layouts.
+- All changes are local until committed and pushed. No production DB/service or Stage B/C operational target was used.
+
+## Current phase and next implementation
+
+- Current phase: **local integration hardening / pre-candidate readiness**. The tenant/group/endpoint inventory feature slice is implemented and locally regression-tested.
+- Immediate next engineering item: reconcile the Stage B candidate launcher configuration with the provisioned isolated Stage B database identity and documented API port. Add regression coverage and verify readiness without starting the candidate API.
+- Stage B candidate runtime/API acceptance remains BLOCKED until configuration, dedicated process identity, endpoint health, evidence capture, and rollback controls are independently verified and authorized.
+- Stage C remains PRELIMINARY / NOT ACCEPTED until an approved representative non-synthetic backup is available and a controlled restore/recovery plan is authorized.
+- Cross-platform agent support and product security gates remain partial/unverified; compile-only evidence is not runtime support.

@@ -54,10 +54,17 @@ for (const role of ["admin", "analyst", "viewer"] as const) {
 
 test("Platform Admin performs tenant CRUD with archive protection and real overview scope", async ({ page }) => {
   await connect(page, "platform", "/#tenant");
-  await page.getByLabel("Company / organization name").fill("Example Customer");
   await page.getByRole("button", { name: "Create tenant", exact: true }).click();
+  await page.getByLabel("Tenant Name", { exact: true }).fill("Example Customer");
+  await page.getByRole("combobox", { name: "Category", exact: true }).selectOption("public");
+  await page.getByRole("dialog", { name: "Create tenant" }).getByRole("button", { name: "Create tenant", exact: true }).click();
+  await expect(page.getByLabel("Tenant ID", { exact: true })).toHaveValue(/[0-9a-f-]{36}/i);
+  await expect(page.getByLabel("Date and Time Created", { exact: true })).not.toHaveValue("");
+  await page.getByRole("dialog", { name: "Create tenant" }).getByRole("button", { name: "Done", exact: true }).click();
   let row = page.getByRole("row").filter({ hasText: "Example Customer" });
+  await expect(row.getByRole("cell", { name: "Public", exact: true })).toBeVisible();
   await expect(row).toBeVisible();
+
   await expect(page.getByLabel("Current tenant").getByRole("option", { name: "Example Customer", exact: true })).toHaveCount(1);
   await row.getByRole("button", { name: "Edit", exact: true }).click();
   await page.getByRole("form", { name: "Edit tenant" }).getByLabel("Tenant name").fill("Updated Customer");
@@ -92,7 +99,12 @@ test("Platform Admin performs tenant CRUD with archive protection and real overv
 
 test("platform endpoint filters and tenant switching show company provenance", async ({ page }) => {
   await connect(page, "platform", "/#endpoints");
+  for (const platform of ["Windows", "macOS", "Linux", "Server", "Android", "iOS"]) {
+    await expect(page.getByText(platform, { exact: true })).toBeVisible();
+  }
+  await expect(page.locator(".stat").filter({ hasText: "Windows" }).locator("strong")).toHaveText("1");
   await page.getByLabel("Filter endpoints by tenant", { exact: true }).selectOption("all");
+  await expect(page.locator(".stat").filter({ hasText: "Windows" }).locator("strong")).toHaveText("2");
   const table = page.getByRole("region", { name: "Enrolled endpoints" });
   await expect(table.getByText("Regression fixture", { exact: true })).toBeVisible();
   await expect(table.getByText("Second company device", { exact: true })).toBeVisible();
@@ -195,4 +207,58 @@ test("tenant list and custom key forms recover from service errors without displ
   await expect(custom.getByRole("alert")).toContainText("fixture-custom-api-key");
   await expect(custom.getByRole("alert")).not.toContainText("invalid-fixture-key");
   await expect(custom.getByLabel("Platform API key", { exact: true })).toHaveValue("");
+});
+
+
+
+
+test("tenant admin creates a group and assigns only endpoints returned for that tenant", async ({ page }) => {
+  const groups: { id: string; organization_id: string; name: string; created_at: string; endpoint_count: number }[] = [];
+  const tenantId = secondTenant;
+  await page.route("**/pg-api/tenants/*/groups**", async route => {
+    const request = route.request();
+    const pathname = new URL(request.url()).pathname;
+    if (request.method() === "GET") return route.fulfill({ json: { groups } });
+    if (request.method() === "POST" && pathname.endsWith("/endpoints")) {
+      groups[0].endpoint_count = request.postDataJSON().endpoint_ids.length;
+      return route.fulfill({ json: { group_id: groups[0].id, assigned_endpoint_count: groups[0].endpoint_count } });
+    }
+    if (request.method() === "POST") {
+      const group = { id: "4d0e5601-fef9-44ab-92af-b914e0ea3cd0", organization_id: tenantId,
+        name: request.postDataJSON().name, created_at: "2026-12-01T00:00:00Z", endpoint_count: 0 };
+      groups.push(group);
+      return route.fulfill({ status: 201, json: group });
+    }
+    return route.fulfill({ json: { deleted: true } });
+  });
+  await page.route(/\/pg-api\/workspace\?section=endpoints&tenant_id=/, route => route.fulfill({ json: {
+    endpoints: [{ id: "a905caee-0d0a-4224-8f67-2c4112f194c4", hostname: "Second company device", os_family: "windows", group_id: null }],
+  } }));
+  await connect(page, "platform", "/#tenant");
+  await page.getByRole("row").filter({ hasText: "Second company" }).getByRole("button", { name: "Groups", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "Tenant groups" });
+  await dialog.getByLabel("New group name").fill("Incident Response");
+  await dialog.getByRole("button", { name: "Create group", exact: true }).click();
+  await expect(dialog.getByRole("row").filter({ hasText: "Incident Response" })).toBeVisible();
+  await dialog.locator('select[name="endpoint_ids"]').selectOption("a905caee-0d0a-4224-8f67-2c4112f194c4");
+  await dialog.getByRole("button", { name: "Assign selected endpoints", exact: true }).click();
+  await expect(dialog.getByRole("row").filter({ hasText: "Incident Response" }).getByRole("cell", { name: "1", exact: true })).toBeVisible();
+});
+
+
+test("workspace layout keeps cards and sections visually separated at desktop and mobile widths", async ({ page }) => {
+  await connect(page, "platform", "/#endpoints");
+  const stats = page.locator(".stats").first();
+  await expect(stats).toBeVisible();
+  const desktopSpacing = await stats.evaluate(element => Number.parseFloat(getComputedStyle(element).columnGap));
+  expect(desktopSpacing).toBeGreaterThanOrEqual(18);
+
+  await page.setViewportSize({ width: 390, height: 844 });
+  const mobileLayout = await page.locator(".workspace").evaluate(element => ({
+    viewportWidth: document.documentElement.clientWidth,
+    contentWidth: element.scrollWidth,
+  }));
+  expect(mobileLayout.contentWidth).toBeLessThanOrEqual(mobileLayout.viewportWidth);
+  const mobileSpacing = await stats.evaluate(element => Number.parseFloat(getComputedStyle(element).rowGap));
+  expect(mobileSpacing).toBeGreaterThanOrEqual(16);
 });

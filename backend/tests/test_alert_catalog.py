@@ -3,14 +3,27 @@ import unittest
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
 from uuid import UUID
+
 from fastapi.testclient import TestClient
-from sqlalchemy import create_engine, select, delete, func
-from sqlalchemy.orm import Session
-from persistguard.api import app
 from persistguard.alerts import process_alerts
-from persistguard.auth import AuthenticatedUser, linked_account, database_session
-from persistguard.models import Organization, User, Endpoint, ScanJob, DetectionRule, PublishedDetectionRule, Indicator, AlertEvaluation, DetectionAlert, AuditEvent
-from test_startup_folders import report, entry, SHORTCUT
+from persistguard.api import app
+from persistguard.auth import AuthenticatedUser, database_session, linked_account
+from persistguard.models import (
+    AlertEvaluation,
+    AuditEvent,
+    DetectionAlert,
+    DetectionRule,
+    Endpoint,
+    Indicator,
+    Organization,
+    PublishedDetectionRule,
+    ScanJob,
+    TenantGroup,
+    User,
+)
+from sqlalchemy import create_engine, delete, func, select
+from sqlalchemy.orm import Session
+from test_startup_folders import SHORTCUT, entry, report
 
 
 @unittest.skipUnless(os.environ.get('PERSISTGUARD_TEST_DATABASE_URL'),'Requires migrated PostgreSQL')
@@ -23,6 +36,9 @@ class AlertCatalogTests(unittest.TestCase):
             users=[User(organization=orgs[index],email='admin@example.test',role='admin') for index in range(2)]
             devices=[Endpoint(organization=orgs[index],hostname='Alert device '+str(index),os_family='windows',status='approved') for index in range(2)]
             session.add_all(users+devices);session.flush()
+            group=TenantGroup(organization_id=orgs[0].id,name='Incident Response')
+            session.add(group);session.flush();devices[0].group_id=group.id
+            self.group_name=group.name
             self.orgs=[org.id for org in orgs]
             self.users=[user.id for user in users]
             now=datetime.now(timezone.utc)
@@ -69,6 +85,7 @@ class AlertCatalogTests(unittest.TestCase):
             session.get(DetectionRule,self.rule_id).enabled=False;session.commit()
         listing=self.client.get('/api/alerts').json()
         self.assertEqual(listing['total'],1)
+        self.assertEqual(listing['alerts'][0]['group_name'],self.group_name)
         detail=self.client.get('/api/alerts/'+listing['alerts'][0]['id']).json()
         self.assertEqual(detail['evidence']['scan_status'],'partial')
         self.assertEqual(detail['evidence']['rules'][0]['version'],1)

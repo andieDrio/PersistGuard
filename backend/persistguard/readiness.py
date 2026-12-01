@@ -1,11 +1,11 @@
 """Bounded, single-flight readiness with server-authorized operator diagnostics."""
 import asyncio
 import logging
-from dataclasses import dataclass
 import os
 import re
 import secrets
 import time
+from dataclasses import dataclass
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Request
@@ -15,11 +15,10 @@ from sqlalchemy import text
 from persistguard.auth import AuthenticatedUser, local_identity
 from persistguard.browser_sessions import BrowserSessions, allowed_origin
 from persistguard.database import DatabaseDeadlines, bounded_integer, identity_engine
-
 from persistguard.worker_supervisor import WorkerSupervisor
 
 router = APIRouter(tags=["Operations"])
-SCHEMA_REVISION = "0024_alert_suppression"
+SCHEMA_REVISION = "0025_tenant_groups_categories"
 logger = logging.getLogger(__name__)
 
 

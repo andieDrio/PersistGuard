@@ -1,25 +1,78 @@
 import json
 import os
+import unittest
 from datetime import datetime, timezone
-from uuid import UUID
 from unittest.mock import patch
+from uuid import UUID
 
 from cryptography.fernet import Fernet
 from fastapi.testclient import TestClient
-from sqlalchemy import create_engine, select
-from sqlalchemy.orm import Session
-
 from persistguard.api import app
 from persistguard.auth import VerifiedIdentity, database_session, verified_identity
-from persistguard.models import CaseRecord, CustomAPIIntegration, Endpoint, Indicator, Organization, ScanJob, User
+from persistguard.models import (
+    CaseRecord,
+    CustomAPIIntegration,
+    Endpoint,
+    Indicator,
+    Organization,
+    ScanJob,
+    User,
+)
 from persistguard.virustotal import master_key
+from sqlalchemy import create_engine, select
+from sqlalchemy.orm import Session
 from test_startup_folders import SHORTCUT, entry, report
 from test_virustotal import SecretFixture
-import unittest
 
 
 @unittest.skipUnless(os.environ.get("PERSISTGUARD_TEST_DATABASE_URL"), "Requires migrated PostgreSQL")
 class ManagementTests(SecretFixture):
+    def test_endpoint_os_counts_are_tenant_scoped_and_server_is_distinct(self):
+        with self.db() as session:
+            endpoints = list(session.scalars(select(Endpoint).where(Endpoint.organization_id == self.orgs[1])))
+            endpoints[0].os_family = "windows"
+            session.add_all([
+                Endpoint(organization_id=self.orgs[1], hostname="Mac", os_family="macos", status="approved"),
+                Endpoint(organization_id=self.orgs[1], hostname="Linux", os_family="linux", status="approved"),
+                Endpoint(organization_id=self.orgs[1], hostname="Windows Server", os_family="windows_server", status="approved"),
+                Endpoint(organization_id=self.orgs[1], hostname="Android", os_family="android", status="approved"),
+                Endpoint(organization_id=self.orgs[1], hostname="iOS", os_family="ios", status="approved"),
+                Endpoint(organization_id=self.orgs[2], hostname="Foreign Linux", os_family="linux", status="approved"),
+            ])
+            session.flush()
+            session.commit()
+        self.subject = "admin-a"
+        result = self.client.get("/api/workspace", params={"section": "endpoints"})
+        self.assertEqual(result.status_code, 200, result.text)
+        self.assertEqual(result.json()["os_counts"], {
+            "windows": 1, "macos": 1, "linux": 1, "server": 1, "android": 1, "ios": 1
+        })
+
+    def test_tenant_category_and_server_created_metadata(self):
+        created = self.client.post("/api/tenants", json={"name": "Public Agency", "category": "public"})
+        self.assertEqual(created.status_code, 201, created.text)
+        tenant = created.json()
+        self.assertEqual(tenant["category"], "public")
+        self.assertTrue(UUID(tenant["id"]))
+        self.assertIsNotNone(tenant["created_at"])
+        forged = self.client.post("/api/tenants", json={"id": str(UUID("aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa")), "name": "Forged ID"})
+        self.assertEqual(forged.status_code, 422)
+
+    def test_tenant_groups_are_isolated_and_cannot_assign_foreign_endpoints(self):
+        self.subject = "root"
+        created = self.client.post(f"/api/tenants/{self.orgs[1]}/groups", json={"name": "Finance"})
+        self.assertEqual(created.status_code, 201, created.text)
+        group_id = created.json()["id"]
+        self.assertEqual(self.client.get(f"/api/tenants/{self.orgs[2]}/groups").json()["groups"], [])
+        foreign_endpoint = self.client.get("/api/workspace", params={"section": "endpoints", "tenant_id": str(self.orgs[2])}).json()["endpoints"][0]["id"]
+        assigned = self.client.post(
+            f"/api/tenants/{self.orgs[1]}/groups/{group_id}/endpoints",
+            json={"endpoint_ids": [foreign_endpoint]},
+        )
+        self.assertEqual(assigned.status_code, 404)
+        self.assertEqual(self.client.get(f"/api/tenants/{self.orgs[1]}/groups").json()["groups"][0]["endpoint_count"], 0)
+
+
     def test_endpoint_search_uses_reported_addresses_and_keeps_tenant_scope(self):
         with self.db() as session:
             endpoint = session.scalar(select(Endpoint).where(Endpoint.organization_id == self.orgs[1]))

@@ -5,23 +5,42 @@ import os
 from contextlib import asynccontextmanager
 from typing import Annotated, Literal
 from uuid import UUID
+
 from fastapi import APIRouter, Depends, HTTPException, Query, Response
 from pydantic import BaseModel, ConfigDict, Field
-from sqlalchemy import func, select
+from sqlalchemy import and_, func, select
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session, defer
-from persistguard.alert_suppression import fingerprint, eligible
+
+from persistguard.alert_suppression import eligible, fingerprint
 from persistguard.audit import commit_audit_event
-from persistguard.auth import database_session, identity_engine, linked_account, local_identity, AuthenticatedUser
-from persistguard.models import AlertEvaluation, DetectionAlert, Endpoint, Indicator, Organization, PublishedDetectionRule, DetectionRule, ScanJob, AuditEvent
-from persistguard.ioc_matching import build_ioc_index
-from persistguard.scan_schedules import scheduler_lifespan
+from persistguard.auth import (
+    AuthenticatedUser,
+    database_session,
+    identity_engine,
+    linked_account,
+    local_identity,
+)
 from persistguard.database import database_lifecycle
+from persistguard.ioc_matching import build_ioc_index
+from persistguard.models import (
+    AlertEvaluation,
+    AuditEvent,
+    DetectionAlert,
+    DetectionRule,
+    Endpoint,
+    Indicator,
+    Organization,
+    PublishedDetectionRule,
+    ScanJob,
+    TenantGroup,
+)
 from persistguard.readiness import (
     Readiness,
-    worker_health,
     start_supervised_worker,
+    worker_health,
 )
+from persistguard.scan_schedules import scheduler_lifespan
 
 logger = logging.getLogger(__name__)
 router = APIRouter(tags=['Alerts'])
@@ -35,7 +54,12 @@ Severity = Literal['critical','high','medium','low','info']
 def process_alerts(engine, limit=20):
     # Each worker locks one terminal scan, then commits its evaluation + alert in
     # the same transaction. Empty receipts also prevent repeated evaluation.
-    from persistguard.api import scan_assessment, scored_findings, finding_evidence, matching_rule
+    from persistguard.api import (
+        finding_evidence,
+        matching_rule,
+        scan_assessment,
+        scored_findings,
+    )
     for _ in range(limit):
         with Session(engine) as session, session.begin():
             job = session.scalar(select(ScanJob).join(Organization, Organization.id == ScanJob.organization_id)
@@ -177,17 +201,22 @@ def list_alerts(user:Reader,session:DB,response:Response,
     if severity is not None:
         filtered &= DetectionAlert.severity == severity
     response.headers['Cache-Control']='no-store'
-    rows = session.scalars(select(DetectionAlert).options(defer(DetectionAlert.evidence)).where(filtered)
-        .order_by(DetectionAlert.created_at.desc(),DetectionAlert.id.desc()).offset(offset).limit(25))
+    rows = session.execute(select(DetectionAlert, TenantGroup.name.label("group_name"))
+        .outerjoin(Endpoint, and_(Endpoint.id == DetectionAlert.endpoint_id,
+                                  Endpoint.organization_id == DetectionAlert.organization_id))
+        .outerjoin(TenantGroup, and_(TenantGroup.id == Endpoint.group_id,
+                                     TenantGroup.organization_id == DetectionAlert.organization_id))
+        .options(defer(DetectionAlert.evidence)).where(filtered)
+        .order_by(DetectionAlert.created_at.desc(),DetectionAlert.id.desc()).offset(offset).limit(25)).all()
     # Processor timestamps come from persisted receipts; GET never generates.
     last = session.scalar(select(func.max(AlertEvaluation.evaluated_at)).where(AlertEvaluation.organization_id == user.organization_id))
     rows = list(rows)
     suppression_scope = (AlertEvaluation.organization_id == user.organization_id) & (AlertEvaluation.suppressed_alert_id.is_not(None))
     suppressed_total = session.scalar(select(func.count()).select_from(AlertEvaluation).where(suppression_scope))
     per_alert = dict(session.execute(select(AlertEvaluation.suppressed_alert_id, func.count())
-        .where(suppression_scope, AlertEvaluation.suppressed_alert_id.in_([row.id for row in rows]))
+        .where(suppression_scope, AlertEvaluation.suppressed_alert_id.in_([row.id for row, _ in rows]))
         .group_by(AlertEvaluation.suppressed_alert_id)).all())
-    return {'suppressed_total':suppressed_total,'alerts':[{**summary(row),'suppressed_count':per_alert.get(row.id,0)} for row in rows],'counts':counts(session,scope),'total':session.scalar(select(func.count()).select_from(DetectionAlert).where(filtered)),
+    return {'suppressed_total':suppressed_total,'alerts':[{**summary(row),'group_name':group_name,'suppressed_count':per_alert.get(row.id,0)} for row, group_name in rows],'counts':counts(session,scope),'total':session.scalar(select(func.count()).select_from(DetectionAlert).where(filtered)),
             'page_size':25,'can_manage':user.role in ('admin','analyst'),'last_evaluated_at':last}
 
 

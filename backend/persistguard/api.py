@@ -9,38 +9,85 @@ from uuid import UUID
 from cryptography.hazmat.primitives.serialization import Encoding
 from fastapi import Depends, FastAPI, HTTPException, Query, Response
 from fastapi.exception_handlers import http_exception_handler
-from starlette.exceptions import HTTPException as StarletteHTTPException
 from pydantic import BaseModel, Field, StringConstraints
-from sqlalchemy import func, select, update, cast, Text, and_
+from sqlalchemy import Text, and_, cast, func, select, update
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from sqlalchemy.orm import Session, load_only
+from starlette.exceptions import HTTPException as StarletteHTTPException
 
+from persistguard.alerts import application_lifespan
+from persistguard.alerts import counts as alert_counts
+from persistguard.alerts import router as alerts_router
 from persistguard.attack_coverage import CoverageUseCase, attack_coverage
 from persistguard.audit import commit_audit_event
-from persistguard.auth import AuthenticatedUser, LocalIdentity, database_session, linked_account, local_identity
+from persistguard.auth import (
+    AuthenticatedUser,
+    LocalIdentity,
+    database_session,
+    linked_account,
+    local_identity,
+)
 from persistguard.browser_auth import router as browser_auth_router
-from persistguard.readiness import router as readiness_router
-from persistguard.client_certificates import CertificateIssuanceError, issue_client_certificate
+from persistguard.client_certificates import (
+    CertificateIssuanceError,
+    issue_client_certificate,
+)
 from persistguard.custom_rules import CustomRule
 from persistguard.device_enrollment import router as device_enrollment_router
 from persistguard.enrollment import TOKEN_LIFETIME, issue_enrollment_token
-from persistguard.integrations import router as integrations_router
-from persistguard.management import router as management_router, platform_allowed, authorize_platform, recent_activity, visible_tenants
-from persistguard.alerts import router as alerts_router, application_lifespan, counts as alert_counts
 from persistguard.indicator_catalog import router as indicator_router
-from persistguard.ioc_matching import IndicatorKind, build_ioc_index, normalize_indicator
-from persistguard.models import AgentCredential, CaseFinding, CaseRecord, CoverageValidation, DetectionRule, DetectionAlert, Endpoint, Indicator, Organization, PublishedDetectionRule, ScanJob, User
+from persistguard.integrations import router as integrations_router
+from persistguard.ioc_matching import (
+    IndicatorKind,
+    build_ioc_index,
+    normalize_indicator,
+)
+from persistguard.management import (
+    authorize_platform,
+    platform_allowed,
+    recent_activity,
+    visible_tenants,
+)
+from persistguard.management import router as management_router
+from persistguard.models import (
+    AgentCredential,
+    CaseFinding,
+    CaseRecord,
+    CoverageValidation,
+    DetectionAlert,
+    DetectionRule,
+    Endpoint,
+    Indicator,
+    Organization,
+    PublishedDetectionRule,
+    ScanJob,
+    TenantGroup,
+    User,
+)
 from persistguard.normalize_inventory import ArtifactCommand, Source
+from persistguard.readiness import router as readiness_router
 from persistguard.rotation import router as rotation_router
-from persistguard.rule_yaml import MAX_RULE_YAML_BYTES, RuleDefinition, RuleYAMLError, export_rule_yaml, parse_rule_yaml
+from persistguard.rule_yaml import (
+    MAX_RULE_YAML_BYTES,
+    RuleDefinition,
+    RuleYAMLError,
+    export_rule_yaml,
+    parse_rule_yaml,
+)
 from persistguard.scan_assessment import assess_scan_report
 from persistguard.scan_queue import (
-    FULL_SCAN_TYPE, SCAN_JOB_SUMMARY_COLUMNS, TARGETED_SCAN_SOURCES, TERMINAL_SCAN_STATUSES,
-    ScanRequest, eligible_scan_endpoint, lock_scan_endpoint, open_scan_job,
+    FULL_SCAN_TYPE,
+    SCAN_JOB_SUMMARY_COLUMNS,
+    TARGETED_SCAN_SOURCES,
+    TERMINAL_SCAN_STATUSES,
+    ScanRequest,
+    eligible_scan_endpoint,
+    lock_scan_endpoint,
+    open_scan_job,
 )
-from persistguard.scan_schedules import router as scan_schedules_router, scheduler_lifespan
-
+from persistguard.scan_schedules import router as scan_schedules_router
+from persistguard.scan_schedules import scheduler_lifespan
 
 app = FastAPI(title="PersistGuard", lifespan=application_lifespan)
 app.include_router(browser_auth_router)
@@ -398,6 +445,15 @@ def workspace_snapshot(
             func.count().filter(approved, recent.is_not(True)).label("disconnected"),
         ).where(endpoint_scope)).mappings().one()
         result["endpoint_counts"] = dict(counts)
+        os_counts = session.execute(select(
+            func.count().filter(Endpoint.os_family == "windows").label("windows"),
+            func.count().filter(Endpoint.os_family == "macos").label("macos"),
+            func.count().filter(Endpoint.os_family == "linux").label("linux"),
+            func.count().filter(Endpoint.os_family.in_(("server", "windows_server", "linux_server", "macos_server"))).label("server"),
+            func.count().filter(Endpoint.os_family == "android").label("android"),
+            func.count().filter(Endpoint.os_family == "ios").label("ios"),
+        ).where(endpoint_scope)).mappings().one()
+        result["os_counts"] = dict(os_counts)
     if section in ("dashboard", "cases"):
         case_counts = {"new": 0, "in_progress": 0, "resolved": 0}
         case_counts.update(dict(session.execute(select(CaseRecord.status, func.count())
@@ -411,8 +467,10 @@ def workspace_snapshot(
             Endpoint.id, Endpoint.hostname, Endpoint.os_family, Endpoint.status, Endpoint.created_at,
             Endpoint.last_seen, (approved & recent).is_(True).label("connected"),
             Endpoint.ip_addresses, Endpoint.mac_addresses, Endpoint.network_reported_at,
-            Endpoint.organization_id, Organization.name.label("tenant_name"),
-        ).join(Organization, Organization.id == Endpoint.organization_id).where(endpoint_scope).order_by(Endpoint.created_at.desc(), Endpoint.id.desc())
+            Endpoint.organization_id, Endpoint.group_id, TenantGroup.name.label("group_name"), Organization.name.label("tenant_name"),
+        ).join(Organization, Organization.id == Endpoint.organization_id).outerjoin(
+            TenantGroup, and_(TenantGroup.id == Endpoint.group_id, TenantGroup.organization_id == Endpoint.organization_id)
+        ).where(endpoint_scope).order_by(Endpoint.created_at.desc(), Endpoint.id.desc())
             .offset(offset).limit(WORKSPACE_PAGE_SIZE)).mappings()
         result["endpoints"] = [dict(row) for row in rows]
     elif section == "cases":

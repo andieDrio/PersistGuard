@@ -1,27 +1,36 @@
 """Stage A: bounded readiness, genuine PostgreSQL failures and recovery."""
 import asyncio
 import os
-from pathlib import Path
 import socket
-from tempfile import TemporaryDirectory
 import threading
 import time
 import unittest
+from pathlib import Path
+from tempfile import TemporaryDirectory
 from unittest.mock import patch
 from uuid import uuid4
 
+import httpx2
 from cryptography.fernet import Fernet
 from fastapi import HTTPException
 from fastapi.testclient import TestClient
-import httpx2
-from sqlalchemy import create_engine, text
-from sqlalchemy.engine import make_url
-from sqlalchemy.exc import OperationalError, TimeoutError as PoolTimeoutError
-
 from persistguard.api import app
 from persistguard.auth import AuthenticatedUser, database_session, local_identity
-from persistguard.database import DatabaseConfigurationError, DatabaseDeadlines, DatabaseLifecycle
-from persistguard.readiness import Readiness, WorkerHealth, build_identity, check_dependencies
+from persistguard.database import (
+    DatabaseConfigurationError,
+    DatabaseDeadlines,
+    DatabaseLifecycle,
+)
+from persistguard.readiness import (
+    Readiness,
+    WorkerHealth,
+    build_identity,
+    check_dependencies,
+)
+from sqlalchemy import create_engine, text
+from sqlalchemy.engine import make_url
+from sqlalchemy.exc import OperationalError
+from sqlalchemy.exc import TimeoutError as PoolTimeoutError
 
 FAST = {"PERSISTGUARD_DB_CONNECT_SECONDS": "2", "PERSISTGUARD_DB_POOL_SECONDS": "1",
         "PERSISTGUARD_DB_LOCK_MS": "150", "PERSISTGUARD_DB_STATEMENT_MS": "500",
@@ -358,6 +367,7 @@ class SchedulerConfigurationRegressionTests(unittest.IsolatedAsyncioTestCase):
     async def test_res24_scheduler_configuration_failure(self):
         import asyncio
         from unittest.mock import patch
+
         from persistguard import scan_schedules
         from persistguard.database import DatabaseConfigurationError
         from persistguard.readiness import WorkerHealth
@@ -416,6 +426,7 @@ class SchedulerConfigurationRegressionTests(unittest.IsolatedAsyncioTestCase):
     async def test_res25_scheduler_configuration_recovery(self):
         import asyncio
         from unittest.mock import patch, sentinel
+
         from persistguard import scan_schedules
         from persistguard.database import DatabaseConfigurationError
         from persistguard.readiness import WorkerHealth

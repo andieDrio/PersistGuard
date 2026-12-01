@@ -48,3 +48,11 @@ Status: Initial gate specification. This document does not imply that any gate h
 ## 2026-12-01 product security baseline
 
 Canonical requirements and evidence classifications are in `docs/security/SECURITY_FEATURES.md`. SEC-01 through SEC-11 are required product security gates covering threat modeling, identity, transport, data/keys, agent integrity, ingestion, web/API, audit/response, supply chain, resilience and cross-platform parity. OS-specific acceptance criteria are in `docs/platforms/`. Existing controls are mixed IMPLEMENTED/VERIFIED and IMPLEMENTED/PARTIAL; the baseline must not be treated as evidence of complete implementation. No SEC gate is marked PASS by documentation alone.
+
+## 2026-12-01 local integration results — endpoint groups and dashboard
+
+- PG-QG-02: PASS for the disposable PostgreSQL regression target only. Migration `0025_tenant_groups_categories` applied successfully as a non-superuser; the existing PostgreSQL 18 service/data directory was not used.
+- PG-QG-03: PASS for the local regression suite on the disposable PostgreSQL target: 203 tests and 91 subtests passed.
+- PG-QG-06: PASS locally for this change set: dashboard TypeScript typecheck, production build, and 105 Playwright tests passed, including the new responsive workspace spacing regression.
+- PG-QG-00: pending this change set's commit/push and hosted source identity verification.
+- PG-QG-08 and PG-QG-09 remain NOT VERIFIED. No candidate runtime startup, operational drill, or representative-data recovery was performed.

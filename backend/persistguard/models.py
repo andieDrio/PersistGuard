@@ -1,9 +1,20 @@
 from datetime import date, datetime
 from uuid import UUID, uuid4
 
-from sqlalchemy import CheckConstraint, DateTime, ForeignKey, ForeignKeyConstraint, Index, LargeBinary, SmallInteger, Text, UniqueConstraint, func
-from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
+from sqlalchemy import (
+    CheckConstraint,
+    DateTime,
+    ForeignKey,
+    ForeignKeyConstraint,
+    Index,
+    LargeBinary,
+    SmallInteger,
+    Text,
+    UniqueConstraint,
+    func,
+)
 from sqlalchemy.dialects.postgresql import JSONB
+from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
 
 
 class Base(DeclarativeBase):
@@ -15,6 +26,7 @@ class Organization(Base):
 
     id: Mapped[UUID] = mapped_column(primary_key=True, default=uuid4)
     name: Mapped[str] = mapped_column(Text)
+    category: Mapped[str] = mapped_column(Text, server_default="private")
     status: Mapped[str] = mapped_column(Text, server_default="active")
     suppression_enabled: Mapped[bool] = mapped_column(server_default="true")
     suppression_hours: Mapped[int] = mapped_column(server_default="24")
@@ -68,13 +80,32 @@ class Endpoint(Base):
     ip_addresses: Mapped[list] = mapped_column(JSONB, server_default="[]")
     mac_addresses: Mapped[list] = mapped_column(JSONB, server_default="[]")
     network_reported_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    group_id: Mapped[UUID | None] = mapped_column()
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     organization: Mapped[Organization] = relationship()
 
     __table_args__ = (
+        ForeignKeyConstraint(["group_id", "organization_id"], ["tenant_groups.id", "tenant_groups.organization_id"],
+                             name="fk_endpoints_group_tenant"),
         UniqueConstraint("id", "organization_id", name="uq_endpoints_id_org"),
         UniqueConstraint("organization_id", "device_public_key", name="uq_endpoints_org_device_key"),
         Index("ix_endpoints_organization_id", "organization_id"),
+    )
+
+
+class TenantGroup(Base):
+    __tablename__ = "tenant_groups"
+
+    id: Mapped[UUID] = mapped_column(primary_key=True, default=uuid4)
+    organization_id: Mapped[UUID] = mapped_column(ForeignKey("organizations.id", ondelete="CASCADE"))
+    name: Mapped[str] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+    __table_args__ = (
+        UniqueConstraint("id", "organization_id", name="uq_tenant_groups_id_org"),
+        CheckConstraint("length(trim(name)) BETWEEN 1 AND 100", name="ck_tenant_groups_name"),
+        Index("ix_tenant_groups_org", "organization_id"),
+        Index("uq_tenant_groups_org_name", "organization_id", func.lower(name), unique=True),
     )
 
 

@@ -3,7 +3,7 @@ import { pstFormatter } from "./time";
 
 import { useEffect, useState } from "react";
 import { Activity, ArrowLeft, ArrowRight, Building2, Fingerprint, LayoutDashboard, ShieldAlert,
-  Monitor, Network, Plus, Search, ShieldCheck, Unplug, type LucideIcon } from "lucide-react";
+  Apple, Monitor, Network, Plus, Search, Server, ShieldCheck, Smartphone, Terminal, Unplug, type LucideIcon } from "lucide-react";
 import { readAPI } from "./api";
 import { AttackCoverage } from "./attack-coverage";
 import { AlertsWorkspace } from "./alerts-workspace";
@@ -26,10 +26,11 @@ export const sections = [
 
 type Section = typeof sections[number]["id"];
 type Endpoint = { id: string; hostname: string; last_seen: string | null; created_at: string; os_family: string; status: string; connected: boolean;
-  tenant_name?: string; organization_id?: string; ip_addresses: string[]; mac_addresses: string[]; network_reported_at: string | null };
+  tenant_name?: string; organization_id?: string; group_id?: string | null; group_name?: string | null; ip_addresses: string[]; mac_addresses: string[]; network_reported_at: string | null };
 type Snapshot = {
   tenant: { name: string; count: number }; can_manage: boolean;
   endpoint_counts?: { total: number; new_installed: number; connected: number; disconnected: number };
+  os_counts?: { windows: number; macos: number; linux: number; server: number; android: number; ios: number };
   alert_counts?: Record<string, number>; indicator_count?: number;
   endpoints?: Endpoint[];
   platform_admin?: boolean; tenant_options?: Tenant[]; overview_scope?: string; new_tenants?: number; recent_activity?: ActivityRecord[]; activity_timezone?: string;
@@ -105,6 +106,14 @@ export function WorkspaceSection({ section, token, switchTenant }: { section: Se
       { label: "Connected", value: endpoints?.connected, icon: Activity, tone: "green", caption: "Heartbeat within 2 minutes" },
       { label: "Disconnected", value: endpoints?.disconnected, icon: Unplug, tone: "amber", caption: "Approved endpoints without a recent heartbeat" },
     ]} />}
+    {section === "endpoints" && <StatCards cards={[
+      { label: "Windows", value: snapshot?.os_counts?.windows, icon: Monitor, tone: "blue" },
+      { label: "macOS", value: snapshot?.os_counts?.macos, icon: Apple, tone: "ink" },
+      { label: "Linux", value: snapshot?.os_counts?.linux, icon: Terminal, tone: "green" },
+      { label: "Server", value: snapshot?.os_counts?.server, icon: Server, tone: "amber" },
+      { label: "Android", value: snapshot?.os_counts?.android, icon: Smartphone, tone: "green" },
+      { label: "iOS", value: snapshot?.os_counts?.ios, icon: Apple, tone: "blue" },
+    ]} />}
     {section === "dashboard" && snapshot?.recent_activity && <section className="panel activity-panel"><h2>Recent activity</h2><RecentActivity items={snapshot.recent_activity} zone={snapshot.activity_timezone} /></section>}
     {section === "endpoints" && (snapshot?.platform_admin || loaded?.snapshot.platform_admin) && <section className="panel endpoint-tenant-filter"><label>Filter endpoints by tenant<select aria-label="Filter endpoints by tenant" value={tenantFilter} onChange={event => { setTenantFilter(event.target.value); setOffset(0); }}>
       <option value="current">Current operational tenant</option><option value="all">All tenants</option>
@@ -125,8 +134,8 @@ export function WorkspaceSection({ section, token, switchTenant }: { section: Se
     {issue && <p className="api-error" role="alert">{issue}</p>}
     {issue && <button className="button" onClick={() => setRevision(value => value + 1)}>Retry workspace</button>}
     {section === "endpoints" && token && <div className="panel endpoint-search"><label className="search"><Search size={17} /><input aria-label="Search endpoints" placeholder="Search hostname, IP address, or MAC address" value={endpointQuery} maxLength={250} onChange={event => { setEndpointQuery(event.target.value); setOffset(0); }} /></label></div>}
-    {snapshot?.endpoints && <section className="panel table-scroll" aria-label="Enrolled endpoints"><table><thead><tr><th>Endpoint</th><th>Tenant</th><th>IP addresses</th><th>MAC addresses</th><th>Platform</th><th>Status</th><th>Last heartbeat (PST)</th></tr></thead>
-      <tbody>{snapshot.endpoints.map(endpoint => <tr key={endpoint.id}><td className="endpoint-identity"><strong>{endpoint.hostname}</strong><small className="mono">{endpoint.id}</small></td><td>{endpoint.tenant_name ?? snapshot.tenant.name}</td><td className="mono endpoint-addresses">{endpoint.ip_addresses?.length ? endpoint.ip_addresses.join(" · ") : "Not reported"}</td><td className="mono endpoint-addresses">{endpoint.mac_addresses?.length ? endpoint.mac_addresses.join(" · ") : "Not reported"}</td><td>{endpoint.os_family}</td>
+    {snapshot?.endpoints && <section className="panel table-scroll" aria-label="Enrolled endpoints"><table><thead><tr><th>Endpoint</th><th>Tenant</th><th>IP addresses</th><th>MAC addresses</th><th>Platform</th><th>Group</th><th>Status</th><th>Last heartbeat (PST)</th></tr></thead>
+      <tbody>{snapshot.endpoints.map(endpoint => <tr key={endpoint.id}><td className="endpoint-identity"><strong>{endpoint.hostname}</strong><small className="mono">{endpoint.id}</small></td><td>{endpoint.tenant_name ?? snapshot.tenant.name}</td><td className="mono endpoint-addresses">{endpoint.ip_addresses?.length ? endpoint.ip_addresses.join(" · ") : "Not reported"}</td><td className="mono endpoint-addresses">{endpoint.mac_addresses?.length ? endpoint.mac_addresses.join(" · ") : "Not reported"}</td><td>{endpoint.os_family}</td><td>{endpoint.group_name ?? "Unassigned"}</td>
         <td><span className={`badge ${endpoint.connected ? "green" : endpoint.status === "approved" ? "amber" : "neutral"}`}><span />
           {endpoint.connected ? "Connected" : endpoint.status === "approved" ? "Disconnected" : endpoint.status}</span></td>
         <td>{endpoint.last_seen ? timestamp.format(new Date(endpoint.last_seen)) : "Never"}</td></tr>)}</tbody>

@@ -67,3 +67,5 @@ See `../engineering/README.md` for the engineering-record ownership map, `../eng
 - `platforms/LINUX_UBUNTU.md` — Linux and Ubuntu endpoint security implementation.
 - `platforms/ANDROID.md` — Android mobile XDR capability and security implementation.
 - `platforms/IOS.md` — iOS mobile XDR capability and security implementation.
+
+- [Endpoint OS inventory and tenant groups](features/ENDPOINT_OS_TENANT_GROUPS.md)
