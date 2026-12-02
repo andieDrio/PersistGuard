@@ -4,6 +4,7 @@ import { pstFormatter } from "./time";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { ArrowLeft, Plus, RefreshCw, X } from "lucide-react";
 import { APIError, pollWhileVisible, readAPI } from "./api";
+import { useToastNotice } from "./toast";
 import { ScanTargetFields } from "./scan-controls";
 import { isUUID, scanScheduleHistoryHref, scanTypeLabel, scheduledScanHref } from "./scan-data";
 
@@ -105,7 +106,7 @@ export function ScanSchedules({ token, canManage }: { token: string; canManage: 
   const [editor, setEditor] = useState<Schedule | "new" | null>(null);
   const [saving, setSaving] = useState("");
   const [issue, setIssue] = useState("");
-  const [notice, setNotice] = useState("");
+  const [notice, setNotice] = useToastNotice();
   const active = result?.offset === offset ? result : undefined;
 
   useEffect(() => {

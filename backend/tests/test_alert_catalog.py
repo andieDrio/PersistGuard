@@ -34,7 +34,7 @@ class AlertCatalogTests(unittest.TestCase):
         with Session(self.engine) as session:
             orgs=[Organization(name='Alert test '+str(index)) for index in range(2)]
             users=[User(organization=orgs[index],email='admin@example.test',role='admin') for index in range(2)]
-            devices=[Endpoint(organization=orgs[index],hostname='Alert device '+str(index),os_family='windows',status='approved') for index in range(2)]
+            devices=[Endpoint(organization=orgs[index],hostname='Alert device '+str(index),os_family='windows',status='approved',ip_addresses=['192.0.2.1'] if index == 0 else [],mac_addresses=['aa:bb:cc:dd:ee:ff'] if index == 0 else []) for index in range(2)]
             session.add_all(users+devices);session.flush()
             group=TenantGroup(organization_id=orgs[0].id,name='Incident Response')
             session.add(group);session.flush();devices[0].group_id=group.id
@@ -109,6 +109,39 @@ class AlertCatalogTests(unittest.TestCase):
         self.actor=AuthenticatedUser('test',self.users[1],self.orgs[1],'admin',True)
         self.assertEqual(self.client.get(path).json()['cooldown_hours'],24)
 
+    def test_resolved_alert_requires_comment_and_records_authenticated_resolver(self):
+        process_alerts(self.engine)
+        alert=self.client.get('/api/alerts').json()['alerts'][0]
+        path='/api/alerts/'+alert['id']
+        self.actor=AuthenticatedUser('test',self.users[0],self.orgs[0],'analyst',True)
+        missing=self.client.patch(path,json={'revision':1,'status':'resolved'})
+        self.assertEqual(missing.status_code,422)
+        whitespace=self.client.patch(path,json={'revision':1,'status':'resolved','comment':'   '})
+        self.assertEqual(whitespace.status_code,422)
+        changed=self.client.patch(path,json={'revision':1,'status':'resolved','comment':'  Verified persistence entry removed and endpoint rescanned.  '})
+        self.assertEqual(changed.status_code,200,changed.text)
+        self.assertEqual(changed.json()['resolution_comment'],'Verified persistence entry removed and endpoint rescanned.')
+        self.assertEqual(changed.json()['resolved_by'],str(self.users[0]))
+        self.assertEqual(changed.json()['resolved_by_name'],'admin@example.test')
+        self.assertIsNotNone(changed.json()['resolved_at'])
+        reopened=self.client.patch(path,json={'revision':2,'status':'in_progress'})
+        self.assertEqual(reopened.status_code,200,reopened.text)
+        self.assertIsNone(reopened.json()['resolution_comment'])
+        self.assertIsNone(reopened.json()['resolved_by'])
+        self.assertIsNone(reopened.json()['resolved_at'])
+
+    def test_alert_search_matches_partial_hostname_ip_and_mac(self):
+        process_alerts(self.engine)
+        for query in ('Alert device','192.0.2.1','aa:bb:cc'):
+            response=self.client.get('/api/alerts',params={'query':query})
+            self.assertEqual(response.status_code,200)
+            self.assertGreaterEqual(response.json()['total'],1)
+        suggestions=self.client.get('/api/alerts/endpoints',params={'query':'AA:BB'})
+        self.assertEqual(suggestions.status_code,200)
+        self.assertEqual(len(suggestions.json()['endpoints']),1)
+        self.assertEqual(suggestions.json()['endpoints'][0]['hostname'],'Alert device 0')
+        self.assertEqual(self.client.get('/api/alerts/endpoints',params={'query':'Alert device 1'}).json()['endpoints'],[])
+
     def test_alert_triage_permissions_tenant_ownership_and_revisions(self):
         process_alerts(self.engine)
         alert=self.client.get('/api/alerts').json()['alerts'][0]
@@ -120,7 +153,7 @@ class AlertCatalogTests(unittest.TestCase):
         self.assertEqual(self.client.get(path).status_code,404)
         self.assertEqual(self.client.patch(path,json={'revision':1,'status':'resolved'}).status_code,404)
         self.actor=AuthenticatedUser('test',self.users[0],self.orgs[0],'analyst',True)
-        changed=self.client.patch(path,json={'revision':1,'status':'resolved'})
+        changed=self.client.patch(path,json={'revision':1,'status':'resolved','comment':'Analyst confirmed remediation.'})
         self.assertEqual(changed.status_code,200,changed.text)
         self.assertEqual(self.client.patch(path,json={'revision':1,'status':'new'}).status_code,409)
         process_alerts(self.engine)

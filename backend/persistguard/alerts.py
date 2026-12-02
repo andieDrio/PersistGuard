@@ -8,7 +8,7 @@ from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Response
 from pydantic import BaseModel, ConfigDict, Field
-from sqlalchemy import and_, func, select
+from sqlalchemy import Text, and_, cast, func, or_, select
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session, defer
 
@@ -34,6 +34,7 @@ from persistguard.models import (
     PublishedDetectionRule,
     ScanJob,
     TenantGroup,
+    User,
 )
 from persistguard.readiness import (
     Readiness,
@@ -179,7 +180,7 @@ async def application_lifespan(app):
 
 
 def summary(row):
-    return {name:getattr(row,name) for name in ('id','scan_job_id','endpoint_id','hostname','severity','score','finding_count','status','revision','detected_at','created_at')}
+    return {name:getattr(row,name) for name in ('id','scan_job_id','endpoint_id','hostname','severity','score','finding_count','status','revision','detected_at','created_at','resolution_comment','resolved_by','resolved_by_name','resolved_at')}
 
 
 def counts(session, scope):
@@ -195,7 +196,12 @@ def list_alerts(user:Reader,session:DB,response:Response,
     scope = DetectionAlert.organization_id == user.organization_id
     filtered = scope
     if query.strip():
-        filtered &= DetectionAlert.hostname.icontains(query.strip(),autoescape=True)
+        term = query.strip()
+        filtered &= or_(
+            DetectionAlert.hostname.icontains(term, autoescape=True),
+            cast(Endpoint.ip_addresses, Text).icontains(term, autoescape=True),
+            cast(Endpoint.mac_addresses, Text).icontains(term, autoescape=True),
+        )
     if status is not None:
         filtered &= DetectionAlert.status == status
     if severity is not None:
@@ -216,7 +222,7 @@ def list_alerts(user:Reader,session:DB,response:Response,
     per_alert = dict(session.execute(select(AlertEvaluation.suppressed_alert_id, func.count())
         .where(suppression_scope, AlertEvaluation.suppressed_alert_id.in_([row.id for row, _ in rows]))
         .group_by(AlertEvaluation.suppressed_alert_id)).all())
-    return {'suppressed_total':suppressed_total,'alerts':[{**summary(row),'group_name':group_name,'suppressed_count':per_alert.get(row.id,0)} for row, group_name in rows],'counts':counts(session,scope),'total':session.scalar(select(func.count()).select_from(DetectionAlert).where(filtered)),
+    return {'suppressed_total':suppressed_total,'alerts':[{**summary(row),'group_name':group_name,'suppressed_count':per_alert.get(row.id,0)} for row, group_name in rows],'counts':counts(session,scope),'total':session.scalar(select(func.count()).select_from(DetectionAlert).outerjoin(Endpoint, and_(Endpoint.id == DetectionAlert.endpoint_id, Endpoint.organization_id == DetectionAlert.organization_id)).where(filtered)),
             'page_size':25,'can_manage':user.role in ('admin','analyst'),'last_evaluated_at':last}
 
 
@@ -273,6 +279,23 @@ def list_suppressed(alert_id:UUID,user:Reader,session:DB,response:Response,
                 'finding_count':row.finding_count,'evidence':row.suppressed_evidence} for row in rows]}
 
 
+@router.get('/api/alerts/endpoints')
+def alert_endpoint_suggestions(user:Reader, session:DB, response:Response, query:Annotated[str,Query(min_length=1,max_length=250)], limit:Annotated[int,Query(ge=1,le=10)]=8):
+    response.headers['Cache-Control'] = 'no-store'
+    term = query.strip()
+    if not term:
+        return {'endpoints':[]}
+    rows = session.scalars(select(Endpoint).where(
+        Endpoint.organization_id == user.organization_id,
+        or_(
+            Endpoint.hostname.icontains(term, autoescape=True),
+            cast(Endpoint.ip_addresses, Text).icontains(term, autoescape=True),
+            cast(Endpoint.mac_addresses, Text).icontains(term, autoescape=True),
+        ),
+    ).order_by(Endpoint.hostname).limit(limit)).all()
+    return {'endpoints':[{'id':str(row.id),'hostname':row.hostname,'ip_addresses':row.ip_addresses,'mac_addresses':row.mac_addresses,'os_family':row.os_family} for row in rows]}
+
+
 @router.get('/api/alerts/{alert_id}')
 def get_alert(alert_id:UUID,user:Reader,session:DB,response:Response):
     row = session.scalar(select(DetectionAlert).where(DetectionAlert.id == alert_id,DetectionAlert.organization_id == user.organization_id))
@@ -306,6 +329,7 @@ class Triage(BaseModel):
     model_config=ConfigDict(extra='forbid')
     revision:int=Field(ge=1)
     status:AlertStatus
+    comment:str|None=Field(default=None,max_length=2000)
 
 
 @router.patch('/api/alerts/{alert_id}')
@@ -318,6 +342,20 @@ def triage_alert(alert_id:UUID,data:Triage,user:Actor,session:DB,response:Respon
         raise HTTPException(404,'Alert not found')
     if row.revision != data.revision:
         raise HTTPException(409,'Alert changed. Refresh before updating its status.')
+    if data.status == 'resolved':
+        comment = (data.comment or '').strip()
+        if not comment:
+            raise HTTPException(422,'A resolution comment is required.')
+        actor = session.get(User, user.user_id)
+        row.resolution_comment = comment
+        row.resolved_by = user.user_id
+        row.resolved_by_name = (actor.display_name or actor.email) if actor else str(user.user_id)
+        row.resolved_at = func.now()
+    else:
+        row.resolution_comment = None
+        row.resolved_by = None
+        row.resolved_by_name = None
+        row.resolved_at = None
     row.status,row.revision=data.status,row.revision+1
     commit_audit_event(session,user,'alerts.triage',200,target_id=alert_id)
     response.headers['Cache-Control']='no-store'

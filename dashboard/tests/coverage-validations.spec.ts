@@ -19,7 +19,7 @@ async function record(page: Page, result: string, date: string, reference: strin
   await form.getByLabel("Test date").fill(date);
   await form.getByLabel("Evidence reference").fill(reference);
   await form.getByRole("button", { name: "Save test" }).click();
-  await expect(page.getByText("Deployment test saved.")).toBeVisible();
+  await expect(page.getByRole("status").filter({ hasText: "Deployment test saved." }).last()).toBeVisible();
 }
 
 test("latest validation shows not tested, refreshes after save, and respects test date", async ({ page }) => {

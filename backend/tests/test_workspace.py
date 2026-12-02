@@ -61,6 +61,9 @@ class WorkspaceTests(unittest.TestCase):
                     self.assertEqual(response.status_code, 201, response.text)
                     case_id = response.json()["id"]
                     self.assertEqual(response.json()["status"], "new")
+                    case_snapshot = snapshot("cases")
+                    self.assertEqual(case_snapshot["cases"][0]["id"], case_id)
+                    self.assertIn("created_at", case_snapshot["cases"][0])
                     response = client.patch(f"/api/workspace/cases/{case_id}", json={"status": "in_progress"})
                     self.assertEqual(response.status_code, 200, response.text)
                     indicator = {"kind": "domain", "value": "HOST.EXAMPLE.TEST."}
@@ -72,6 +75,9 @@ class WorkspaceTests(unittest.TestCase):
                     overview = snapshot()
                     self.assertEqual(overview["tenant"], {"name": "Current", "count": 1})
                     self.assertEqual(overview["case_counts"], {"new": 0, "in_progress": 1, "resolved": 0})
+                    self.assertEqual([item["id"] for item in overview["top_open_cases"]], [case_id])
+                    self.assertEqual(overview["top_open_cases"][0]["issue_count"], 0)
+                    self.assertEqual(overview["top_hosts"], [])
                     self.assertEqual(overview["indicator_count"], 1)
 
                     admin_actor = actor

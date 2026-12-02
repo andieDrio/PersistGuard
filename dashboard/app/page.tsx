@@ -8,6 +8,7 @@ import {
   Plus, ShieldCheck, TriangleAlert, UserRoundPlus,
 } from "lucide-react";
 import { APIError, createAPISession, revokeAPISession, pollWhileVisible, readAPI } from "./api";
+import { useToastNotice } from "./toast";
 import { EndpointOnboarding } from "./endpoint-onboarding";
 import { ScanControlDialog, type ScanAction, type ScanTarget, type ScanTargets } from "./scan-controls";
 import { ScanScheduleHistory, ScanSchedules } from "./scan-schedules";
@@ -282,7 +283,7 @@ function WorkspaceApp({ initialToken, loggedOut, switchTenant }: {
   const [issue, setIssue] = useState("");
   const [pollIssue, setPollIssue] = useState("");
   const [lastStatusCheck, setLastStatusCheck] = useState<Date | null>(null);
-  const [notice, setNotice] = useState("");
+  const [notice, setNotice] = useToastNotice();
   const [canManage, setCanManage] = useState(false);
   const [canOnboard, setCanOnboard] = useState(false);
   const [route, setRoute] = useState<Route>({ view: "dashboard" });
@@ -386,7 +387,7 @@ function WorkspaceApp({ initialToken, loggedOut, switchTenant }: {
         setRoute({ view: "schedule-history", scheduleId: new URLSearchParams(query).get("history") });
         return;
       }
-      if (id === "cases" || id === "findings") { setRoute({ view: "alerts" }); return; }
+      if (id === "findings") { setRoute({ view: "alerts" }); return; }
       const target = sections.find(section => section.id === id);
       if (target) setRoute({ view: target.id });
       else if (id === "scan-history" || id === "scan-detail") setRoute({ view: "scan-history" });
@@ -460,7 +461,7 @@ function WorkspaceApp({ initialToken, loggedOut, switchTenant }: {
   ];
   const assessment = !live && selected && hasResult ? previewAssessment(selected) : live && hasResult && detail?.id === selectedJobId ? detail?.data ?? null : null;
 
-  return <div className="shell">
+  return <div className={`shell ${currentView === "cases" ? "cases-shell" : ""}`}>
     <aside className="sidebar" ref={sidebar}>
       <a className="brand" href="#dashboard"><span className="brand-mark"><ShieldCheck size={23} strokeWidth={2} /></span><span>PersistGuard</span></a>
       <div className="side-body"><p className="nav-label">OPERATIONS</p>

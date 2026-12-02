@@ -5,6 +5,7 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 import { createPortal } from "react-dom";
 import { X } from "lucide-react";
 import { readAPI } from "./api";
+import { useToastNotice } from "./toast";
 import type { Finding } from "./scan-data";
 
 type Configuration = { configured: boolean; enabled: boolean; revision: number; can_manage: boolean;
@@ -20,7 +21,7 @@ export function VirusTotalIntegration({ token }: { token: string }) {
   const [data, setData] = useState<Configuration>();
   const [enabled, setEnabled] = useState(false);
   const [error, setError] = useState("");
-  const [notice, setNotice] = useState("");
+  const [notice, setNotice] = useToastNotice();
   const [busy, setBusy] = useState(false);
   const [reload, setReload] = useState(0);
   const submission = useRef<AbortController | null>(null);

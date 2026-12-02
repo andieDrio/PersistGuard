@@ -23,7 +23,7 @@ class CandidateSupervisorTests(unittest.TestCase):
             return 0
         with patch.object(candidate_supervisor, "candidate_root", return_value=Path.cwd()), \
              patch.object(candidate_supervisor, "build_child_environment", return_value={"SYSTEMROOT": "fixture"}), \
-             patch.object(candidate_supervisor.getpass, "getpass", return_value=secret), \
+             patch.object(candidate_supervisor, "read_candidate_database_password", return_value=secret), \
              patch.object(candidate_supervisor, "build_candidate_environment"), \
              patch.object(candidate_supervisor, "verify_storage_permissions"), \
              patch.object(candidate_supervisor, "SupervisorRunner", return_value=runner) as factory, \
@@ -41,7 +41,7 @@ class CandidateSupervisorTests(unittest.TestCase):
     def test_insecure_storage_never_starts_supervisor(self):
         with patch.object(candidate_supervisor, "candidate_root", return_value=Path.cwd()), \
              patch.object(candidate_supervisor, "build_child_environment", return_value={}), \
-             patch.object(candidate_supervisor.getpass, "getpass", return_value="synthetic-password-value"), \
+             patch.object(candidate_supervisor, "read_candidate_database_password", return_value="synthetic-password-value"), \
              patch.object(candidate_supervisor, "build_candidate_environment"), \
              patch.object(candidate_supervisor, "verify_storage_permissions", side_effect=ValueError("private detail")), \
              patch.object(candidate_supervisor, "SupervisorRunner") as factory:

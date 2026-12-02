@@ -2,6 +2,7 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { X } from "lucide-react";
 import { APIError, readAPI } from "./api";
+import { useToastNotice } from "./toast";
 
 type Policy = { enabled: boolean; cooldown_hours: number; revision: number; can_manage: boolean };
 
@@ -17,7 +18,7 @@ export function SuppressionSettings({ token, close }: { token: string; close: ()
   const [busy, setBusy] = useState(false);
   const [conflict, setConflict] = useState(false);
   const [error, setError] = useState("");
-  const [notice, setNotice] = useState("");
+  const [notice, setNotice] = useToastNotice();
   useEffect(() => { dialog.current?.showModal(); return () => pending.current?.abort(); }, []);
   // Only opening or explicitly reloading replaces the draft. Queue polling must
   // never replace unsaved settings, including after a revision conflict.

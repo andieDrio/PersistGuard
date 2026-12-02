@@ -105,10 +105,13 @@ test("AUTHGUI09 username and password form uses password-manager semantics witho
 
 test("AUTHGUI10 cookie mutations include CSRF and the selected tenant is still server verified", async ({ page }) => {
   await connect(page,"admin","/#alerts");
-  const request=page.waitForRequest(request=>request.url().includes("/pg-api/alerts/")&&request.method()==="PATCH");
   await page.getByLabel("Alert status for Regression fixture",{exact:true}).selectOption("resolved");
+  const resolution=page.getByRole("dialog",{name:"Resolve alert"});
+  await resolution.getByLabel("Resolution comment").fill("Authenticated analyst verified remediation.");
+  const request=page.waitForRequest(request=>request.url().includes("/pg-api/alerts/")&&request.method()==="PATCH");
+  await resolution.getByRole("button",{name:"Confirm resolution"}).click();
   const sent=await request;expect(sent.headers()["x-csrf-token"]).toBeTruthy();expect(sent.headers().authorization).toBeUndefined();
-  await expect(page.getByText("Alert status updated.",{exact:true})).toBeVisible();
+  await expect(page.getByRole("status").filter({hasText:"Alert resolved. Resolution comment and analyst recorded."})).toBeVisible();
   const response=await page.request.get("/pg-api/session",{headers:{"X-PersistGuard-Tenant":"a5366cf5-8242-4fd9-9a5e-cb7d7f018580"}});
   expect(response.status()).toBe(403);
 });

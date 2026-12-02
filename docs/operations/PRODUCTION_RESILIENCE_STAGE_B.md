@@ -237,3 +237,31 @@ Stage B PostgreSQL is registered as demand-start service `PersistGuardStageB`, r
 Filesystem ACLs now grant each service account read/execute on its own environment root/database parent and Modify (inheritable) on its own PostgreSQL cluster data and logs. Neither service account has an ACE on the other environment root or either `database/private` credential directory. The interactive operator, local Administrators, and SYSTEM retain administrative access. Both application roles authenticated to their own database and were rejected by the other cluster. Alembic current/check passed for Stage B and Stage C at `0024_alert_suppression (head)`; synthetic row counts still match across all 21 public tables.
 
 The services are intentionally demand-start/manual; automatic startup and reboot persistence have not been configured or tested. The existing `postgresql-x64-18` service on port 5432 remains running as `NT AUTHORITY\\NetworkService` and was not changed. Stage B candidate API/runtime and operational drills remain pending.
+
+
+## 2026-12-01 candidate launcher source reconciliation
+
+The candidate launcher targets isolated Stage B database `persistguard_stageb_20261201`, application role `persistguard_stageb_app`, loopback PostgreSQL port `55432`, and API/dashboard origin `http://127.0.0.1:18000`. Its schema guard requires `0025_tenant_groups_categories`. The separately authorized database migration is complete and independently verified; see the migration evidence section below. Source-level and mocked supervisor tests passed (246 tests). Candidate API startup and operational drills remain unperformed and require separate authorization.
+
+## 2026-12-01 authorized Stage B schema migration evidence
+
+The isolated Stage B database was migrated after explicit operator authorization. Target identity was verified before mutation: environment `stage-b-20261201-0922`, PostgreSQL 18.6, `127.0.0.1:55432`, database `persistguard_stageb_20261201`, application role/database owner `persistguard_stageb_app` (non-superuser), and bootstrap role `persistguard_stageb_admin`. Pre-migration Alembic revision: `0024_alert_suppression`.
+
+A custom-format pre-migration backup was created and archive-validated at `%LOCALAPPDATA%\PersistGuard\StageB-Candidate-20261201-0922\database\backups\persistguard_stageb_20261201-pre-0025-20261201.dump`; size 57,521 bytes; SHA-256 `3B500E92D4571DF256C3E23335EC071F5176945A1EBA7B98C52FED53DBDD29A5`.
+
+Applied `0025_tenant_groups_categories` through Alembic using the non-superuser application role. Post-migration revision is `0025_tenant_groups_categories (head)`. `alembic check` reports no new upgrade operations. Verified the organization category column, tenant_groups table, endpoint group_id column, `uq_tenant_groups_org_name` index, and `fk_endpoints_group_tenant` composite foreign key. Existing synthetic fixture counts remain organizations=1, endpoints=1, cases=1, scan_jobs=1; tenant_groups=0.
+
+At the time of the migration-only checkpoint, the full Windows process-supervisor suite passed (246 tests) and the candidate API was not started. Superseded by the dated runtime-validation section below: API health/readiness now pass. No Stage C action, production PostgreSQL service change, or operational drill was performed. Runtime startup was separately approved and performed within the dated isolated Stage B candidate scope.
+
+
+## 2026-12-01 dated Stage B candidate provisioning and runtime validation
+
+Target environment: `%LOCALAPPDATA%\PersistGuard\StageB-Candidate-20261201-0922` (environment ID `stage-b-20261201-0922`). The legacy `%LOCALAPPDATA%\PersistGuard\StageB-Candidate` directory is sensitive and was not used.
+
+- Fresh candidate-only Fernet session key and RSA-3072 JWT key pair generated. The public-key SHA-256 fingerprint is recorded in `database/cluster-manifest.json`; private material remains in the candidate `keys` directory.
+- Protected ACLs applied to `auth`, `keys`, `locks`, and `evidence`; only the current operator SID, SYSTEM and local Administrators have FullControl. Child ACL inheritance was verified.
+- Launcher now checks the candidate cluster's own `database/cluster/pg_hba.conf`; ACL verification is scoped to the application-sensitive directories and does not traverse PostgreSQL's service-owned cluster/log trees.
+- Read-only DB guard passed: database `persistguard_stageb_20261201`, role/owner `persistguard_stageb_app`, `127.0.0.1:55432`, non-superuser, no role memberships, schema `0025_tenant_groups_categories`.
+- Candidate API started on `127.0.0.1:18000`. `/healthz` returned `{"status":"ok"}`; `/readyz` returned HTTP 200 `{"status":"ready"}`. This confirms startup/readiness only.
+- Dashboard build/typecheck passed. Authenticated GUI demo is fixture-only at `http://127.0.0.1:3426`; it uses synthetic fixture API/data and must not be represented as a connection to the Stage B database/API.
+- Candidate Stage B has one seeded synthetic analyst account with no linked identity. Therefore authenticated dashboard-to-candidate evidence-view testing is still pending. No operational drill or rollback drill was run.

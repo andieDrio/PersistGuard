@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { flushSync } from "react-dom";
 import { Search, ShieldAlert, X } from "lucide-react";
 import { readAPI } from "./api";
@@ -7,11 +7,48 @@ import { activityTime } from "./session-controls";
 import { AlertFindings, type EvidenceSnapshot } from "./alert-findings";
 import { SuppressionSettings } from "./suppression-settings";
 import { SuppressedHistory } from "./suppressed-history";
+import { notify } from "./toast";
 
-type Alert = { id: string; scan_job_id: string; hostname: string; severity: string; score: number; finding_count: number; group_name?: string | null; suppressed_count: number; status: string; revision: number; detected_at: string; created_at: string };
+type Alert = { id: string; scan_job_id: string; hostname: string; severity: string; score: number; finding_count: number; group_name?: string | null; suppressed_count: number; status: string; revision: number; detected_at: string; created_at: string; resolution_comment?: string | null; resolved_by?: string | null; resolved_by_name?: string | null; resolved_at?: string | null };
 type AlertEvidence = Omit<Alert, "suppressed_count"> & { endpoint_id: string; can_manage: boolean; endpoint: { id: string; hostname: string; os_family: string; os_version: string | null; agent_version: string | null; status: string; last_seen: string | null; ip_addresses: string[]; mac_addresses: string[]; group_name: string | null } | null; evidence: EvidenceSnapshot };
 type Result = { suppressed_total: number; alerts: Alert[]; counts: Record<string, number>; total: number; page_size: number; can_manage: boolean; last_evaluated_at: string | null };
 const statuses: Record<string, string> = { new: "New", in_progress: "In Progress", resolved: "Resolved" };
+
+type EndpointSuggestion = { id: string; hostname: string; ip_addresses: string[]; mac_addresses: string[]; os_family: string };
+type SessionInfo = { profile: { display_name: string; email: string; role: string }; tenant: { name: string }; platform_admin: boolean };
+
+function ResolveAlertDialog({ token, alert, close, submit }: { token: string; alert: Alert; close: () => void; submit: (comment: string) => Promise<boolean> }) {
+  const dialog = useRef<HTMLDialogElement>(null);
+  const [session, setSession] = useState<SessionInfo>();
+  const [comment, setComment] = useState("");
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+  useEffect(() => { dialog.current?.showModal(); }, []);
+  useEffect(() => {
+    const request = new AbortController();
+    readAPI<SessionInfo>("session", token, request.signal).then(value => { if (!request.signal.aborted) setSession(value); })
+      .catch(cause => { if (!request.signal.aborted) setError(cause instanceof Error ? cause.message : "Unable to load analyst identity."); });
+    return () => request.abort();
+  }, [token]);
+  async function resolve(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const value = comment.trim();
+    if (value.length < 3) { setError("Enter a resolution comment of at least 3 characters."); return; }
+    setBusy(true); setError("");
+    try { if (await submit(value)) dialog.current?.close(); }
+    finally { setBusy(false); }
+  }
+  const actor = session?.profile.display_name || session?.profile.email || "Loading authenticated analyst…";
+  return <dialog ref={dialog} className="alert-resolve-dialog" aria-labelledby="resolve-alert-title" onClose={close}>
+    <div className="dialog-title"><div><h2 id="resolve-alert-title">Resolve alert</h2><p>Record the remediation details and authenticated analyst.</p></div><button className="button" type="button" disabled={busy} onClick={() => dialog.current?.close()}>Cancel</button></div>
+    <div className="alert-resolve-context"><strong>{alert.hostname}</strong><span>Severity: {alert.severity[0].toUpperCase() + alert.severity.slice(1)} · {alert.finding_count} findings</span><span>Resolved by: {actor}{session ? ` · ${session.profile.role}` : ""}</span></div>
+    <form onSubmit={resolve}><label htmlFor="alert-resolution-comment">Resolution comment</label><textarea id="alert-resolution-comment" value={comment} onChange={event => setComment(event.target.value)} minLength={3} maxLength={2000} required disabled={busy} placeholder="Describe the investigation, remediation, and validation performed…" autoFocus /><p className="field-hint">Required · 3–2,000 characters. Your identity is recorded from the authenticated session.</p>
+      {error && <p className="api-error" role="alert">{error}</p>}
+      <div className="action-footer"><button className="button" type="button" disabled={busy} onClick={() => dialog.current?.close()}>Cancel</button><button className="button primary" disabled={busy || !session || comment.trim().length < 3}>{busy ? "Saving…" : "Confirm resolution"}</button></div>
+    </form>
+  </dialog>;
+}
+
 
 function AlertEvidenceDialog({ token, id, close }: { token: string; id: string; close: () => void }) {
   const dialog = useRef<HTMLDialogElement>(null);
@@ -32,6 +69,7 @@ function AlertEvidenceDialog({ token, id, close }: { token: string; id: string; 
     {error && <><p role="alert" className="api-error">{error}</p><button className="button" onClick={() => setRevision(value => value + 1)}>Retry alert evidence</button></>}
     {!data && !error && <p role="status">Loading alert evidence…</p>}
     {data && <><div className="endpoint-evidence-card" aria-label="Endpoint details"><div className="endpoint-evidence-title"><div><span className="eyebrow">Affected endpoint</span><strong>{data.endpoint?.hostname ?? data.hostname}</strong></div><span className={`badge ${data.endpoint?.status === "approved" ? "green" : "neutral"}`}><span />{data.endpoint?.status ?? "Endpoint record unavailable"}</span></div><dl className="endpoint-evidence-grid"><div><dt>Endpoint ID</dt><dd className="mono">{data.endpoint?.id ?? data.endpoint_id}</dd></div><div><dt>Operating system</dt><dd>{data.endpoint?.os_family ?? "Not recorded"}{data.endpoint?.os_version ? ` · ${data.endpoint.os_version}` : ""}</dd></div><div><dt>IP addresses</dt><dd>{data.endpoint?.ip_addresses?.length ? data.endpoint.ip_addresses.join(" · ") : "Not reported"}</dd></div><div><dt>MAC addresses</dt><dd>{data.endpoint?.mac_addresses?.length ? data.endpoint.mac_addresses.join(" · ") : "Not reported"}</dd></div><div><dt>Endpoint group</dt><dd>{data.endpoint?.group_name ?? "Unassigned"}</dd></div><div><dt>Agent version</dt><dd>{data.endpoint?.agent_version ?? "Not reported"}</dd></div><div><dt>Last heartbeat (PST)</dt><dd>{data.endpoint?.last_seen ? activityTime(data.endpoint.last_seen) : "Never reported"}</dd></div></dl></div><p className="evidence-alert-summary"><span className={`severity ${data.severity}`}>{data.severity}</span> · {data.finding_count} findings · {statuses[data.status]} · {activityTime(data.detected_at)}</p>
+      {data.status === "resolved" && data.resolution_comment && <section className="alert-resolve-context" aria-label="Resolution details"><strong>Resolution details</strong><span>Resolved by: {data.resolved_by_name ?? "Unknown analyst"}</span><span>Resolved at: {data.resolved_at ? activityTime(data.resolved_at) : "Not recorded"}</span><p>{data.resolution_comment}</p></section>}
       <h3>Original immutable alert evidence</h3><p className="evidence-section-label">Detected artifacts and original evidence</p>
       <AlertFindings evidence={data.evidence} token={token} jobId={data.scan_job_id} navigate={() => dialog.current?.close()} />
       <details onToggle={event => setHistory(event.currentTarget.open)}><summary>Suppressed evidence history</summary>
@@ -49,11 +87,13 @@ export function AlertsWorkspace({ token }: { token: string }) {
   const [revision, setRevision] = useState(0);
   const [loaded, setLoaded] = useState<{ key: string; data: Result }>();
   const [error, setError] = useState("");
-  const [notice, setNotice] = useState("");
   const [busy, setBusy] = useState(false);
   const [settings, setSettings] = useState(false);
   const settingsTrigger = useRef<HTMLButtonElement>(null);
   const [selected, setSelected] = useState<string>();
+  const [resolving, setResolving] = useState<Alert>();
+  const [suggestions, setSuggestions] = useState<EndpointSuggestion[]>([]);
+  const [suggestionsOpen, setSuggestionsOpen] = useState(false);
   const pending = useRef<AbortController | null>(null);
   const trigger = useRef<HTMLElement | null>(null);
   const params = new URLSearchParams({ query, offset: String(offset) });
@@ -62,6 +102,17 @@ export function AlertsWorkspace({ token }: { token: string }) {
   const key = params.toString();
   const data = loaded?.key === key ? loaded.data : undefined;
   useEffect(() => () => pending.current?.abort(), []);
+  useEffect(() => {
+    if (!token || !query.trim()) { setSuggestions([]); return; }
+    const request = new AbortController();
+    const timer = window.setTimeout(() => {
+      readAPI<{ endpoints: EndpointSuggestion[] }>(`alerts/endpoints?query=${encodeURIComponent(query.trim())}&limit=8`, token, request.signal)
+        .then(result => { if (!request.signal.aborted) setSuggestions(result.endpoints); })
+        .catch(() => { if (!request.signal.aborted) setSuggestions([]); });
+    }, 180);
+    return () => { request.abort(); window.clearTimeout(timer); };
+  }, [token, query]);
+
   useEffect(() => {
     if (!token) return;
     const request = new AbortController(); let fetching = false;
@@ -75,22 +126,26 @@ export function AlertsWorkspace({ token }: { token: string }) {
     const timer = window.setTimeout(refresh, 150); const poll = window.setInterval(refresh, 5000);
     return () => { request.abort(); window.clearTimeout(timer); window.clearInterval(poll); };
   }, [token, key, revision]);
-  async function triage(row: Alert, next: string) {
-    if (busy) return;
+  async function triage(row: Alert, next: string, comment?: string): Promise<boolean> {
+    if (busy) return false;
     const request = new AbortController(); pending.current = request; setBusy(true); setError("");
-    try { await readAPI(`alerts/${row.id}`, token, request.signal, "PATCH", { revision: row.revision, status: next }); if (!request.signal.aborted) { setNotice("Alert status updated."); setRevision(value => value + 1); } }
-    catch (cause) { if (!request.signal.aborted) setError(cause instanceof Error ? cause.message : "Alert update failed."); }
-    finally { if (!request.signal.aborted) setBusy(false); }
+    try {
+      await readAPI(`alerts/${row.id}`, token, request.signal, "PATCH", { revision: row.revision, status: next, ...(comment ? { comment } : {}) });
+      if (!request.signal.aborted) { notify(next === "resolved" ? "Alert resolved. Resolution comment and analyst recorded." : `Alert status changed to ${statuses[next]}.`); setRevision(value => value + 1); return true; }
+    } catch (cause) {
+      if (!request.signal.aborted) { const message = cause instanceof Error ? cause.message : "Alert update failed."; setError(message); notify(message, "error"); }
+    } finally { if (!request.signal.aborted) setBusy(false); }
+    return false;
   }
   return <main id="alerts"><div className="heading"><div><h1>Alerts</h1><p>Automatic detections from scan evidence. No manual case creation.</p></div>{token && <div className="heading-actions"><button ref={settingsTrigger} className="button" onClick={() => setSettings(true)}>Suppression settings</button><button className="button" onClick={() => setRevision(value => value + 1)}>Refresh alerts</button></div>}</div>
     <div className="stats">{Object.entries(statuses).map(([value, label]) => <button className="stat panel stat-link" aria-pressed={status === value} key={value} onClick={() => { setStatus(status === value ? "" : value); setOffset(0); }}><span>{label}</span><strong>{data?.counts[value] ?? "—"}</strong></button>)}</div>
     {token && <section className="panel suppression-summary" role="status" aria-label="Tenant-wide historical suppression total"><div><strong aria-hidden="true">{data?.suppressed_total ?? "—"}</strong></div><p>Tenant-wide historical suppressed observations: {data?.suppressed_total ?? "—"}. Across all queue filters, including resolved alerts and periods when suppression is disabled.</p></section>}
     {!token ? <p className="panel section-note">Connect the API to view this tenant’s alerts.</p> : <section className="panel jobs" aria-label="Automatic alerts">
-      <div className="filters alert-filters" role="group" aria-label="Alert filters"><label className="search"><Search size={17} aria-hidden="true" /><input aria-label="Search alerts by endpoint" type="search" value={query} maxLength={250} placeholder="Search endpoint" onChange={event => { setQuery(event.target.value); setOffset(0); }} /></label><label className="severity-filter"><span>Severity</span><select aria-label="Alert severity" value={severity} onChange={event => { setSeverity(event.target.value); setOffset(0); }}><option value="">All severities</option>{["critical", "high", "medium", "low", "info"].map(value => <option key={value}>{value}</option>)}</select></label></div>
-      {notice && <p className="section-note" role="status">{notice}</p>}{error && <p className="api-error section-note" role="alert">{error}</p>}
+      <div className="filters alert-filters" role="group" aria-label="Alert filters"><div className="alert-endpoint-search"><label className="search"><Search size={17} aria-hidden="true" /><input aria-label="Search alerts by endpoint" type="search" value={query} maxLength={250} placeholder="Search hostname, IP address, or MAC address" autoComplete="off" aria-expanded={suggestionsOpen && suggestions.length > 0} aria-controls="alert-endpoint-suggestions" onFocus={() => setSuggestionsOpen(true)} onBlur={() => setSuggestionsOpen(false)} onChange={event => { setQuery(event.target.value); setSuggestionsOpen(true); setOffset(0); }} /></label>{suggestionsOpen && suggestions.length > 0 && <div id="alert-endpoint-suggestions" className="alert-endpoint-suggestions" role="listbox" aria-label="Matching endpoints">{suggestions.map(endpoint => <button type="button" role="option" aria-selected="false" className="alert-endpoint-suggestion" key={endpoint.id} onMouseDown={event => event.preventDefault()} onClick={() => { setQuery(endpoint.hostname); setSuggestionsOpen(false); setOffset(0); }}><strong>{endpoint.hostname}</strong><small>{[...endpoint.ip_addresses, ...endpoint.mac_addresses].join(" · ") || endpoint.os_family}</small></button>)}</div>}</div><label className="severity-filter"><span>Severity</span><select aria-label="Alert severity" value={severity} onChange={event => { setSeverity(event.target.value); setOffset(0); }}><option value="">All severities</option>{["critical", "high", "medium", "low", "info"].map(value => <option key={value} value={value}>{value[0].toUpperCase() + value.slice(1)}</option>)}</select></label></div>
+      {error && <p className="api-error section-note" role="alert">{error}</p>}
       {!data && !error && <p className="section-note" role="status">Loading alerts…</p>}
       {data && <><div className="table-scroll"><table><thead><tr><th>Alert / Endpoint</th><th>Severity</th><th>Findings</th><th>Suppressed observations</th><th>Detected (PST)</th><th>Status</th><th>Evidence</th></tr></thead><tbody>{data.alerts.map(row => <tr key={row.id}>
-        <td><strong><ShieldAlert size={14} /> Persistence detection</strong><small>{row.hostname} · {row.group_name ? `Group: ${row.group_name} · ` : ""}#{row.scan_job_id.slice(0, 8)}</small></td><td><span className={`severity ${row.severity}`}>{row.severity}</span></td><td>{row.finding_count}</td><td aria-label={`Suppressed observations for ${row.hostname}`}>{row.suppressed_count}</td><td>{activityTime(row.detected_at)}</td><td>{data.can_manage ? <select aria-label={`Alert status for ${row.hostname}`} value={row.status} disabled={busy} onChange={event => void triage(row, event.target.value)}>{Object.entries(statuses).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select> : statuses[row.status]}</td>
+        <td><button className="alert-case-link" type="button" onClick={() => { trigger.current = document.activeElement as HTMLElement; setSelected(row.id); }}><strong className="alert-row-title"><ShieldAlert size={14} aria-hidden="true" /><span>Persistence detection</span></strong><small className="alert-row-meta">{row.hostname} · {row.group_name ? `Group: ${row.group_name} · ` : ""}#{row.scan_job_id.slice(0, 8)}</small></button></td><td><span className={`severity ${row.severity}`}>{row.severity[0].toUpperCase() + row.severity.slice(1)}</span></td><td>{row.finding_count}</td><td aria-label={`Suppressed observations for ${row.hostname}`}>{row.suppressed_count}</td><td>{activityTime(row.detected_at)}</td><td>{data.can_manage ? <select aria-label={`Alert status for ${row.hostname}`} value={row.status} disabled={busy} onChange={event => { if (event.target.value === "resolved") setResolving(row); else void triage(row, event.target.value); }}>{Object.entries(statuses).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select> : statuses[row.status]}</td>
         <td><button className="button" onClick={() => { trigger.current = document.activeElement as HTMLElement; setSelected(row.id); }}>View evidence</button></td>
       </tr>)}</tbody></table></div>{!data.alerts.length && <p className="section-note" role="status">{query || status || severity ? "No alerts match these filters." : "No detection alerts yet. Alerts appear automatically after a completed or partial scan has scored findings."}</p>}
       <p className="section-note muted-help">{data.last_evaluated_at ? `Last scan evaluated ${activityTime(data.last_evaluated_at)}.` : "Waiting for scan evaluation."} Alerts preserve the rules and evidence at evaluation time; later rule/IOC changes apply to future scans.</p>
@@ -100,6 +155,7 @@ export function AlertsWorkspace({ token }: { token: string }) {
       flushSync(() => setSettings(false));
       settingsTrigger.current?.focus();
     }} />}
+    {resolving && <ResolveAlertDialog token={token} alert={resolving} close={() => setResolving(undefined)} submit={comment => triage(resolving, "resolved", comment)} />}
     {selected && <AlertEvidenceDialog token={token} id={selected} close={() => { setSelected(undefined); trigger.current?.focus(); }} />}
   </main>;
 }

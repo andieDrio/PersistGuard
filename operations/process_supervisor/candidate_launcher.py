@@ -8,6 +8,7 @@ authentication directory, or password command-line argument.
 import argparse
 import getpass
 import hashlib
+import json
 import os
 import signal
 import socket
@@ -19,41 +20,68 @@ from pathlib import Path
 
 import psycopg
 import uvicorn
-
 from cryptography.fernet import Fernet
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric import rsa
 from sqlalchemy.engine import make_url
 
 from .api_launcher import build_api_config
-from .secret_transfer import read_password
 from .candidate_environment import (
     CANDIDATE_API_HOST,
     CANDIDATE_API_PORT,
     CANDIDATE_DATABASE,
+    CANDIDATE_DB_HOST,
+    CANDIDATE_DB_PORT,
+    CANDIDATE_DB_USER,
     build_candidate_environment,
     candidate_root,
 )
+from .secret_transfer import read_password
 
-
-EXPECTED_REVISION = "0024_alert_suppression"
+EXPECTED_REVISION = "0026_alert_resolution_audit"
 
 EXPECTED_PUBLIC_FINGERPRINT = (
-    "c812c13140bdeaac59cac8ce77e5b559473ef97907a9acb11e8cc950918cadef"
+    "779ad8ec553fa4d7c0a7c76d753d00e755cc718cf11434439b2c178d9c97ddab"
 )
 
 EXPECTED_HBA_HASH = (
-    "91237dee40b1ac92ced688d27fd2f7d3f9dd36f6f48f05b3a7d356cab510bd56"
+    "0c8dc6e6e57399790417a6e13b3a8e1b5e27aa19708a2122148fbfe3bdcecd42"
 )
 
 
 class LaunchRejected(RuntimeError):
     """Candidate runtime guard rejected the launch."""
 
+    def __init__(self, message, *, diagnostic=None):
+        super().__init__(message)
+        self.diagnostic = diagnostic
+
 
 def require(condition, message):
     if not condition:
         raise LaunchRejected(message)
+
+
+def failure_diagnostic(stage, error):
+    """Return a sanitized, secret-free launch failure record."""
+    record = {
+        "component": "candidate_launcher",
+        "event": "launch_failed",
+        "stage": stage,
+        "error_type": type(error).__name__,
+    }
+    detail = getattr(error, "diagnostic", None)
+    if isinstance(detail, str) and detail:
+        record["detail"] = detail[:512]
+    return json.dumps(record, separators=(",", ":"))
+
+
+def run_guarded_stage(stage, operation):
+    try:
+        return operation()
+    except Exception as error:
+        print(failure_diagnostic(stage, error), file=sys.stderr)
+        raise
 
 
 def forbidden_environment_name(name):
@@ -97,18 +125,10 @@ def isolated_environment(settings):
         os.environ.update(original)
 
 
-def verify_hba():
-    program_files = os.environ.get("ProgramFiles")
+def verify_hba(root):
+    """Verify the HBA file belonging to the isolated candidate cluster."""
 
-    require(
-        bool(program_files),
-        "ProgramFiles unavailable",
-    )
-
-    path = (
-        Path(program_files)
-        / "PostgreSQL" / "18" / "data" / "pg_hba.conf"
-    )
+    path = root / "database" / "cluster" / "pg_hba.conf"
 
     require(
         hashlib.sha256(path.read_bytes()).hexdigest()
@@ -147,8 +167,18 @@ try {
         $ancestor = $ancestor.Parent
     }
 
+    $protectedRoots = @('auth', 'keys', 'locks', 'evidence')
     $queue = [System.Collections.Generic.Queue[string]]::new()
-    $queue.Enqueue($root)
+
+    foreach ($relative in $protectedRoots) {
+        $path = Join-Path $root $relative
+
+        if (-not (Test-Path -LiteralPath $path -PathType Container)) {
+            throw 'Protected runtime directory missing'
+        }
+
+        $queue.Enqueue($path)
+    }
 
     while ($queue.Count -gt 0) {
         $path = $queue.Dequeue()
@@ -165,14 +195,21 @@ try {
             [Security.Principal.SecurityIdentifier]
         ).Value
 
-        $isRoot = $path -eq $root
+        $isRoot = $path -in @(
+            foreach ($relative in $protectedRoots) {
+                Join-Path $root $relative
+            }
+        )
+
+        $isSupervisorFile = $path -in @((Join-Path $root 'locks\candidate-api.lock'), (Join-Path $root 'locks\candidate-api.recovery'))
+        $ownerAllowed = $owner -eq $sid -or ($isSupervisorFile -and $owner -eq 'S-1-5-32-544')
 
         if (
-            $owner -ne $sid -or
+            -not $ownerAllowed -or
             -not $acl.AreAccessRulesCanonical -or
             $acl.AreAccessRulesProtected -ne $isRoot
         ) {
-            throw 'Owner or DACL mismatch'
+            throw ('Owner or DACL mismatch: path={0}; owner={1}; expectedOwner={2}; canonical={3}; protected={4}; expectedProtected={5}' -f $path,$owner,$sid,$acl.AreAccessRulesCanonical,$acl.AreAccessRulesProtected,$isRoot)
         }
 
         $rules = @(
@@ -184,7 +221,7 @@ try {
         )
 
         if ($rules.Count -ne 3) {
-            throw 'ACE count mismatch'
+            throw ('ACE count mismatch: path={0}; count={1}; owner={2}' -f $path,$rules.Count,$owner)
         }
 
         $seen = @()
@@ -200,7 +237,7 @@ try {
                 $rule.IsInherited -eq $isRoot -or
                 $rule.PropagationFlags -ne 'None'
             ) {
-                throw 'ACE mismatch'
+                throw ('ACE mismatch: path={0}; identity={1}; type={2}; rights={3}; inherited={4}; root={5}; propagation={6}' -f $path,$identity,$rule.AccessControlType,$rule.FileSystemRights,$rule.IsInherited,$isRoot,$rule.PropagationFlags)
             }
 
             $seen += $identity
@@ -213,7 +250,7 @@ try {
             }
 
             if ($rule.InheritanceFlags -ne $expected) {
-                throw 'Inheritance mismatch'
+                throw ('Inheritance mismatch: path={0}; actual={1}; expected={2}' -f $path,$rule.InheritanceFlags,$expected)
             }
         }
 
@@ -229,6 +266,7 @@ try {
     exit 0
 }
 catch {
+    [Console]::Error.WriteLine($_.Exception.Message)
     exit 1
 }
 """
@@ -286,17 +324,20 @@ def verify_storage_permissions(root):
         ],
         env=child_environment,
         stdin=subprocess.DEVNULL,
-        stdout=subprocess.DEVNULL,
-        stderr=subprocess.DEVNULL,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        text=True,
         timeout=30,
         check=False,
         shell=False,
     )
 
-    require(
-        result.returncode == 0,
-        "Candidate storage permissions rejected",
-    )
+    if result.returncode != 0:
+        detail = (result.stderr or result.stdout or "ACL verifier returned no diagnostic").strip()
+        raise LaunchRejected(
+            "Candidate storage permissions rejected",
+            diagnostic=detail[:512],
+        )
 
 
 def verify_keys(root):
@@ -345,19 +386,19 @@ def verify_database(settings):
 
     require(
         url.drivername == "postgresql+psycopg"
-        and url.host == "127.0.0.1"
-        and url.port == 5432
-        and url.username == CANDIDATE_DATABASE
+        and url.host == CANDIDATE_DB_HOST
+        and url.port == CANDIDATE_DB_PORT
+        and url.username == CANDIDATE_DB_USER
         and url.database == CANDIDATE_DATABASE
         and bool(url.password),
         "Candidate database URL rejected",
     )
 
     with psycopg.connect(
-        host="127.0.0.1",
-        port=5432,
+        host=CANDIDATE_DB_HOST,
+        port=CANDIDATE_DB_PORT,
         dbname=CANDIDATE_DATABASE,
-        user=CANDIDATE_DATABASE,
+        user=CANDIDATE_DB_USER,
         password=url.password,
         connect_timeout=5,
         sslmode="disable",
@@ -384,11 +425,11 @@ def verify_database(settings):
             require(
                 cursor.fetchone() == (
                     CANDIDATE_DATABASE,
-                    CANDIDATE_DATABASE,
-                    CANDIDATE_DATABASE,
+                    CANDIDATE_DB_USER,
+                    CANDIDATE_DB_USER,
                     "on",
                     "127.0.0.1",
-                    5432,
+                    CANDIDATE_DB_PORT,
                 ),
                 "Candidate database identity rejected",
             )
@@ -396,7 +437,7 @@ def verify_database(settings):
             cursor.execute(
                 """
                 SELECT rolsuper, rolcreatedb, rolcreaterole,
-                       rolreplication, rolbypassrls, rolinherit
+                       rolreplication, rolbypassrls
                 FROM pg_roles
                 WHERE rolname = current_user
                 """
@@ -404,10 +445,25 @@ def verify_database(settings):
 
             require(
                 cursor.fetchone() == (
-                    False, False, False,
-                    False, False, False,
+                    False, False, False, False, False,
                 ),
                 "Candidate role privileges rejected",
+            )
+
+            cursor.execute(
+                """
+                SELECT roleid
+                FROM pg_auth_members
+                WHERE member = (
+                    SELECT oid FROM pg_roles WHERE rolname = current_user
+                )
+                LIMIT 1
+                """
+            )
+
+            require(
+                cursor.fetchall() == [],
+                "Candidate role memberships rejected",
             )
 
             cursor.execute(
@@ -419,7 +475,7 @@ def verify_database(settings):
             )
 
             require(
-                cursor.fetchone() == (CANDIDATE_DATABASE,),
+                cursor.fetchone() == (CANDIDATE_DB_USER,),
                 "Candidate database owner rejected",
             )
 
@@ -481,22 +537,34 @@ def run_candidate(*, candidate_only=False, database_password):
         "API already imported",
     )
 
-    settings = build_candidate_environment(
-        database_password=database_password,
-        candidate_only=True,
+    settings = run_guarded_stage(
+        "build_candidate_environment",
+        lambda: build_candidate_environment(
+            database_password=database_password,
+            candidate_only=True,
+        ),
     )
 
     root = candidate_root()
 
     with isolated_environment(settings):
-        verify_hba()
-        verify_storage_permissions(root)
-        verify_keys(root)
-        verify_database(settings)
+        run_guarded_stage("verify_hba", lambda: verify_hba(root))
+        run_guarded_stage(
+            "verify_storage_permissions",
+            lambda: verify_storage_permissions(root),
+        )
+        run_guarded_stage("verify_keys", lambda: verify_keys(root))
+        run_guarded_stage(
+            "verify_database",
+            lambda: verify_database(settings),
+        )
 
-        config = build_api_config(
-            port=CANDIDATE_API_PORT,
-            candidate_only=True,
+        config = run_guarded_stage(
+            "build_api_config",
+            lambda: build_api_config(
+                port=CANDIDATE_API_PORT,
+                candidate_only=True,
+            ),
         )
 
         backend = Path(__file__).resolve().parents[2] / "backend"

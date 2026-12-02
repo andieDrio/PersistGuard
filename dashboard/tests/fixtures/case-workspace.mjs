@@ -14,7 +14,7 @@ export function createCaseFixtures(findFinding) {
     const counts = Object.fromEntries(statuses.map(status => [status, 0]));
     for (const row of matches) counts[row.status]++;
     return { case_counts: counts, cases: matches.slice().reverse().slice(offset, offset + 50)
-      .map(({ id, title, status }) => ({ id, title, status })) };
+      .map(({ id, title, status, created_at }) => ({ id, title, status, created_at })) };
   }
 
   async function handle(request, pathname, params, scope, role, send, readJSON) {
@@ -29,9 +29,9 @@ export function createCaseFixtures(findFinding) {
       const body = await readJSON(request);
       const title = typeof body?.title === "string" ? body.title.trim() : "";
       if (!title || title.length > 200 || title.includes("\0")) return respond(422, { detail: "Enter a case title of 1 to 200 characters" });
-      const record = { id: crypto.randomUUID(), title, status: "new", links: new Map() };
+      const record = { id: crypto.randomUUID(), title, status: "new", created_at: new Date().toISOString(), links: new Map() };
       records.set(record.id, record);
-      return respond(201, { id: record.id, title, status: record.status });
+      return respond(201, { id: record.id, title, status: record.status, created_at: record.created_at });
     }
     const record = records.get(match[1]);
     if (!record) return respond(404, { detail: "Case not found" });

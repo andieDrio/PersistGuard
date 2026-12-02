@@ -9,6 +9,7 @@ from unittest.mock import patch
 from sqlalchemy.engine import make_url
 
 from operations.process_supervisor import candidate_environment as env
+from operations.process_supervisor import candidate_launcher
 
 
 class CandidateEnvironmentTests(unittest.TestCase):
@@ -20,7 +21,7 @@ class CandidateEnvironmentTests(unittest.TestCase):
         self.base = Path(self.temp.name)
 
         self.root = (
-            self.base / "PersistGuard" / "StageB-Candidate"
+            self.base / "PersistGuard" / "StageB-Candidate-20261201-0922"
         )
 
         for name in (
@@ -105,7 +106,51 @@ class CandidateEnvironmentTests(unittest.TestCase):
         with self.assertRaises(env.CandidateConfigurationError):
             self.build("x" * 4097)
 
-    def test_env07_fixed_candidate_database_identity(self):
+    def test_env07_pgpass_reader_selects_only_the_fixed_candidate_identity(self):
+        private = self.root / "database" / "private"
+        private.mkdir(parents=True, exist_ok=True)
+        password = "SyntheticPassword-123"
+        (private / "app.pgpass").write_text(
+            f"127.0.0.1:55432:*:persistguard_stageb_app:{password}\n",
+            encoding="utf-8",
+        )
+        self.assertEqual(
+            env.read_candidate_database_password(self.root),
+            password,
+        )
+
+    def test_env08_pgpass_reader_rejects_wrong_database_identity(self):
+        private = self.root / "database" / "private"
+        private.mkdir(parents=True, exist_ok=True)
+        (private / "app.pgpass").write_text(
+            "127.0.0.1:55432:*:wrong_role:synthetic\n",
+            encoding="utf-8",
+        )
+        with self.assertRaises(env.CandidateConfigurationError):
+            env.read_candidate_database_password(self.root)
+
+    def test_env09_pgpass_reader_rejects_multiple_matching_entries(self):
+        private = self.root / "database" / "private"
+        private.mkdir(parents=True, exist_ok=True)
+        content = (
+            "127.0.0.1:55432:*:persistguard_stageb_app:first\n"
+            "127.0.0.1:55432:*:persistguard_stageb_app:second\n"
+        )
+        (private / "app.pgpass").write_text(content, encoding="utf-8")
+        with self.assertRaises(env.CandidateConfigurationError):
+            env.read_candidate_database_password(self.root)
+
+    def test_env10_pgpass_reader_rejects_null_character_password(self):
+        private = self.root / "database" / "private"
+        private.mkdir(parents=True, exist_ok=True)
+        (private / "app.pgpass").write_text(
+            "127.0.0.1:55432:*:persistguard_stageb_app:bad\x00password\n",
+            encoding="utf-8",
+        )
+        with self.assertRaises(env.CandidateConfigurationError):
+            env.read_candidate_database_password(self.root)
+
+    def test_env11_fixed_candidate_database_identity(self):
         settings = self.build()
 
         url = make_url(
@@ -114,14 +159,14 @@ class CandidateEnvironmentTests(unittest.TestCase):
 
         self.assertEqual(url.drivername, "postgresql+psycopg")
         self.assertEqual(url.host, "127.0.0.1")
-        self.assertEqual(url.port, 5432)
+        self.assertEqual(url.port, 55432)
         self.assertEqual(
             url.database,
-            "persistguard_stageb_candidate",
+            "persistguard_stageb_20261201",
         )
         self.assertEqual(
             url.username,
-            "persistguard_stageb_candidate",
+            "persistguard_stageb_app",
         )
 
         self.assertEqual(
@@ -156,7 +201,7 @@ class CandidateEnvironmentTests(unittest.TestCase):
 
         self.assertEqual(
             url.database,
-            "persistguard_stageb_candidate",
+            "persistguard_stageb_20261201",
         )
 
     def test_env09_dedicated_authentication_paths(self):
@@ -205,7 +250,7 @@ class CandidateEnvironmentTests(unittest.TestCase):
 
         self.assertEqual(
             settings["PERSISTGUARD_DASHBOARD_ORIGINS"],
-            "http://127.0.0.1:18081",
+            "http://127.0.0.1:18000",
         )
 
         self.assertEqual(
@@ -214,7 +259,7 @@ class CandidateEnvironmentTests(unittest.TestCase):
         )
 
         self.assertEqual(env.CANDIDATE_API_HOST, "127.0.0.1")
-        self.assertEqual(env.CANDIDATE_API_PORT, 18081)
+        self.assertEqual(env.CANDIDATE_API_PORT, 18000)
 
     def test_env12_database_timeout_configuration(self):
         settings = self.build()
@@ -295,6 +340,9 @@ class CandidateEnvironmentTests(unittest.TestCase):
                 env.CandidateConfigurationError
             ):
                 self.build()
+
+    def test_env21_candidate_schema_revision_matches_repository_head(self):
+        self.assertEqual(candidate_launcher.EXPECTED_REVISION, "0026_alert_resolution_audit")
 
 
 if __name__ == "__main__":

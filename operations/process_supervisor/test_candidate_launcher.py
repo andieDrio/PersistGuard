@@ -3,16 +3,47 @@
 No actual candidate database connection or API startup is used.
 """
 
+import hashlib
 import os
 import socket
 import sys
+import tempfile
 import unittest
+from pathlib import Path
 from unittest.mock import MagicMock, patch
 
 from operations.process_supervisor import candidate_launcher as launcher
 
 
+class CandidateHbaTests(unittest.TestCase):
+
+    def test_hba_integrity_uses_candidate_cluster_file(self):
+        root = Path("candidate-root")
+        payload = b"candidate hba fixture"
+        expected = hashlib.sha256(payload).hexdigest()
+        path = root / "database" / "cluster" / "pg_hba.conf"
+
+        with patch.object(Path, "read_bytes", autospec=True, return_value=payload) as read_bytes:
+            with patch.object(launcher, "EXPECTED_HBA_HASH", expected):
+                launcher.verify_hba(root)
+
+        read_bytes.assert_called_once_with(path)
+
+    def test_hba_integrity_rejects_changed_candidate_file(self):
+        root = Path("candidate-root")
+        with patch.object(Path, "read_bytes", return_value=b"tampered"):
+            with self.assertRaises(launcher.LaunchRejected):
+                launcher.verify_hba(root)
+
+
 class CandidateLauncherTests(unittest.TestCase):
+
+    def test_launch00_expected_schema_revision_matches_stage_b_migration_head(self):
+        self.assertEqual(
+            launcher.EXPECTED_REVISION,
+            "0026_alert_resolution_audit",
+        )
+
 
     def test_launch01_authorization_required(self):
         with self.assertRaises(launcher.LaunchRejected):
@@ -124,11 +155,11 @@ class CandidateLauncherTests(unittest.TestCase):
             connect.assert_not_called()
 
     def database_fixture(self):
-        name = launcher.CANDIDATE_DATABASE
-
+        database = launcher.CANDIDATE_DATABASE
+        user = launcher.CANDIDATE_DB_USER
         settings = {
             "PERSISTGUARD_DATABASE_URL":
-                f"postgresql+psycopg://{name}:synthetic@127.0.0.1:5432/{name}"
+                f"postgresql+psycopg://{user}:synthetic@127.0.0.1:{launcher.CANDIDATE_DB_PORT}/{database}"
         }
 
         connect = MagicMock()
@@ -136,13 +167,14 @@ class CandidateLauncherTests(unittest.TestCase):
         cursor = connection.cursor.return_value.__enter__.return_value
 
         cursor.fetchone.side_effect = [
-            (name, name, name, "on", "127.0.0.1", 5432),
-            (False, False, False, False, False, False),
-            (name,),
+            (database, user, user, "on", "127.0.0.1", launcher.CANDIDATE_DB_PORT),
+            (False, False, False, False, False),
+            (user,),
         ]
 
-        cursor.fetchall.return_value = [
-            (launcher.EXPECTED_REVISION,)
+        cursor.fetchall.side_effect = [
+            [],
+            [(launcher.EXPECTED_REVISION,)],
         ]
 
         return settings, connect, connection, cursor
@@ -163,7 +195,7 @@ class CandidateLauncherTests(unittest.TestCase):
     def test_launch13_wrong_schema_rejected(self):
         settings, connect, _, cursor = self.database_fixture()
 
-        cursor.fetchall.return_value = [("wrong",)]
+        cursor.fetchall.side_effect = [[], [("wrong",)]]
 
         with patch.object(launcher.psycopg, "connect", connect):
             with self.assertRaises(launcher.LaunchRejected):
@@ -183,7 +215,41 @@ class CandidateLauncherTests(unittest.TestCase):
             with self.assertRaises(launcher.LaunchRejected):
                 launcher.verify_database(settings)
 
-    def test_launch15_exclusive_listener_configuration(self):
+    def test_launch15_default_inherit_role_without_memberships_is_accepted(self):
+        settings, connect, _, cursor = self.database_fixture()
+        cursor.fetchone.side_effect = [
+            (launcher.CANDIDATE_DATABASE, launcher.CANDIDATE_DB_USER,
+             launcher.CANDIDATE_DB_USER, "on", "127.0.0.1",
+             launcher.CANDIDATE_DB_PORT),
+            (False, False, False, False, False),
+            (launcher.CANDIDATE_DB_USER,),
+        ]
+        cursor.fetchall.side_effect = [
+            [],
+            [(launcher.EXPECTED_REVISION,)],
+        ]
+
+        with patch.object(launcher.psycopg, "connect", connect):
+            launcher.verify_database(settings)
+
+    def test_launch16_role_with_membership_is_rejected(self):
+        settings, connect, _, cursor = self.database_fixture()
+        cursor.fetchone.side_effect = [
+            (launcher.CANDIDATE_DATABASE, launcher.CANDIDATE_DB_USER,
+             launcher.CANDIDATE_DB_USER, "on", "127.0.0.1",
+             launcher.CANDIDATE_DB_PORT),
+            (False, False, False, False, False),
+            (launcher.CANDIDATE_DB_USER,),
+        ]
+        cursor.fetchall.side_effect = [
+            [("unexpected-role-membership",)],
+        ]
+
+        with patch.object(launcher.psycopg, "connect", connect):
+            with self.assertRaises(launcher.LaunchRejected):
+                launcher.verify_database(settings)
+
+    def test_launch17_exclusive_listener_configuration(self):
         listener = MagicMock()
 
         with patch.object(
@@ -202,7 +268,7 @@ class CandidateLauncherTests(unittest.TestCase):
         )
 
         listener.bind.assert_called_once_with(
-            ("127.0.0.1", 18081)
+            ("127.0.0.1", 18000)
         )
 
     def test_launch16_listener_failure_closes_socket(self):
@@ -251,6 +317,20 @@ class CandidateLauncherTests(unittest.TestCase):
     def test_launch20_api_not_imported(self):
         self.assertNotIn("persistguard.api", sys.modules)
 
+
+
+    def test_launch21_failure_diagnostic_reports_stage_without_exception_text(self):
+        error = launcher.LaunchRejected(
+            "Candidate storage permissions rejected",
+            diagnostic="ACE mismatch: path=locks; identity=S-1-5-18",
+        )
+        diagnostic = launcher.failure_diagnostic("verify_storage_permissions", error)
+        self.assertEqual(
+            diagnostic,
+            '{"component":"candidate_launcher","event":"launch_failed","stage":"verify_storage_permissions","error_type":"LaunchRejected","detail":"ACE mismatch: path=locks; identity=S-1-5-18"}',
+        )
+        self.assertNotIn("password", diagnostic)
+        self.assertNotIn("secret", diagnostic)
 
 
 class CandidateAclRuntimeTests(unittest.TestCase):
@@ -360,7 +440,11 @@ class CandidateAclRuntimeTests(unittest.TestCase):
             child.values(),
         )
 
-    def test_acl25_explicit_security_module_loading(self):
+    def test_acl25_only_runtime_sensitive_directories_are_scoped(self):
+        self.assertIn("$protectedRoots = @('auth', 'keys', 'locks', 'evidence')", launcher.ACL_SCRIPT)
+        self.assertIn("foreach ($relative in $protectedRoots)", launcher.ACL_SCRIPT)
+
+    def test_acl26_explicit_security_module_loading(self):
         self.assertIn(
             "Import-Module Microsoft.PowerShell.Security -ErrorAction Stop",
             launcher.ACL_SCRIPT,
@@ -370,6 +454,17 @@ class CandidateAclRuntimeTests(unittest.TestCase):
             "$PSVersionTable.PSVersion.Major -ne 7",
             launcher.ACL_SCRIPT,
         )
+
+    def test_acl27_elevated_supervisor_file_owners_are_narrowly_accepted(self):
+        self.assertIn(
+            "$isSupervisorFile = $path -in @((Join-Path $root 'locks\\candidate-api.lock'), (Join-Path $root 'locks\\candidate-api.recovery'))",
+            launcher.ACL_SCRIPT,
+        )
+        self.assertIn(
+            "$ownerAllowed = $owner -eq $sid -or ($isSupervisorFile -and $owner -eq 'S-1-5-32-544')",
+            launcher.ACL_SCRIPT,
+        )
+        self.assertIn("-not $ownerAllowed", launcher.ACL_SCRIPT)
 
     def test_acl26_bounded_subprocess_timeout(self):
         with patch.object(

@@ -4,6 +4,7 @@ import { pstFormatter } from "./time";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Download, FlaskConical, Plus, RefreshCw, Upload, X } from "lucide-react";
 import { readAPI } from "./api";
+import { useToastNotice } from "./toast";
 
 const sources = { registry: "Startup Registry", scheduled_tasks: "Scheduled Tasks", services: "Windows Services", startup_folders: "Startup Folders" };
 const fields = { command: "Command", path: "Artifact path" };
@@ -165,7 +166,7 @@ export function DetectionRules({ token }: { token: string }) {
   const [matches, setMatches] = useState<number[] | null>(null);
   const [loadError, setLoadError] = useState("");
   const [error, setError] = useState("");
-  const [notice, setNotice] = useState("");
+  const [notice, setNotice] = useToastNotice();
   const [busy, setBusy] = useState(false);
   const [loading, setLoading] = useState(Boolean(token));
   const [refresh, setRefresh] = useState(0);

@@ -4,6 +4,7 @@ import { pstFormatter } from "./time";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Plus } from "lucide-react";
 import { readAPI } from "./api";
+import { useToastNotice } from "./toast";
 
 type TestResult = "passed" | "failed" | "inconclusive";
 type ValidationRecord = { id: string; result: TestResult; tested_on: string; reference: string;
@@ -21,7 +22,7 @@ export function CoverageValidations({ useCaseId, token }: { useCaseId: string; t
   const [recording, setRecording] = useState(false);
   const [saving, setSaving] = useState(false);
   const [issue, setIssue] = useState("");
-  const [notice, setNotice] = useState("");
+  const [notice, setNotice] = useToastNotice();
   const submission = useRef<AbortController | null>(null);
   const recordButton = useRef<HTMLButtonElement>(null);
   const key = `${offset}-${revision}`;

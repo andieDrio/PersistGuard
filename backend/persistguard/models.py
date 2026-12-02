@@ -456,6 +456,10 @@ class DetectionAlert(Base):
     evidence: Mapped[dict] = mapped_column(JSONB)
     suppression_fingerprint: Mapped[str | None] = mapped_column(Text)
     status: Mapped[str] = mapped_column(Text,server_default="new")
+    resolution_comment: Mapped[str | None] = mapped_column(Text)
+    resolved_by: Mapped[UUID | None] = mapped_column()
+    resolved_by_name: Mapped[str | None] = mapped_column(Text)
+    resolved_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     revision: Mapped[int] = mapped_column(server_default="1")
     detected_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True),server_default=func.now())
@@ -466,6 +470,7 @@ class DetectionAlert(Base):
         CheckConstraint("status IN ('new','in_progress','resolved')",name="ck_detection_alert_status"),
         CheckConstraint("severity IN ('critical','high','medium','low','info')",name="ck_detection_alert_severity"),
         CheckConstraint("score > 0 AND score <= 100 AND finding_count > 0 AND revision > 0",name="ck_detection_alert_values"),
+        CheckConstraint("(status = 'resolved' AND ((resolution_comment IS NULL AND resolved_by IS NULL AND resolved_by_name IS NULL AND resolved_at IS NULL) OR (resolution_comment IS NOT NULL AND resolved_by IS NOT NULL AND resolved_by_name IS NOT NULL AND resolved_at IS NOT NULL))) OR (status <> 'resolved' AND resolution_comment IS NULL AND resolved_by IS NULL AND resolved_by_name IS NULL AND resolved_at IS NULL)",name="ck_detection_alert_resolution_metadata"),
         Index("ix_alert_suppression_lookup","organization_id","endpoint_id","created_at"),
         Index("ix_detection_alert_org_created","organization_id","created_at","id"),
     )

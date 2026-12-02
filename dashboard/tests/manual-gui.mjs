@@ -5,8 +5,8 @@ import { fileURLToPath } from "node:url";
 
 const require = createRequire(import.meta.url);
 const dashboardDirectory = fileURLToPath(new URL("../", import.meta.url));
-const fixturePort = 3425;
-const dashboardPort = 3426;
+const fixturePort = Number(process.env.DASHBOARD_MANUAL_FIXTURE_PORT ?? 3425);
+const dashboardPort = Number(process.env.DASHBOARD_MANUAL_PORT ?? 3426);
 const fixtureURL = `http://127.0.0.1:${fixturePort}`;
 const dashboardURL = `http://127.0.0.1:${dashboardPort}`;
 const shortcutMode = process.argv.includes("--shortcut=network") ? "network"
@@ -130,7 +130,9 @@ ${shortcutMode === "network"
   : "Target: C:\\Fixture\\agent.exe; arguments --fixture-only; parse status parsed."}
 Open Coverage to inspect Startup Folders and collection gaps.
 Automatic Alerts: one scan alert groups the scored findings. There is no Create case.
-Admin/Analyst can triage alert status; Viewer reads evidence only.
+Admin/Analyst can resolve alerts through a required comment modal; the authenticated analyst is recorded. Viewer reads evidence only.
+Alerts search supports partial hostname, IP address, and MAC address with endpoint suggestions.
+Success notifications use global toasts that dismiss after five seconds.
 IOCs / Blocklist: Add -> entity auto-detection -> Comment + Severity -> Save.
 Use View/Edit/Delete modals. Removing Blocklist membership retains the IOC.
 Keep this terminal open. Press Ctrl+C to stop both test servers.

@@ -10,18 +10,18 @@ from pathlib import Path
 
 from sqlalchemy.engine import URL
 
-
-CANDIDATE_DATABASE = "persistguard_stageb_candidate"
+CANDIDATE_DATABASE = "persistguard_stageb_20261201"
+CANDIDATE_DB_USER = "persistguard_stageb_app"
 CANDIDATE_DB_HOST = "127.0.0.1"
-CANDIDATE_DB_PORT = 5432
+CANDIDATE_DB_PORT = 55432
 
 CANDIDATE_API_HOST = "127.0.0.1"
-CANDIDATE_API_PORT = 18081
+CANDIDATE_API_PORT = 18000
 
 CANDIDATE_ISSUER = "urn:persistguard:stageb:candidate"
 CANDIDATE_AUDIENCE = "persistguard-stageb-candidate"
 
-CANDIDATE_ORIGIN = "http://127.0.0.1:18081"
+CANDIDATE_ORIGIN = "http://127.0.0.1:18000"
 
 
 class CandidateConfigurationError(ValueError):
@@ -67,6 +67,67 @@ def _check_path(path, *, directory):
     )
 
 
+def _parse_pgpass_fields(line):
+    fields = []
+    current = []
+    escaped = False
+
+    for character in line:
+        if escaped:
+            current.append(character)
+            escaped = False
+        elif character == "\\":
+            escaped = True
+        elif character == ":":
+            fields.append("".join(current))
+            current = []
+        else:
+            current.append(character)
+
+    if escaped:
+        raise CandidateConfigurationError("Invalid candidate credential format")
+
+    fields.append("".join(current))
+    if len(fields) != 5:
+        raise CandidateConfigurationError("Invalid candidate credential format")
+    return fields
+
+
+def read_candidate_database_password(root):
+    """Read the single fixed-identity Stage B credential from its private pgpass file."""
+
+    private = root / "database" / "private"
+    path = private / "app.pgpass"
+    _check_path(private, directory=True)
+    _check_path(path, directory=False)
+
+    try:
+        if path.stat().st_size > 8192:
+            raise CandidateConfigurationError("Candidate credential file oversized")
+        lines = path.read_text(encoding="utf-8").splitlines()
+    except (OSError, UnicodeError):
+        raise CandidateConfigurationError("Candidate credential file unavailable") from None
+
+    matches = []
+    for line in lines:
+        if not line or line.startswith("#"):
+            continue
+        host, port, database, user, password = _parse_pgpass_fields(line)
+        if (
+            host == CANDIDATE_DB_HOST
+            and port == str(CANDIDATE_DB_PORT)
+            and database in ("*", CANDIDATE_DATABASE)
+            and user == CANDIDATE_DB_USER
+        ):
+            if not password or "\x00" in password or len(password) > 4096:
+                raise CandidateConfigurationError("Invalid candidate credential")
+            matches.append(password)
+
+    if len(matches) != 1:
+        raise CandidateConfigurationError("Candidate credential identity is ambiguous or missing")
+    return matches[0]
+
+
 def candidate_root():
     """Resolve the dedicated candidate root without creating it."""
 
@@ -99,7 +160,7 @@ def candidate_root():
         "Network and device paths are not permitted",
     )
 
-    root = base / "PersistGuard" / "StageB-Candidate"
+    root = base / "PersistGuard" / "StageB-Candidate-20261201-0922"
 
     for path in reversed((root, *root.parents)):
         _check_path(path, directory=True)
@@ -175,7 +236,7 @@ def build_candidate_environment(
 
     database_url = URL.create(
         drivername="postgresql+psycopg",
-        username=CANDIDATE_DATABASE,
+        username=CANDIDATE_DB_USER,
         password=database_password,
         host=CANDIDATE_DB_HOST,
         port=CANDIDATE_DB_PORT,

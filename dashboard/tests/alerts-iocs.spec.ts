@@ -6,7 +6,7 @@ for (const role of ["admin", "analyst", "viewer"] as const) {
   test(`${role} receives automatic alerts with grouped evidence and appropriate triage controls`, async ({ page }) => {
     if (role === "viewer") await page.setViewportSize({ width: 390, height: 844 });
     const token = await connect(page, role, "/#alerts");
-    await expect(page.getByRole("link", { name: "Cases", exact: true })).toHaveCount(0);
+    await expect(page.getByRole("link", { name: "Cases", exact: true })).toHaveCount(1);
     await expect(page.getByRole("link", { name: "Findings", exact: true })).toHaveCount(0);
     await expect(page.getByRole("button", { name: "Create case", exact: true })).toHaveCount(0);
     await expect(page.getByRole("button", { name: "View evidence", exact: true })).toHaveCount(1);
@@ -25,7 +25,11 @@ for (const role of ["admin", "analyst", "viewer"] as const) {
     await expect(control).toHaveCount(role === "viewer" ? 0 : 1);
     if (role !== "viewer") {
       await control.selectOption("resolved");
-      await expect(page.getByText("Alert status updated.", { exact: true })).toBeVisible();
+      const resolution = page.getByRole("dialog", { name: "Resolve alert" });
+      await resolution.getByLabel("Resolution comment").fill("Analyst verified remediation.");
+      await resolution.getByRole("button", { name: "Confirm resolution" }).click();
+      await expect(resolution).toHaveCount(0);
+      await expect(page.getByRole("status").filter({ hasText: "Alert resolved. Resolution comment and analyst recorded." }).first()).toBeVisible();
       await expect(control).toHaveValue("resolved");
       expect((await page.request.patch(`/pg-api/alerts/${alertID}`, { headers: { Authorization: `Bearer ${token}` }, data: { revision: 1, status: "new" } })).status()).toBe(409);
     } else expect((await page.request.patch(`/pg-api/alerts/${alertID}`, { headers: { Authorization: `Bearer ${token}` }, data: { revision: 1, status: "resolved" } })).status()).toBe(403);
@@ -112,4 +116,35 @@ test("invalid IOC detection, duplicate and revision errors keep the modal recove
   await page.keyboard.press("Escape");
   await page.getByLabel("Search indicators", { exact: true }).fill("nothing-matches");
   await expect(page.getByText("No indicators match this search.", { exact: true })).toBeVisible();
+});
+
+
+test("alert endpoint autocomplete returns hostname, IP, and MAC matches", async ({ page }) => {
+  await connect(page, "admin", "/#alerts");
+  const queries: string[] = [];
+  await page.route("**/pg-api/alerts/endpoints*", async route => {
+    const url = new URL(route.request().url());
+    queries.push(url.searchParams.get("query") ?? "");
+    await route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({ endpoints: [{
+        id: "fixture-endpoint",
+        hostname: "Regression fixture",
+        ip_addresses: ["192.0.2.44"],
+        mac_addresses: ["AA:BB:CC:DD:EE:FF"],
+        os_family: "Windows",
+      }] }),
+    });
+  });
+
+  const search = page.getByRole("searchbox", { name: "Search alerts by endpoint" });
+  const suggestion = page.getByRole("option", { name: /Regression fixture/ });
+  for (const term of ["Regression", "192.0.2.44", "AA:BB:CC"]) {
+    await search.fill(term);
+    await expect(suggestion).toBeVisible();
+    await expect(suggestion).toContainText("192.0.2.44");
+    await expect(suggestion).toContainText("AA:BB:CC:DD:EE:FF");
+    await expect.poll(() => queries).toContain(term);
+  }
 });

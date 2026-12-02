@@ -2,6 +2,7 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { readAPI } from "./api";
 import { activityTime, type Tenant } from "./session-controls";
+import { notify } from "./toast";
 
 type Result = { tenants: Tenant[]; can_manage: boolean; can_manage_groups: boolean; can_view_groups: boolean; current_tenant_id: string; home_tenant_id: string };
 type TenantGroup = { id: string; organization_id: string; name: string; created_at: string; endpoint_count: number };
@@ -10,13 +11,11 @@ type EndpointOption = { id: string; hostname: string; os_family: string; group_i
 export function TenantManagement({ token, switchTenant }: { token: string; switchTenant?: (id: string) => void }) {
   const [data, setData] = useState<Result>();
   const [error, setError] = useState("");
-  const [notice, setNotice] = useState("");
   const [busy, setBusy] = useState(false);
   const [revision, setRevision] = useState(0);
   const [query, setQuery] = useState("");
   const [editing, setEditing] = useState<Tenant | null>(null);
   const [createOpen, setCreateOpen] = useState(false);
-  const [createdTenant, setCreatedTenant] = useState<Tenant | null>(null);
   const createDialog = useRef<HTMLDialogElement>(null);
   const [groupTenant, setGroupTenant] = useState<Tenant | null>(null);
   const [groups, setGroups] = useState<TenantGroup[]>([]);
@@ -36,15 +35,15 @@ export function TenantManagement({ token, switchTenant }: { token: string; switc
   async function mutate(path: string, method: string, body: Record<string, unknown>, message: string) {
     if (busy) return false;
     const request = new AbortController(); submission.current = request;
-    setBusy(true); setError(""); setNotice("");
+    setBusy(true); setError("");
     try {
       await readAPI(path, token, request.signal, method, body);
       if (!request.signal.aborted) {
         window.dispatchEvent(new Event("pg-tenants-updated"));
         if (method === "DELETE" && data && path === `tenants/${data.current_tenant_id}`) switchTenant?.(data.home_tenant_id);
-        setNotice(message); setEditing(null); setRevision(value => value + 1); return true;
+        notify(message); setEditing(null); setRevision(value => value + 1); return true;
       }
-    } catch (cause) { if (!request.signal.aborted) setError(cause instanceof Error ? cause.message : "Tenant update failed."); }
+    } catch (cause) { if (!request.signal.aborted) { const message = cause instanceof Error ? cause.message : "Tenant update failed."; setError(message); notify(message, "error"); } }
     finally { if (!request.signal.aborted) setBusy(false); }
     return false;
   }
@@ -53,18 +52,18 @@ export function TenantManagement({ token, switchTenant }: { token: string; switc
     const values = new FormData(event.currentTarget);
     const request = new AbortController();
     submission.current = request;
-    setBusy(true); setError(""); setNotice("");
+    setBusy(true); setError("");
     try {
       const created = await readAPI<Tenant>("tenants", token, request.signal, "POST", {
         name: values.get("name"), category: values.get("category"),
       });
       if (!request.signal.aborted) {
-        setCreatedTenant(created);
-        setNotice("Tenant created.");
         window.dispatchEvent(new Event("pg-tenants-updated"));
+        setCreateOpen(false);
         setRevision(value => value + 1);
+        notify(`Tenant ${created.name} created successfully.`);
       }
-    } catch (cause) { if (!request.signal.aborted) setError(cause instanceof Error ? cause.message : "Tenant creation failed."); }
+    } catch (cause) { if (!request.signal.aborted) { const message = cause instanceof Error ? cause.message : "Tenant creation failed."; setError(message); notify(message, "error"); } }
     finally { if (!request.signal.aborted) setBusy(false); }
   }
   async function createGroup(event: FormEvent<HTMLFormElement>) {
@@ -115,10 +114,10 @@ export function TenantManagement({ token, switchTenant }: { token: string; switc
     return () => request.abort();
   }, [token, groupTenant, groupRevision]);
   const rows = data?.tenants.filter(row => [row.name, row.id, row.status].join(" ").toLowerCase().includes(query.trim().toLowerCase())) ?? [];
-  return <main id="tenant"><div className="heading"><div><h1>Tenant</h1><p>{data?.can_manage ? "Manage customer companies and their access." : "Your organization"}</p></div>{data?.can_manage && <div className="heading-actions"><button className="button primary create-tenant-action" disabled={busy} onClick={() => { setCreatedTenant(null); setCreateOpen(true); }}>Create tenant</button></div>}</div>
+  return <main id="tenant"><div className="heading"><div><h1>Tenant</h1><p>{data?.can_manage ? "Manage customer companies and their access." : "Your organization"}</p></div>{data?.can_manage && <div className="heading-actions"><button className="button primary create-tenant-action" disabled={busy} onClick={() => setCreateOpen(true)}>Create tenant</button></div>}</div>
     {!token ? <p className="panel section-note">Connect the API to view your tenant.</p> : <>
       <div className="stats"><div className="stat panel"><span>Number of Tenants</span><strong>{data?.tenants.length ?? "—"}</strong></div></div>
-      {error && <p className="api-error" role="alert">{error}</p>}{notice && <p role="status" className="action-notice">{notice}</p>}
+      {error && <p className="api-error" role="alert">{error}</p>}
       {error && !data && <button className="button" onClick={() => setRevision(value => value + 1)}>Retry tenants</button>}
       {!data && !error && <p className="panel section-note" role="status">Loading tenants...</p>}
       {editing && <form className="panel workspace-form" onSubmit={edit} aria-label="Edit tenant"><label>Tenant name<input name="name" defaultValue={editing.name} required maxLength={160} disabled={busy} autoFocus /></label>
@@ -145,19 +144,12 @@ export function TenantManagement({ token, switchTenant }: { token: string; switc
     <dialog ref={createDialog} className="tenant-create-dialog" aria-labelledby="tenant-create-title" onClose={() => setCreateOpen(false)}>
       <div className="dialog-title"><div><h2 id="tenant-create-title">Create tenant</h2><p>Register a customer organization.</p></div>
         <button className="button" type="button" onClick={() => setCreateOpen(false)}>Close</button></div>
-      {createdTenant ? <section aria-label="Created tenant details">
-        <p role="status" className="action-notice">Tenant created successfully.</p>
-        <label>Tenant ID<input readOnly value={createdTenant.id} /></label>
-        <label>Tenant Name<input readOnly value={createdTenant.name} /></label>
-        <label>Category<input readOnly value={createdTenant.category === "public" ? "Public" : "Private"} /></label>
-        <label>Date and Time Created<input readOnly value={activityTime(createdTenant.created_at)} /></label>
-        <button className="button primary" type="button" onClick={() => { setCreatedTenant(null); setCreateOpen(false); }}>Done</button>
-      </section> : <form onSubmit={create}>
+      <form onSubmit={create}>
         <label>Tenant Name<input name="name" required maxLength={160} disabled={busy} autoFocus /></label>
         <label>Category<select name="category" defaultValue="private" disabled={busy}><option value="public">Public</option><option value="private">Private</option></select></label>
         <p className="section-note">Tenant ID and creation time are generated by the server after creation.</p>
         <div className="heading-actions"><button className="button primary" disabled={busy}>Create tenant</button><button className="button" type="button" disabled={busy} onClick={() => setCreateOpen(false)}>Cancel</button></div>
-      </form>}
+      </form>
     </dialog>
     <dialog ref={groupDialog} className="tenant-create-dialog" aria-labelledby="tenant-groups-title" onClose={() => setGroupTenant(null)}>
       <div className="dialog-title"><div><h2 id="tenant-groups-title">Tenant groups</h2><p>{groupTenant?.name} · Organize endpoints for incident tracing.</p></div>

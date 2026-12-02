@@ -26,6 +26,7 @@ from persistguard.readiness import (
     WorkerHealth,
     build_identity,
     check_dependencies,
+    SCHEMA_REVISION,
 )
 from sqlalchemy import create_engine, text
 from sqlalchemy.engine import make_url
@@ -80,10 +81,14 @@ class ResilienceConfigurationTests(unittest.TestCase):
             self.assertNotIn("private-path-and-key", str(result))
 
 
+    def test_a24_readiness_schema_revision_tracks_stage_b_migration_head(self):
+        self.assertEqual(SCHEMA_REVISION, "0026_alert_resolution_audit")
+
     def test_a20_schema_mismatch_degrades_readiness_without_schema_changes(self):
-        with patch("persistguard.readiness.identity_engine") as engine:
-            engine.return_value.connect.return_value.__enter__.return_value.scalar.return_value="older_revision"
-            self.assertEqual(check_dependencies()["database"],"schema_mismatch")
+        with patch.dict(os.environ, {"PERSISTGUARD_DATABASE_URL": "postgresql+psycopg://candidate:synthetic@127.0.0.1:55432/candidate"}):
+            with patch("persistguard.readiness.identity_engine") as engine:
+                engine.return_value.connect.return_value.__enter__.return_value.scalar.return_value="older_revision"
+                self.assertEqual(check_dependencies()["database"],"schema_mismatch")
 
 
 class ReadinessTests(unittest.IsolatedAsyncioTestCase):

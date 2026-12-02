@@ -31,6 +31,11 @@ export function createDetectionFixtures(endpoint, findings, sourceScan) {
   async function handle(request,pathname,params,scope,role,home,send,readJSON) {
     const value=state(scope,home), can_manage=role!=='viewer';
     const respond=(status,data)=>{send(status,data);return true;};
+    if(pathname==='/api/alerts/endpoints') {
+      const query=(params.get('query')||'').toLowerCase();
+      const candidates=[{id:endpoint.id,hostname:endpoint.hostname,ip_addresses:['192.0.2.10'],mac_addresses:['AA:BB:CC:DD:EE:FF'],os_family:'windows'}];
+      return respond(200,{endpoints:candidates.filter(row=>[row.hostname,...row.ip_addresses,...row.mac_addresses].some(value=>value.toLowerCase().includes(query))).slice(0,8)});
+    }
     if(pathname==='/api/alerts/suppression-settings') {
       if(request.method==='PATCH') {
         if(role!=='admin')return respond(403,{detail:'Access denied'});
@@ -55,7 +60,7 @@ export function createDetectionFixtures(endpoint, findings, sourceScan) {
     const alert=/^\/api\/alerts\/([^/]+)$/.exec(pathname);
     if(alert) {
       const row=value.alerts.find(row=>row.id===alert[1]);if(!row)return respond(404,{detail:'Alert not found'});
-      if(request.method==='PATCH') { if(!can_manage)return respond(403,{detail:'Access denied'});const body=await readJSON(request);if(body.revision!==row.revision)return respond(409,{detail:'Alert changed. Refresh before updating its status.'});row.status=body.status;row.revision++; }
+      if(request.method==='PATCH') { if(!can_manage)return respond(403,{detail:'Access denied'});const body=await readJSON(request);if(body.revision!==row.revision)return respond(409,{detail:'Alert changed. Refresh before updating its status.'});if(body.status==='resolved'&&String(body.comment||'').trim().length<3)return respond(422,{detail:'A resolution comment is required.'});row.status=body.status;row.revision++;if(body.status==='resolved'){row.resolution_comment=body.comment.trim();row.resolved_by=`fixture-${role}`;row.resolved_by_name=`${role}@example.test`;row.resolved_at=new Date().toISOString();}else{row.resolution_comment=null;row.resolved_by=null;row.resolved_by_name=null;row.resolved_at=null;} }
       return respond(200,{...row,can_manage});
     }
     if(pathname==='/api/iocs/infer') { try{return respond(200,infer((await readJSON(request)).value));}catch(error){return respond(422,{detail:error.message});} }

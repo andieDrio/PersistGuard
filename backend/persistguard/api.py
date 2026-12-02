@@ -459,6 +459,141 @@ def workspace_snapshot(
         case_counts.update(dict(session.execute(select(CaseRecord.status, func.count())
                                                  .where(case_scope).group_by(CaseRecord.status)).all()))
         result["case_counts"] = case_counts
+    if section == "dashboard":
+        # Cases are ranked by the highest score of their attached detection alerts.
+        # CaseFinding is the supported relationship between a case and scan evidence.
+        case_score = (
+            select(func.max(DetectionAlert.score))
+            .select_from(CaseFinding)
+            .join(
+                DetectionAlert,
+                and_(
+                    DetectionAlert.scan_job_id == CaseFinding.scan_job_id,
+                    DetectionAlert.organization_id == CaseFinding.organization_id,
+                ),
+            )
+            .where(
+                CaseFinding.case_id == CaseRecord.id,
+                CaseFinding.organization_id == CaseRecord.organization_id,
+            )
+            .correlate(CaseRecord)
+            .scalar_subquery()
+        )
+        case_issue_count = (
+            select(func.count(func.distinct(DetectionAlert.id)))
+            .select_from(CaseFinding)
+            .join(
+                DetectionAlert,
+                and_(
+                    DetectionAlert.scan_job_id == CaseFinding.scan_job_id,
+                    DetectionAlert.organization_id == CaseFinding.organization_id,
+                ),
+            )
+            .where(
+                CaseFinding.case_id == CaseRecord.id,
+                CaseFinding.organization_id == CaseRecord.organization_id,
+            )
+            .correlate(CaseRecord)
+            .scalar_subquery()
+        )
+        open_case_rows = session.execute(
+            select(
+                CaseRecord.id,
+                CaseRecord.title,
+                CaseRecord.status,
+                CaseRecord.created_at,
+                case_score.label("score"),
+                case_issue_count.label("issue_count"),
+            )
+            .where(case_scope, CaseRecord.status != "resolved")
+            .order_by(case_score.desc().nullslast(), CaseRecord.created_at.desc(), CaseRecord.id.desc())
+            .limit(10)
+        ).mappings().all()
+
+        open_case_ids = [row["id"] for row in open_case_rows]
+        case_alert_rows = []
+        if open_case_ids:
+            case_alert_rows = session.execute(
+                select(
+                    CaseFinding.case_id,
+                    DetectionAlert.id,
+                    DetectionAlert.severity,
+                    DetectionAlert.hostname,
+                    DetectionAlert.score,
+                )
+                .join(
+                    DetectionAlert,
+                    and_(
+                        DetectionAlert.scan_job_id == CaseFinding.scan_job_id,
+                        DetectionAlert.organization_id == CaseFinding.organization_id,
+                    ),
+                )
+                .join(
+                    CaseRecord,
+                    and_(
+                        CaseRecord.id == CaseFinding.case_id,
+                        CaseRecord.organization_id == CaseFinding.organization_id,
+                    ),
+                )
+                .where(CaseRecord.id.in_(open_case_ids), case_scope)
+            ).all()
+
+        severity_rank = {"critical": 5, "high": 4, "medium": 3, "low": 2, "info": 1}
+        case_alerts = {}
+        for case_id, alert_id, severity, hostname, score in case_alert_rows:
+            item = case_alerts.setdefault(case_id, {"ids": set(), "severity": None, "hostname": None, "score": 0})
+            item["ids"].add(alert_id)
+            if severity_rank.get(severity, 0) > severity_rank.get(item["severity"], 0):
+                item["severity"] = severity
+            if score >= item["score"]:
+                item["score"] = score
+                item["hostname"] = hostname
+
+        result["top_open_cases"] = [
+            {
+                "id": row["id"],
+                "title": row["title"],
+                "status": row["status"],
+                "created_at": row["created_at"],
+                "issue_count": row["issue_count"] or 0,
+                "score": row["score"],
+                "severity": case_alerts.get(row["id"], {}).get("severity"),
+                "hostname": case_alerts.get(row["id"], {}).get("hostname"),
+            }
+            for row in open_case_rows
+        ]
+
+        host_scope = DetectionAlert.detected_at >= now - timedelta(days=30)
+        if not global_overview:
+            host_scope = and_(host_scope, DetectionAlert.organization_id == organization.id)
+        host_rows = session.execute(
+            select(
+                DetectionAlert.hostname,
+                func.count(func.distinct(CaseRecord.id)).label("cases"),
+                func.count(func.distinct(CaseRecord.id)).filter(CaseRecord.status != "resolved").label("open_cases"),
+                func.count(func.distinct(CaseRecord.id)).filter(CaseRecord.status == "resolved").label("resolved_cases"),
+            )
+            .select_from(DetectionAlert)
+            .join(
+                CaseFinding,
+                and_(
+                    CaseFinding.scan_job_id == DetectionAlert.scan_job_id,
+                    CaseFinding.organization_id == DetectionAlert.organization_id,
+                ),
+            )
+            .join(
+                CaseRecord,
+                and_(
+                    CaseRecord.id == CaseFinding.case_id,
+                    CaseRecord.organization_id == CaseFinding.organization_id,
+                ),
+            )
+            .where(host_scope, case_scope)
+            .group_by(DetectionAlert.hostname)
+            .order_by(func.count(func.distinct(CaseRecord.id)).desc(), DetectionAlert.hostname.asc())
+            .limit(10)
+        ).mappings().all()
+        result["top_hosts"] = [dict(row) for row in host_rows]
     if section in ("dashboard", "iocs"):
         result["indicator_count"] = session.scalar(select(func.count()).select_from(Indicator).where(indicator_scope))
 
@@ -477,7 +612,7 @@ def workspace_snapshot(
         rows = session.scalars(select(CaseRecord).where(case_scope)
                                .order_by(CaseRecord.created_at.desc(), CaseRecord.id.desc())
                                .offset(offset).limit(WORKSPACE_PAGE_SIZE))
-        result["cases"] = [{"id": row.id, "title": row.title, "status": row.status} for row in rows]
+        result["cases"] = [{"id": row.id, "title": row.title, "status": row.status, "created_at": row.created_at} for row in rows]
     elif section == "iocs":
         rows = session.scalars(select(Indicator).where(indicator_scope)
                                .order_by(Indicator.created_at.desc(), Indicator.id.desc())

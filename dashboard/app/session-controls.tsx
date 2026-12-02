@@ -4,6 +4,7 @@ import { pstFormatter } from "./time";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Bell, ChevronDown, UserRound } from "lucide-react";
 import { readAPI } from "./api";
+import { useToastNotice } from "./toast";
 
 export type Tenant = { id: string; name: string; category: "public" | "private"; status: string; revision: number; created_at: string; protected?: boolean };
 type Profile = { id: string; email: string; display_name: string; role: string; revision: number; activity_timezone: string; notifications_enabled: boolean };
@@ -29,7 +30,7 @@ export function SessionControls({ token, logout, switchTenant, refresh = 0 }: {
   const [menu, setMenu] = useState<"notifications" | "profile" | null>(null);
   const [version, setVersion] = useState(0);
   const [busy, setBusy] = useState(false);
-  const [notice, setNotice] = useState("");
+  const [notice, setNotice] = useToastNotice();
   const container = useRef<HTMLDivElement>(null);
   const profileButton = useRef<HTMLButtonElement>(null);
   const bellButton = useRef<HTMLButtonElement>(null);
@@ -112,7 +113,7 @@ export function SessionControls({ token, logout, switchTenant, refresh = 0 }: {
 export function ProfileSettings({ token, mode, saved }: { token: string; mode: "profile" | "settings"; saved: () => void }) {
   const [session, setSession] = useState<SessionInfo>();
   const [error, setError] = useState("");
-  const [notice, setNotice] = useState("");
+  const [notice, setNotice] = useToastNotice();
   const [busy, setBusy] = useState(false);
   const [version, setVersion] = useState(0);
   const submission = useRef<AbortController | null>(null);

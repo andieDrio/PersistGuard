@@ -1,13 +1,16 @@
 """Interactive, candidate-only supervisor for the guarded API launcher."""
 
-import getpass
 import os
 from pathlib import Path
 import sys
 import sysconfig
-import warnings
 
-from .candidate_environment import CANDIDATE_API_PORT, build_candidate_environment, candidate_root
+from .candidate_environment import (
+    CANDIDATE_API_PORT,
+    build_candidate_environment,
+    candidate_root,
+    read_candidate_database_password,
+)
 from .candidate_launcher import verify_storage_permissions
 from .child_environment import build_child_environment
 from .cli import SafeArgumentParser, supervise_runner
@@ -41,14 +44,13 @@ def main(argv=None):
     try:
         root = candidate_root()
         environment = build_child_environment(os.environ)
-        with warnings.catch_warnings():
-            warnings.simplefilter("error", getpass.GetPassWarning)
-            password = getpass.getpass("Candidate PostgreSQL password: ")
-        validate_password(password)
-        # Check the fixed candidate layout and ACLs before writing a lock or
-        # recovery marker. The child repeats all guards before serving.
-        build_candidate_environment(database_password=password, candidate_only=True)
+        # Validate protected storage before reading the private credential.
+        # The exact Stage B pgpass identity is selected locally; no password
+        # is requested from the console or exposed in command-line arguments.
         verify_storage_permissions(root)
+        password = read_candidate_database_password(root)
+        validate_password(password)
+        build_candidate_environment(database_password=password, candidate_only=True)
         repo = Path(__file__).resolve().parents[2]
         probe = HttpReadinessProbe("127.0.0.1", CANDIDATE_API_PORT)
         runner = SupervisorRunner(

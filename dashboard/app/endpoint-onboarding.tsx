@@ -4,6 +4,7 @@ import { pstFormatter } from "./time";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { ArrowLeft, ArrowRight, Check, Copy, Download, KeyRound, Monitor, Plus, RefreshCw, X } from "lucide-react";
 import { readAPI } from "./api";
+import { useToastNotice } from "./toast";
 
 const statusLabels = { pending: "Pending", approved: "Approved", revoked: "Revoked" } as const;
 type EndpointStatus = keyof typeof statusLabels;
@@ -122,7 +123,7 @@ export function EndpointOnboarding({ token }: { token: string }) {
   const [revision, setRevision] = useState(0);
   const [list, setList] = useState<{ key: string; entries: Endpoint[]; error: string } | null>(null);
   const [action, setAction] = useState<Action | null>(null);
-  const [notice, setNotice] = useState("");
+  const [notice, setNotice] = useToastNotice();
   const key = `${status}:${page}:${revision}`;
   const result = list?.key === key ? list : null;
   const devices = result?.entries.slice(0, pageSize) ?? [];

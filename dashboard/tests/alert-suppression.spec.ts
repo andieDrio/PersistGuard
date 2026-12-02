@@ -44,7 +44,7 @@ test("GUI02 admin enables and disables suppression with revision guards", async 
     const request = page.waitForRequest(request => request.url().endsWith(settingsPath) && request.method() === "PATCH");
     await modal(page).getByRole("button", { name: "Save suppression settings" }).click();
     expect((await request).postDataJSON()).toEqual({ enabled, cooldown_hours: 24, revision });
-    await expect(modal(page).getByText("Suppression settings saved.", { exact: true })).toBeVisible();
+    await expect(page.getByRole("status").filter({ hasText: "Suppression settings saved." }).last()).toBeVisible();
     const saved = await page.request.get(settingsPath, { headers: { Authorization: `Bearer ${token}` } });
     expect(await saved.json()).toMatchObject({ enabled, revision: revision + 1 });
   }
@@ -56,7 +56,7 @@ test("GUI03 cooldown accepts both boundaries and persists on reopen", async ({ p
   for (const hours of ["1", "72"]) {
     await modal(page).getByLabel("Cooldown (hours)").fill(hours);
     await modal(page).getByRole("button", { name: "Save suppression settings" }).click();
-    await expect(modal(page).getByText("Suppression settings saved.", { exact: true })).toBeVisible();
+    await expect(page.getByRole("status").filter({ hasText: "Suppression settings saved." }).last()).toBeVisible();
     await page.keyboard.press("Escape");
     await openSettings(page);
     await expect(modal(page).getByLabel("Cooldown (hours)")).toHaveValue(hours);
@@ -109,7 +109,7 @@ test("GUI07 revision conflict retains draft until explicit reload; polling prese
   await expect(modal(page).getByLabel("Enable suppression")).not.toBeChecked();
   await modal(page).getByLabel("Cooldown (hours)").fill("36");
   await modal(page).getByRole("button", { name: "Save suppression settings" }).click();
-  await expect(modal(page).getByText("Suppression settings saved.", { exact: true })).toBeVisible();
+  await expect(page.getByRole("status").filter({ hasText: "Suppression settings saved." }).last()).toBeVisible();
 });
 
 test("GUI08 repeated submissions produce one pending PATCH", async ({ page }) => {
@@ -127,7 +127,7 @@ test("GUI08 repeated submissions produce one pending PATCH", async ({ page }) =>
   await expect(modal(page).getByRole("button", { name: "Saving…" })).toBeDisabled();
   await expect.poll(() => patches).toBe(1);
   pending.release();
-  await expect(modal(page).getByText("Suppression settings saved.", { exact: true })).toBeVisible();
+  await expect(page.getByRole("status").filter({ hasText: "Suppression settings saved." }).last()).toBeVisible();
   expect(patches).toBe(1);
 });
 
@@ -142,7 +142,7 @@ test("GUI09 tenant historical total survives queue filters and disabled policy",
   await openSettings(page);
   await modal(page).getByLabel("Enable suppression").uncheck();
   await modal(page).getByRole("button", { name: "Save suppression settings" }).click();
-  await expect(modal(page).getByText("Suppression settings saved.", { exact: true })).toBeVisible();
+  await expect(page.getByRole("status").filter({ hasText: "Suppression settings saved." }).last()).toBeVisible();
   await page.keyboard.press("Escape");
   await page.getByRole("button", { name: "Refresh alerts", exact: true }).click();
   await expect(total(page)).toContainText("26");
@@ -154,7 +154,10 @@ test("GUI10 per-alert historical counts survive resolution", async ({ page }) =>
   const count = page.getByRole("cell", { name: "Suppressed observations for Regression fixture", exact: true });
   await expect(count).toHaveText("26");
   await page.getByLabel("Alert status for Regression fixture", { exact: true }).selectOption("resolved");
-  await expect(page.getByText("Alert status updated.", { exact: true })).toBeVisible();
+  const resolution = page.getByRole("dialog", { name: "Resolve alert" });
+  await resolution.getByLabel("Resolution comment").fill("Resolved after analyst verification.");
+  await resolution.getByRole("button", { name: "Confirm resolution" }).click();
+  await expect(page.getByRole("status").filter({ hasText: "Alert resolved. Resolution comment and analyst recorded." })).toBeVisible();
   await expect(count).toHaveText("26");
   await expect(total(page)).toContainText("26");
 });
@@ -293,7 +296,7 @@ test("GUI16 triage and source navigation retain original and observation scan id
     data: { revision: 0, enabled: true, api_key: "fixture-virustotal-key" },
   })).ok()).toBe(true);
   await page.getByLabel("Alert status for Regression fixture", { exact: true }).selectOption("in_progress");
-  await expect(page.getByText("Alert status updated.", { exact: true })).toBeVisible();
+  await expect(page.getByRole("status").filter({ hasText: "Alert status changed to In Progress." })).toBeVisible();
   const history = await openHistory(page);
   const observation = history.locator("details.suppressed-observation").first();
   await observation.locator("summary").first().click();
@@ -316,4 +319,45 @@ test("GUI16 triage and source navigation retain original and observation scan id
   await page.getByRole("link", { name: "Back to Alerts" }).click();
   await page.getByRole("button", { name: "View evidence", exact: true }).click();
   await expect(page.getByRole("link", { name: "Open source scan" }).first()).toHaveAttribute("href", /scan=9d0be757-f8b9-4cbe-856e-dff4ba0c4e95/);
+});
+
+test("GUI17 resolving an alert requires a comment and records the signed-in analyst", async ({ page }) => {
+  await connect(page, "analyst", "/#alerts");
+  const status = page.getByLabel("Alert status for Regression fixture", { exact: true });
+  await status.selectOption("resolved");
+  const dialog = page.getByRole("dialog", { name: "Resolve alert", exact: true });
+  await expect(dialog.getByText("Resolved by: analyst@example.test · analyst", { exact: true })).toBeVisible();
+  await expect(dialog.getByRole("button", { name: "Confirm resolution" })).toBeDisabled();
+  await dialog.getByLabel("Resolution comment").fill("Persistence artifact removed and follow-up scan verified clean.");
+  const request = page.waitForRequest(value => value.url().endsWith(`/pg-api/alerts/${alertID}`) && value.method() === "PATCH");
+  await dialog.getByRole("button", { name: "Confirm resolution" }).click();
+  expect((await request).postDataJSON()).toMatchObject({ status: "resolved", comment: "Persistence artifact removed and follow-up scan verified clean." });
+  await expect(dialog).toHaveCount(0);
+  await expect(page.getByRole("status").filter({ hasText: "Alert resolved. Resolution comment and analyst recorded." })).toBeVisible();
+  await page.getByRole("button", { name: "View evidence", exact: true }).click();
+  const evidence = page.getByRole("dialog", { name: "Alert evidence" });
+  await expect(evidence.getByRole("region", { name: "Resolution details" })).toContainText("analyst@example.test");
+  await expect(evidence.getByRole("region", { name: "Resolution details" })).toContainText("Persistence artifact removed");
+});
+
+test("GUI18 endpoint autocomplete matches partial IP and MAC addresses", async ({ page }) => {
+  await connect(page, "viewer", "/#alerts");
+  const search = page.getByLabel("Search alerts by endpoint");
+  await search.fill("192.0.2");
+  const suggestions = page.getByRole("listbox", { name: "Matching endpoints" });
+  await expect(suggestions.getByRole("option")).toHaveCount(1);
+  await expect(suggestions.getByRole("option")).toContainText("Regression fixture");
+  await search.fill("AA:BB:CC");
+  await expect(suggestions.getByRole("option")).toHaveCount(1);
+  await suggestions.getByRole("option").click();
+  await expect(search).toHaveValue("Regression fixture");
+  await expect(page.getByRole("row").filter({ hasText: "Regression fixture" })).toBeVisible();
+});
+
+test("GUI19 global toast notifications auto-dismiss after five seconds", async ({ page }) => {
+  await connect(page, "analyst", "/#alerts");
+  await page.getByLabel("Alert status for Regression fixture", { exact: true }).selectOption("in_progress");
+  const toast = page.getByRole("status").filter({ hasText: "Alert status changed to In Progress." });
+  await expect(toast).toBeVisible();
+  await expect(toast).toHaveCount(0, { timeout: 6000 });
 });

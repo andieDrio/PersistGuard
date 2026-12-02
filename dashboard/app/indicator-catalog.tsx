@@ -2,6 +2,7 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Plus, Search, X, LockKeyhole, Fingerprint, ShieldAlert, Clock3, MessageSquare } from "lucide-react";
 import { readAPI } from "./api";
+import { useToastNotice } from "./toast";
 import { activityTime } from "./session-controls";
 
 type Indicator = { id: string; kind: string; value: string; comment: string; severity: string; is_blocklisted: boolean; revision: number; created_at: string; updated_at: string };
@@ -74,7 +75,7 @@ export function IndicatorCatalog({ token, blocklist = false }: { token: string; 
   const [revision, setRevision] = useState(0);
   const [loaded, setLoaded] = useState<{ key: string; data: Result }>();
   const [error, setError] = useState("");
-  const [notice, setNotice] = useState("");
+  const [notice, setNotice] = useToastNotice();
   const [action, setAction] = useState<Action>();
   const trigger = useRef<HTMLElement | null>(null);
   const path = blocklist ? "blocklist" : "iocs";

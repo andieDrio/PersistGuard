@@ -37,7 +37,7 @@ for (const role of ["admin", "analyst", "viewer"] as const) {
     const notifications = page.getByRole("region", { name: "Notifications panel", exact: true });
     await expect(notifications.getByText("Notification badges are paused in Settings.", { exact: true })).toBeVisible();
     await notifications.getByRole("button", { name: "Mark recent activity read", exact: true }).click();
-    await expect(notifications.getByText("Notifications marked read.", { exact: true })).toBeVisible();
+    await expect(page.getByRole("status").filter({ hasText: "Notifications marked read." })).toBeVisible();
     await page.screenshot({ path: test.info().outputPath(`notifications-${role}.png`), fullPage: true });
     await page.keyboard.press("Escape");
     await expect(page.getByRole("button", { name: "Notifications", exact: true })).toBeFocused();
@@ -54,13 +54,16 @@ for (const role of ["admin", "analyst", "viewer"] as const) {
 
 test("Platform Admin performs tenant CRUD with archive protection and real overview scope", async ({ page }) => {
   await connect(page, "platform", "/#tenant");
+  await page.clock.install();
   await page.getByRole("button", { name: "Create tenant", exact: true }).click();
   await page.getByLabel("Tenant Name", { exact: true }).fill("Example Customer");
   await page.getByRole("combobox", { name: "Category", exact: true }).selectOption("public");
   await page.getByRole("dialog", { name: "Create tenant" }).getByRole("button", { name: "Create tenant", exact: true }).click();
-  await expect(page.getByLabel("Tenant ID", { exact: true })).toHaveValue(/[0-9a-f-]{36}/i);
-  await expect(page.getByLabel("Date and Time Created", { exact: true })).not.toHaveValue("");
-  await page.getByRole("dialog", { name: "Create tenant" }).getByRole("button", { name: "Done", exact: true }).click();
+  await expect(page.getByRole("dialog", { name: "Create tenant" })).toHaveCount(0);
+  const createdToast = page.getByRole("status").filter({ hasText: "Tenant Example Customer created successfully." });
+  await expect(createdToast).toBeVisible();
+  await page.clock.fastForward(5000);
+  await expect(createdToast).toHaveCount(0);
   let row = page.getByRole("row").filter({ hasText: "Example Customer" });
   await expect(row.getByRole("cell", { name: "Public", exact: true })).toBeVisible();
   await expect(row).toBeVisible();
@@ -173,7 +176,7 @@ test("Admin custom platform keys are write-only and supported VirusTotal names u
   await custom.getByLabel("Platform name", { exact: true }).fill("VirusTotal");
   await custom.getByLabel("Platform API key", { exact: true }).fill("fixture-virustotal-key");
   await custom.getByRole("button", { name: "Add API integration", exact: true }).click();
-  await expect(custom.getByText("VirusTotal key saved.", { exact: false })).toBeVisible();
+  await expect(page.getByRole("status").filter({ hasText: "VirusTotal key saved." })).toBeVisible();
   await expect(page.getByRole("button", { name: "Test connection", exact: true })).toBeEnabled();
   await page.screenshot({ path: test.info().outputPath("custom-api-platforms.png"), fullPage: true });
   page.once("dialog", dialog => dialog.accept());

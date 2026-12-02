@@ -3,7 +3,7 @@ import { pstFormatter } from "./time";
 
 import { useEffect, useState } from "react";
 import { Activity, ArrowLeft, ArrowRight, Building2, Fingerprint, LayoutDashboard, ShieldAlert,
-  Apple, Monitor, Network, Plus, Search, Server, ShieldCheck, Smartphone, Terminal, Unplug, type LucideIcon } from "lucide-react";
+  Apple, FolderKanban, Monitor, Network, Plus, Search, Server, ShieldCheck, Smartphone, Terminal, Unplug, type LucideIcon } from "lucide-react";
 import { readAPI } from "./api";
 import { AttackCoverage } from "./attack-coverage";
 import { AlertsWorkspace } from "./alerts-workspace";
@@ -12,10 +12,12 @@ import { IndicatorCatalog } from "./indicator-catalog";
 import { DetectionRules } from "./detection-rules";
 import { TenantManagement } from "./tenant-management";
 import { RecentActivity, type Activity as ActivityRecord, type Tenant } from "./session-controls";
+import { CasesWorkspace } from "./cases-workspace";
 
 export const sections = [
   { id: "dashboard", label: "Dashboard", icon: LayoutDashboard },
   { id: "alerts", label: "Alerts", icon: ShieldAlert },
+  { id: "cases", label: "Cases", icon: FolderKanban },
   { id: "endpoints", label: "Endpoints", icon: Monitor },
   { id: "tenant", label: "Tenant", icon: Building2 },
   { id: "network", label: "Network", icon: Network },
@@ -32,6 +34,9 @@ type Snapshot = {
   endpoint_counts?: { total: number; new_installed: number; connected: number; disconnected: number };
   os_counts?: { windows: number; macos: number; linux: number; server: number; android: number; ios: number };
   alert_counts?: Record<string, number>; indicator_count?: number;
+  cases?: { id: string; title: string; status: string }[]; case_counts?: Record<string, number>;
+  top_open_cases?: { id: string; title: string; status: string; created_at: string; issue_count: number; score: number | null; severity: string | null; hostname: string | null }[];
+  top_hosts?: { hostname: string; cases: number; open_cases: number; resolved_cases: number }[];
   endpoints?: Endpoint[];
   platform_admin?: boolean; tenant_options?: Tenant[]; overview_scope?: string; new_tenants?: number; recent_activity?: ActivityRecord[]; activity_timezone?: string;
 };
@@ -44,6 +49,51 @@ function StatCards({ cards }: { cards: { label: string; value?: number; icon: Lu
       <strong>{value?.toLocaleString() ?? "—"}</strong>{caption && <small>{caption}</small>}</>;
     return href ? <a className="stat panel stat-link" key={label} href={href}>{content}</a> : <div className="stat panel" key={label}>{content}</div>;
   })}</div>;
+}
+
+
+function DashboardPanels({ cases = [], hosts = [] }: {
+  cases?: NonNullable<Snapshot["top_open_cases"]>;
+  hosts?: NonNullable<Snapshot["top_hosts"]>;
+}) {
+  return <section className="dashboard-panels" aria-label="Dashboard case and host rankings">
+    <section className="panel dashboard-insight-panel" aria-labelledby="top-open-cases-heading">
+      <div className="dashboard-insight-heading">
+        <h2 id="top-open-cases-heading">Top Open Cases (Top 10)</h2>
+        <span>Highest score first</span>
+      </div>
+      <div className="dashboard-insight-scroll">
+        <table className="dashboard-insight-table">
+          <thead><tr><th scope="col">Score</th><th scope="col">Severity</th><th scope="col">Description</th><th scope="col">Issues Breakdown</th></tr></thead>
+          <tbody>
+            {cases.length ? cases.map(item => <tr key={item.id}>
+              <td className="dashboard-score">{item.score ?? "—"}</td>
+              <td>{item.severity ? <span className={`dashboard-severity severity-${item.severity}`}>{item.severity.toUpperCase()}</span> : "—"}</td>
+              <td className="dashboard-case-description" title={item.title}>{item.title}{item.hostname && <small>{item.hostname}</small>}</td>
+              <td><span className="dashboard-issue-count">{item.issue_count}</span><small className="dashboard-issue-status">{item.status.replace("_", " ")}</small></td>
+            </tr>) : <tr><td colSpan={4} className="dashboard-empty">No open cases found.</td></tr>}
+          </tbody>
+        </table>
+      </div>
+    </section>
+    <section className="panel dashboard-insight-panel" aria-labelledby="top-hosts-heading">
+      <div className="dashboard-insight-heading">
+        <h2 id="top-hosts-heading">Top Hosts (Top 10) | Last 30 days</h2>
+        <span>By detection volume</span>
+      </div>
+      <div className="dashboard-insight-scroll">
+        <table className="dashboard-insight-table dashboard-host-table">
+          <thead><tr><th scope="col">Host Name</th><th scope="col">Cases Breakdown</th></tr></thead>
+          <tbody>
+            {hosts.length ? hosts.map(host => <tr key={host.hostname}>
+              <td className="dashboard-host-name">{host.hostname}</td>
+              <td><strong className="dashboard-host-total">{host.cases.toLocaleString()}</strong><small className="dashboard-host-breakdown">[ {host.open_cases} open · {host.resolved_cases} resolved ]</small></td>
+            </tr>) : <tr><td colSpan={2} className="dashboard-empty">No host detections in the last 30 days.</td></tr>}
+          </tbody>
+        </table>
+      </div>
+    </section>
+  </section>;
 }
 
 export function WorkspaceSection({ section, token, switchTenant }: { section: Section; token: string; switchTenant?: (id: string) => void }) {
@@ -88,6 +138,7 @@ export function WorkspaceSection({ section, token, switchTenant }: { section: Se
   const listTotal = endpoints?.total ?? 0;
 
   if (section === "tenant") return <TenantManagement token={token} switchTenant={switchTenant} />;
+  if (section === "cases") return <CasesWorkspace token={token} />;
   if (section === "blocklist" || section === "iocs") return <IndicatorCatalog token={token} blocklist={section === "blocklist"} />;
   if (section === "alerts") return <AlertsWorkspace key={token} token={token} />;
 
@@ -102,6 +153,7 @@ export function WorkspaceSection({ section, token, switchTenant }: { section: Se
       { label: "Total Alerts", value: snapshot?.alert_counts && Object.values(snapshot.alert_counts).reduce((sum, count) => sum + count, 0), icon: ShieldAlert, tone: "blue", href: "#alerts" },
       { label: "Number of IOCs", value: snapshot?.indicator_count, icon: Fingerprint, tone: "amber", href: "#iocs" },
     ]} />}
+    {section === "dashboard" && <DashboardPanels cases={snapshot?.top_open_cases} hosts={snapshot?.top_hosts} />}
     {section === "endpoints" && <StatCards cards={[
       { label: "Total Number of Endpoints", value: endpoints?.total, icon: Monitor, tone: "ink" },
       { label: "New Installed", value: endpoints?.new_installed, icon: Plus, tone: "blue", caption: "Enrolled in the last 24 hours" },

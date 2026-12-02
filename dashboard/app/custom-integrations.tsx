@@ -1,6 +1,7 @@
 "use client";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { readAPI } from "./api";
+import { useToastNotice } from "./toast";
 
 type Integration = { id: string; platform_name: string; revision: number; key_configured: boolean; adapter_available: boolean };
 type Result = { integrations: Integration[]; can_manage: boolean };
@@ -8,7 +9,7 @@ type Result = { integrations: Integration[]; can_manage: boolean };
 export function CustomIntegrations({ token, virusTotalSaved }: { token: string; virusTotalSaved: () => void }) {
   const [data, setData] = useState<Result>();
   const [error, setError] = useState("");
-  const [notice, setNotice] = useState("");
+  const [notice, setNotice] = useToastNotice();
   const [busy, setBusy] = useState(false);
   const [version, setVersion] = useState(0);
   const [editing, setEditing] = useState<Integration | null>(null);

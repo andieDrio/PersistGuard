@@ -37,6 +37,6 @@ test("RESA_GUI02 failed policy mutation retains draft and requires explicit resu
   expect(patches).toBe(1);
   await page.unroute("**/pg-api/alerts/suppression-settings");
   await dialog.getByRole("button", { name: "Save suppression settings", exact: true }).click();
-  await expect(dialog.getByText("Suppression settings saved.", { exact: true })).toBeVisible();
+  await expect(page.getByRole("status").filter({ hasText: "Suppression settings saved." })).toBeVisible();
   expect(patches).toBe(2);
 });

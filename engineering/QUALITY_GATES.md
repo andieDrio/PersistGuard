@@ -17,8 +17,8 @@ Status: Initial gate specification. This document does not imply that any gate h
 
 ## Enforcement notes
 - The CI workflow enforces backend tests, a disposable PostgreSQL regression identity check, Windows supervisor tests, Linux/Windows Go tests, Windows agent package/upgrade checks, and dashboard typecheck/E2E. Other listed checks remain planned until added and observed passing.
-- Local Windows supervisor verification on 2026-12-01: 245 tests passed, including child ownership after password-transfer failure and structured diagnostic correlation/redaction. This is local evidence only; hosted CI rerun is pending.
-- PG-QG-04 is locally regression-tested but is not a hosted-CI or integrated-candidate acceptance result. Dedicated Stage B/C database targets and Windows service identities are now verified; PG-QG-08 and PG-QG-09 remain NOT VERIFIED pending candidate runtime/API validation and representative recovery evidence.
+- Local Windows supervisor verification on 2026-12-01: 246 tests passed, including child ownership after password-transfer failure and structured diagnostic correlation/redaction. Hosted run `46635407863` for commit `549410019cf4c1ef9c4ec905d6dff6823ed489aa` also passed the supervisor job.
+- PG-QG-04 is locally and hosted-CI regression-tested; latest local Windows supervisor suite passed 258 tests with 104 subtests. Hosted supervisor job passed in run `46635407863`. Stage B candidate API startup and health/readiness are now verified locally; PG-QG-08 remains PARTIAL pending authenticated dashboard-to-candidate evidence integration. PG-QG-09 remains NOT VERIFIED pending representative recovery evidence and authorized rollback/operational acceptance.
 - Pre-provisioning read-only discovery was superseded by subsequent provisioning. On 2026-12-01, separate PostgreSQL clusters, candidate artifacts, synthetic restore, dedicated Windows virtual service identities, and per-environment ACLs were verified. Stage B runtime/API and representative non-synthetic recovery remain NOT VERIFIED.
 - The backend migration job targets only the ephemeral PostgreSQL service created for that CI job.
 - No production database or running service is a CI target.
@@ -30,9 +30,9 @@ Status: Initial gate specification. This document does not imply that any gate h
 ## 2026-12-01 Stage B / Stage C provisioning status
 
 - Stage B and Stage C have separate filesystem roots, PostgreSQL 18.6 data directories, databases, bootstrap roles, non-superuser application roles, and distinct Windows virtual service accounts. Both listeners bind only to loopback ports 55432/55433 and use SCRAM-SHA-256.
-- These are provisioned database targets; Stage B has a committed source archive, agent/gateway binaries, dashboard production build, and SHA-256 manifest. Stage C has a restored synthetic-only backup with row-count evidence across all 21 public tables.
+- These are provisioned database targets; Stage B has a committed source archive, agent/gateway binaries, dashboard production build, and SHA-256 manifest. Stage B candidate database is at `0026_alert_resolution_audit`, and the guarded API is running on loopback port `18000`. Stage C has a restored synthetic-only backup with row-count evidence across all 21 public tables.
 - Existing PostgreSQL 18 Windows service on TCP 5432 was not connected to or modified. New Stage B/C services use distinct virtual accounts with separate cluster/log ACLs. Both are demand-start/manual.
-- Stage B runtime/API acceptance remains BLOCKED; Stage C synthetic restore is verified but representative/production recovery remains PRELIMINARY / NOT ACCEPTED. No operational drill or production-data restore was run.
+- Stage B runtime/API startup and health/readiness are VERIFIED; full PG-QG-08 integration acceptance remains PARTIAL because authenticated dashboard-to-candidate evidence-view validation is pending. Stage C synthetic restore is verified but representative/production recovery remains PRELIMINARY / NOT ACCEPTED. No operational drill or production-data restore was run.
 - Provisioning acceptance criteria are in `docs/operations/STAGE_ENVIRONMENT_PROVISIONING.md`.
 
 
@@ -42,7 +42,7 @@ Status: Initial gate specification. This document does not imply that any gate h
 - Go agent and gateway test binaries compile for Windows/amd64, Linux/amd64+arm64, Darwin/amd64+arm64, and Android/arm64 using Go 1.27.4 with CGO disabled. This is compile-only evidence, not runtime support.
 - iOS/arm64 test-binary compilation is blocked by the required external cgo linker/toolchain on the current Windows host.
 - Linux/macOS share `!windows` fallback implementations that explicitly reject core Windows-only capabilities; Android lacks a dedicated mobile agent implementation. No non-Windows platform is accepted as functionally supported.
-- Stage B API and Stage C representative recovery remain BLOCKED; PG-QG-08/09 remain NOT VERIFIED. No operational drill authorization exists.
+- Stage B candidate API startup and readiness are verified, but PG-QG-08 remains PARTIAL pending authenticated evidence-view integration. PG-QG-09 remains NOT VERIFIED pending representative recovery evidence. No operational drill authorization exists.
 
 
 ## 2026-12-01 product security baseline
@@ -54,5 +54,35 @@ Canonical requirements and evidence classifications are in `docs/security/SECURI
 - PG-QG-02: PASS for the disposable PostgreSQL regression target only. Migration `0025_tenant_groups_categories` applied successfully as a non-superuser; the existing PostgreSQL 18 service/data directory was not used.
 - PG-QG-03: PASS for the local regression suite on the disposable PostgreSQL target: 203 tests and 91 subtests passed.
 - PG-QG-06: PASS locally for this change set: dashboard TypeScript typecheck, production build, and 105 Playwright tests passed, including the new responsive workspace spacing regression.
-- PG-QG-00: pending this change set's commit/push and hosted source identity verification.
+- PG-QG-00: PASS for local commit/push `549410019cf4c1ef9c4ec905d6dff6823ed489aa`; hosted CI verification for this source remains pending.
 - PG-QG-08 and PG-QG-09 remain NOT VERIFIED. No candidate runtime startup, operational drill, or representative-data recovery was performed.
+
+## 2026-12-01 Stage B launcher source configuration regression
+
+- PG-QG-04: PASS locally for the Windows supervisor suite: 246 tests passed after candidate database identity/port/API port configuration was reconciled.
+- The source/mock regression evidence is supplemented by the separately authorized Stage B database migration evidence below: target identity verified, pre-migration backup validated, revision advanced to `0025_tenant_groups_categories`, and Alembic drift check passed.
+- PG-QG-08 remains NOT VERIFIED. Candidate API/runtime has not been started; no operational drill was performed.
+
+### 2026-12-01 Stage B database migration evidence
+- Stage B isolated DB identity preflight passed on `127.0.0.1:55432` for `persistguard_stageb_20261201`; owner/application role `persistguard_stageb_app` is non-superuser. Pre-migration revision was `0024_alert_suppression`.
+- Pre-migration custom-format backup created and archive-validated (57,521 bytes; SHA-256 `3B500E92D4571DF256C3E23335EC071F5176945A1EBA7B98C52FED53DBDD29A5`).
+- Migration to `0025_tenant_groups_categories` completed. Alembic current is head; `alembic check` reports no drift. Tenant-group table, category/group columns, case-insensitive per-tenant unique index, and composite endpoint/group/tenant FK verified.
+- At the time of the migration-only checkpoint, the candidate API was not started. Superseded by the runtime-validation entry below: API health/readiness now pass; authenticated evidence-view acceptance and PG-QG-09 remain pending.
+
+
+## 2026-12-01 Stage B candidate runtime validation (partial)
+
+- PG-QG-04: PASS locally; 251 Windows supervisor tests passed after the final launcher/ACL/HBA changes. Ruff import checks, Python compilation, and `git diff --check` passed.
+- PG-QG-06: dashboard typecheck and production build passed. Repository manual GUI fixture started on `http://127.0.0.1:3426`; synthetic Super Admin sign-in and dashboard rendering were verified. Fixture API uses synthetic data only.
+- PG-QG-08: PARTIAL. The dated isolated Stage B candidate API is listening on `127.0.0.1:18000`; `/healthz` returns `ok` and `/readyz` returns HTTP 200 `ready`. Database/schema, role, HBA, key fingerprint and runtime-sensitive ACL guards passed. Authenticated dashboard-to-candidate API evidence-view testing remains blocked because the seeded candidate user has no linked login identity. No endpoint heartbeat, upload, operational drill, or rollback drill was performed.
+- PG-QG-09: NOT VERIFIED. No representative non-synthetic restore/recovery evidence.
+- The candidate API runs from the local repository checkout. The dashboard fixture remains synthetic-only and is not evidence of authenticated candidate API integration. This checkpoint is superseded by the 2026-12-02 evidence below.
+
+
+## 2026-12-02 latest local evidence — Stage B runtime and dashboard GUI
+
+- PG-QG-04: PASS locally; Windows process supervisor suite 258 passed and 104 subtests passed after the candidate credential-source, recovery-marker, and readiness-revision corrections.
+- PG-QG-03: Backend full suite 114 passed, 92 skipped, and 83 subtests passed. Skips remain disclosed; this run does not claim every environment-dependent integration path was exercised.
+- PG-QG-06: Dashboard TypeScript typecheck passed; Playwright GUI E2E passed 115/115 using one worker. Manual fixture GUI smoke test passed synthetic Admin sign-in and Dashboard/Alerts/Cases/Endpoints/Scan history/API Integration navigation with no post-login API errors or page errors.
+- PG-QG-08: PARTIAL. Isolated Stage B database is at `0026_alert_resolution_audit`; guarded API is running on `127.0.0.1:18000`, and `/healthz` plus `/readyz` returned HTTP 200. The tested dashboard fixture is synthetic-only and is not connected to Stage B. Authenticated candidate evidence-view integration remains pending until the candidate user has a linked login identity.
+- PG-QG-09: NOT VERIFIED. No representative non-synthetic restore, operational drill, or rollback drill was performed. No production resources were touched.

@@ -18,7 +18,7 @@ from persistguard.database import DatabaseDeadlines, bounded_integer, identity_e
 from persistguard.worker_supervisor import WorkerSupervisor
 
 router = APIRouter(tags=["Operations"])
-SCHEMA_REVISION = "0025_tenant_groups_categories"
+SCHEMA_REVISION = "0026_alert_resolution_audit"
 logger = logging.getLogger(__name__)
 
 
