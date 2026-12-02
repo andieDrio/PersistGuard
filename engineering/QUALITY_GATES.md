@@ -82,7 +82,8 @@ Canonical requirements and evidence classifications are in `docs/security/SECURI
 ## 2026-12-02 latest local evidence — Stage B runtime and dashboard GUI
 
 - PG-QG-04: PASS locally; Windows process supervisor suite 258 passed and 104 subtests passed after the candidate credential-source, recovery-marker, and readiness-revision corrections.
-- PG-QG-03: Backend full suite 114 passed, 92 skipped, and 83 subtests passed. Skips remain disclosed; this run does not claim every environment-dependent integration path was exercised.
+- PG-QG-03: Backend full suite 206 passed against a disposable PostgreSQL 16 non-superuser regression database; alert-suppression integration module 24/24 passed, including persisted resolution comments.
 - PG-QG-06: Dashboard TypeScript typecheck passed; Playwright GUI E2E passed 115/115 using one worker. Manual fixture GUI smoke test passed synthetic Admin sign-in and Dashboard/Alerts/Cases/Endpoints/Scan history/API Integration navigation with no post-login API errors or page errors.
 - PG-QG-08: PARTIAL. Isolated Stage B database is at `0026_alert_resolution_audit`; guarded API is running on `127.0.0.1:18000`, and `/healthz` plus `/readyz` returned HTTP 200. The tested dashboard fixture is synthetic-only and is not connected to Stage B. Authenticated candidate evidence-view integration remains pending until the candidate user has a linked login identity.
 - PG-QG-09: NOT VERIFIED. No representative non-synthetic restore, operational drill, or rollback drill was performed. No production resources were touched.
+- GitHub Actions run `46811806706` for the initial push identified two stale alert-suppression integration fixtures that omitted the required resolution comment. Both tests now submit and assert the persisted comment; the complete local backend suite passed 206/206 against a disposable PostgreSQL 16 non-superuser database. A follow-up mainline push will trigger the hosted rerun.

@@ -168,8 +168,9 @@ class SuppressionIntegrationTests(unittest.TestCase):
 
     def test_b05_resolved(self):
         a = self.generated(self.scan())
-        response = self.client.patch(f"/api/alerts/{a.id}", json={"revision":a.revision,"status":"resolved"})
+        response = self.client.patch(f"/api/alerts/{a.id}", json={"revision":a.revision,"status":"resolved","comment":"Reviewed suppression history and confirmed remediation."})
         self.assertEqual(response.status_code, 200, response.text)
+        self.assertEqual(response.json()["resolution_comment"], "Reviewed suppression history and confirmed remediation.")
         self.generated(self.scan())
 
     def test_c01_concurrent_duplicates(self):
@@ -301,8 +302,9 @@ class SuppressionIntegrationTests(unittest.TestCase):
         anchor, receipt = self.pair()
         path = f"/api/alerts/{anchor.id}/suppressed"
         original = self.client.get(path).json()
-        response = self.client.patch(f"/api/alerts/{anchor.id}", json={"revision":anchor.revision,"status":"resolved"})
+        response = self.client.patch(f"/api/alerts/{anchor.id}", json={"revision":anchor.revision,"status":"resolved","comment":"Reviewed suppression history and confirmed remediation."})
         self.assertEqual(response.status_code, 200, response.text)
+        self.assertEqual(response.json()["resolution_comment"], "Reviewed suppression history and confirmed remediation.")
         for disabled in (False, True):
             if disabled:
                 response = self.client.patch("/api/alerts/suppression-settings", json={"enabled":False,"cooldown_hours":24,"revision":1})
