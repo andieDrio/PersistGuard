@@ -260,7 +260,19 @@ export default function Page() {
 
 function SignedInPage({ csrf, logout }: { csrf: string; logout: () => void }) {
   const [session, setSession] = useState(() => ({ token: createAPISession("", undefined, csrf), revision: 0 }));
-  useEffect(() => () => revokeAPISession(session.token), [session.token]);
+  const revokeTimer = useRef<number | undefined>(undefined);
+  useEffect(() => {
+    // React Strict Mode replays effect cleanup/setup in development. Defer revocation
+    // one task so the replayed setup can cancel it; a real unmount still revokes.
+    if (revokeTimer.current !== undefined) window.clearTimeout(revokeTimer.current);
+    revokeTimer.current = undefined;
+    return () => {
+      revokeTimer.current = window.setTimeout(() => {
+        revokeAPISession(session.token);
+        revokeTimer.current = undefined;
+      }, 0);
+    };
+  }, [session.token]);
   function switchTenant(tenantId: string) {
     const next = createAPISession(session.token, tenantId);
     revokeAPISession(session.token);

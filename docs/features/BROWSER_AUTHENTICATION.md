@@ -45,6 +45,10 @@ data. API Integration contains external providers and supported connectors only.
   10,000 live sessions bound local storage; expired sessions are pruned at login.
 
 The UI restores `/api/auth/session` before rendering protected navigation/data.
+The in-memory API request context is bound to the authenticated browser session.
+Its unmount cleanup defers revocation by one task so React Strict Mode development
+effect replay cannot revoke the still-mounted session; a real unmount still revokes
+the context. Tenant switches revoke the previous context immediately.
 Signed-out users see the sign-in screen with the locked global footer. API
 Integration no longer contains a PersistGuard access-token or Connect API form.
 Email reset delivery, reminders, marketing and announcements are not implemented

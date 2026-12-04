@@ -355,6 +355,10 @@ for contact/recovery/communications. No mail is sent by this increment. Reload
 preserves a valid eight-hour server session, while logout clears it across tabs.
 Core tenant access uses the existing server role/platform grant and needs no
 external provider key. The locked footer remains on sign-in and protected views.
+Regression check `AUTHGUI11`: sign in under the Next.js development server (React
+Strict Mode enabled), then verify the dashboard/session profile requests complete,
+no `Browser session ended` message appears, and the Dashboard heading renders. This
+protects against effect-replay cleanup revoking a still-active in-memory API context.
 
 
 ## MSSP Platform Overview verification

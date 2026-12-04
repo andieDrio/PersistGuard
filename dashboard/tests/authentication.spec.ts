@@ -125,3 +125,12 @@ test("AUTHGUI10 cookie mutations include CSRF and the selected tenant is still s
   const response=await page.request.get("/pg-api/session",{headers:{"X-PersistGuard-Tenant":"a5366cf5-8242-4fd9-9a5e-cb7d7f018580"}});
   expect(response.status()).toBe(403);
 });
+
+test("AUTHGUI11 browser API session survives React Strict Mode effect replay", async ({ page }) => {
+  const sessionRequest = page.waitForRequest(request => request.url().includes("/pg-api/session"));
+  await connect(page, "platform", "/#dashboard");
+  await sessionRequest;
+  await expect(page.getByText("Browser session ended", { exact: true })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Retry workspace", exact: true })).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: "Dashboard", exact: true })).toBeVisible();
+});
