@@ -9,6 +9,7 @@ from persistguard.alerts import process_alerts
 from persistguard.api import app
 from persistguard.auth import AuthenticatedUser, database_session, linked_account
 from persistguard.models import (
+    AlertActivityEvent,
     AlertEvaluation,
     AuditEvent,
     DetectionAlert,
@@ -34,13 +35,15 @@ class AlertCatalogTests(unittest.TestCase):
         with Session(self.engine) as session:
             orgs=[Organization(name='Alert test '+str(index)) for index in range(2)]
             users=[User(organization=orgs[index],email='admin@example.test',role='admin') for index in range(2)]
+            assignee=User(organization=orgs[0],email='analyst@example.test',role='analyst')
             devices=[Endpoint(organization=orgs[index],hostname='Alert device '+str(index),os_family='windows',status='approved',ip_addresses=['192.0.2.1'] if index == 0 else [],mac_addresses=['aa:bb:cc:dd:ee:ff'] if index == 0 else []) for index in range(2)]
-            session.add_all(users+devices);session.flush()
+            session.add_all(users+devices+[assignee]);session.flush()
             group=TenantGroup(organization_id=orgs[0].id,name='Incident Response')
             session.add(group);session.flush();devices[0].group_id=group.id
             self.group_name=group.name
             self.orgs=[org.id for org in orgs]
             self.users=[user.id for user in users]
+            self.assignee=assignee.id
             now=datetime.now(timezone.utc)
             jobs=[ScanJob(organization_id=orgs[index].id,endpoint_id=devices[index].id,requested_by=users[index].id,
                 scan_type='persistence_full_scan',status='partial' if index==0 else 'completed',finished_at=now,
@@ -66,7 +69,7 @@ class AlertCatalogTests(unittest.TestCase):
 
     def cleanup_records(self):
         with Session(self.engine) as session,session.begin():
-            for model in (DetectionAlert,AlertEvaluation,ScanJob,Indicator):
+            for model in (AlertActivityEvent,DetectionAlert,AlertEvaluation,ScanJob,Indicator):
                 session.execute(delete(model).where(model.organization_id.in_(self.orgs)))
             session.execute(delete(PublishedDetectionRule).where(PublishedDetectionRule.rule_id==self.rule_id))
             for model in (DetectionRule,Endpoint,User,AuditEvent):
@@ -170,6 +173,40 @@ class AlertCatalogTests(unittest.TestCase):
         other_tenant = self.client.get('/api/alerts', params={'alert_id': 'AID-01'}).json()
         self.assertEqual(other_tenant['total'], 1)
         self.assertEqual(other_tenant['alerts'][0]['hostname'], 'Alert device 1')
+
+
+    def test_alert_assignees_are_tenant_scoped_and_assignment_is_audited(self):
+        process_alerts(self.engine)
+        alert = self.client.get('/api/alerts').json()['alerts'][0]
+        self.assertEqual(alert['attack_techniques'], ['T1547.001'])
+
+        options = self.client.get('/api/alerts/assignees')
+        self.assertEqual(options.status_code, 200, options.text)
+        self.assertEqual(options.json()['current_user_id'], str(self.users[0]))
+        user_ids = {row['id'] for row in options.json()['users']}
+        self.assertIn(str(self.users[0]), user_ids)
+        self.assertIn(str(self.assignee), user_ids)
+        self.assertNotIn(str(self.users[1]), user_ids)
+
+        path = f"/api/alerts/{alert['id']}/assignee"
+        assigned = self.client.patch(path, json={'revision': alert['revision'], 'assignee_id': str(self.assignee)})
+        self.assertEqual(assigned.status_code, 200, assigned.text)
+        self.assertEqual(assigned.json()['assigned_to_id'], str(self.assignee))
+        self.assertEqual(assigned.json()['revision'], alert['revision'] + 1)
+        stale = self.client.patch(path, json={'revision': alert['revision'], 'assignee_id': str(self.assignee)})
+        self.assertEqual(stale.status_code, 409)
+
+        detail = self.client.get(f"/api/alerts/{alert['id']}").json()
+        self.assertEqual(detail['assignee_name'], 'analyst@example.test')
+        assigned_event = next(item for item in detail['timeline'] if item['event_type'] == 'assigned')
+        self.assertEqual(assigned_event['assignee_name'], 'analyst@example.test')
+
+        foreign = self.client.patch(path, json={'revision': assigned.json()['revision'], 'assignee_id': str(self.users[1])})
+        self.assertEqual(foreign.status_code, 404)
+
+        self.actor = AuthenticatedUser('test', self.users[0], self.orgs[0], 'viewer', True)
+        denied = self.client.patch(path, json={'revision': assigned.json()['revision'], 'assignee_id': None})
+        self.assertEqual(denied.status_code, 403)
 
 
     def test_alert_triage_permissions_tenant_ownership_and_revisions(self):

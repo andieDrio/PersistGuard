@@ -5,15 +5,23 @@ export const alertID = '284cae73-3775-454b-90a8-a30ccf05e1f2';
 export const suppressedScanID = '5b746050-eb06-414b-8cd0-2ab6bfda1b63';
 export function createDetectionFixtures(endpoint, findings, sourceScan) {
   const scopes = new Map();
+  const assignees = [
+    { id: "fixture-admin", display_name: "Admin Operator", email: "admin@example.test", role: "admin" },
+    { id: "fixture-analyst", display_name: "SOC Analyst", email: "analyst@example.test", role: "analyst" },
+    { id: "fixture-viewer", display_name: "SOC Viewer", email: "viewer@example.test", role: "viewer" },
+  ];
   function state(scope, home = true) {
     if (!scopes.has(scope)) scopes.set(scope, { entries: [], policy: { enabled: true, cooldown_hours: 24, revision: 1 }, observations: home ? Array.from({length:26}, (_,index) => ({
       scan_job_id: index === 0 ? suppressedScanID : `00000000-0000-4000-8000-${String(index).padStart(12,'0')}`,
       evaluated_at: new Date(Date.parse('2026-11-28T18:30:00Z') - index * 60000).toISOString(), finding_count: findings.length,
       evidence: {findings:structuredClone(findings),scan_status:'partial',rules:[{id:'f82ee004-ea52-4b49-8e77-badfdbbeb6be',version:7,name:'Suppressed fixture rule'}]},
     })) : [], alerts: home ? [{ id: alertID, alert_id: 'AID-01', scan_job_id: sourceScan.id, endpoint_id: endpoint.id,
-      hostname: endpoint.hostname, severity: 'high', score: 70, finding_count: findings.length, status: 'new', revision: 1,
+      hostname: endpoint.hostname, severity: 'high', score: 70, finding_count: findings.length,
+      attack_techniques: [...new Set(findings.map(row => row.attack_technique).filter(Boolean))],
+      assigned_to_id: null, assignee_name: null, status: 'new', revision: 1,
       detected_at: sourceScan.created_at, created_at: sourceScan.created_at,
-      evidence: { findings, rules: [{id:'f82ee004-ea52-4b49-8e77-badfdbbeb6be',version:2,name:'Fixture published rule'}], scan_status:'partial' } }] : [] });
+      evidence: { findings, rules: [{id:'f82ee004-ea52-4b49-8e77-badfdbbeb6be',version:2,name:'Fixture published rule'}], scan_status:'partial' },
+      timeline: [{id:'fixture-generated',event_type:'generated',label:'Alert generated',actor_id:'00000000-0000-0000-0000-000000000000',actor_name:'System',previous_assignee_id:null,previous_assignee_name:null,assignee_id:null,assignee_name:null,previous_status:null,new_status:null,occurred_at:sourceScan.created_at}] }] : [] });
     return scopes.get(scope);
   }
   function infer(raw) {
@@ -30,7 +38,19 @@ export function createDetectionFixtures(endpoint, findings, sourceScan) {
   function snapshot(scope,home=true) { const value=state(scope,home); return {alert_counts:counts(value.alerts),indicator_count:value.entries.length}; }
   async function handle(request,pathname,params,scope,role,home,send,readJSON) {
     const value=state(scope,home), can_manage=role!=='viewer';
+    const currentUserId=role==='analyst'?'fixture-analyst':role==='viewer'?'fixture-viewer':'fixture-admin';
     const respond=(status,data)=>{send(status,data);return true;};
+    if(pathname==='/api/alerts/assignees') return respond(200,{current_user_id:currentUserId,can_manage,users:assignees});
+    const assignment=/^\/api\/alerts\/([^/]+)\/assignee$/.exec(pathname);
+    if(assignment && request.method==='PATCH') {
+      if(!can_manage)return respond(403,{detail:'Access denied'});
+      const row=value.alerts.find(row=>row.id===assignment[1]);if(!row)return respond(404,{detail:'Alert not found'});
+      const body=await readJSON(request);if(body.revision!==row.revision)return respond(409,{detail:'Alert changed. Refresh before updating its assignee.'});
+      const target=body.assignee_id===null?null:assignees.find(person=>person.id===body.assignee_id);
+      if(body.assignee_id!==null&&!target)return respond(404,{detail:'Assignee not found in this tenant.'});
+      if(row.assigned_to_id!==body.assignee_id){row.timeline.push({id:`fixture-assigned-${row.revision+1}`,event_type:'assigned',label:'Assignee changed',actor_id:currentUserId,actor_name:`${role}@example.test`,previous_assignee_id:row.assigned_to_id,previous_assignee_name:row.assignee_name,assignee_id:body.assignee_id,assignee_name:target?.display_name??null,previous_status:null,new_status:null,occurred_at:new Date().toISOString()});row.assigned_to_id=body.assignee_id;row.assignee_name=target?.display_name??null;row.revision++;}
+      return respond(200,row);
+    }
     if(pathname==='/api/alerts/endpoints') {
       const query=(params.get('query')||'').toLowerCase();
       const candidates=[{id:endpoint.id,hostname:endpoint.hostname,ip_addresses:['192.0.2.10'],mac_addresses:['AA:BB:CC:DD:EE:FF'],os_family:'windows'}];
@@ -60,8 +80,8 @@ export function createDetectionFixtures(endpoint, findings, sourceScan) {
     const alert=/^\/api\/alerts\/([^/]+)$/.exec(pathname);
     if(alert) {
       const row=value.alerts.find(row=>row.id===alert[1]);if(!row)return respond(404,{detail:'Alert not found'});
-      if(request.method==='PATCH') { if(!can_manage)return respond(403,{detail:'Access denied'});const body=await readJSON(request);if(body.revision!==row.revision)return respond(409,{detail:'Alert changed. Refresh before updating its status.'});if(body.status==='resolved'&&String(body.comment||'').trim().length<3)return respond(422,{detail:'A resolution comment is required.'});row.status=body.status;row.revision++;if(body.status==='resolved'){row.resolution_comment=body.comment.trim();row.resolved_by=`fixture-${role}`;row.resolved_by_name=`${role}@example.test`;row.resolved_at=new Date().toISOString();}else{row.resolution_comment=null;row.resolved_by=null;row.resolved_by_name=null;row.resolved_at=null;} }
-      return respond(200,{...row,can_manage});
+      if(request.method==='PATCH') { if(!can_manage)return respond(403,{detail:'Access denied'});const body=await readJSON(request);if(body.revision!==row.revision)return respond(409,{detail:'Alert changed. Refresh before updating its status.'});if(body.status==='resolved'&&String(body.comment||'').trim().length<3)return respond(422,{detail:'A resolution comment is required.'});const previousStatus=row.status;row.status=body.status;row.revision++;row.timeline.push({id:`fixture-triaged-${row.revision}`,event_type:'triaged',label:'Alert status updated',actor_id:currentUserId,actor_name:`${role}@example.test`,previous_assignee_id:null,assignee_id:null,previous_status:previousStatus,new_status:body.status,occurred_at:new Date().toISOString()});if(body.status==='resolved'){row.resolution_comment=body.comment.trim();row.resolved_by=`fixture-${role}`;row.resolved_by_name=`${role}@example.test`;row.resolved_at=new Date().toISOString();}else{row.resolution_comment=null;row.resolved_by=null;row.resolved_by_name=null;row.resolved_at=null;} }
+      return respond(200,{...row,alert_id:row.alert_id,artifacts:row.evidence.findings,execution:{scan_job_id:row.scan_job_id,scan_type:sourceScan.scan_type,status:sourceScan.status,created_at:sourceScan.created_at,finished_at:sourceScan.finished_at},can_manage});
     }
     if(pathname==='/api/iocs/infer') { try{return respond(200,infer((await readJSON(request)).value));}catch(error){return respond(422,{detail:error.message});} }
     const blocklist=pathname.startsWith('/api/blocklist'), base=blocklist?'/api/blocklist':'/api/iocs';

@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { flushSync } from "react-dom";
-import { Search, ShieldAlert, X } from "lucide-react";
+import { Activity, Search, ShieldAlert, X } from "lucide-react";
 import { readAPI } from "./api";
 import { activityTime } from "./session-controls";
 import { AlertFindings, type EvidenceSnapshot } from "./alert-findings";
@@ -12,10 +12,19 @@ import { notify } from "./toast";
 const ALERT_REFRESH_INTERVAL_MS = 15 * 60 * 1000;
 
 export type InvestigationRow = { id: string; title: string; status: "new" | "in_progress" | "resolved"; created_at?: string; alert_count?: number; alert_severity?: string | null; alert_hostname?: string | null };
-type Alert = { id: string; alert_id: string; scan_job_id: string; hostname: string; severity: string; score: number; finding_count: number; group_name?: string | null; suppressed_count: number; status: string; revision: number; detected_at: string; created_at: string; resolution_comment?: string | null; resolved_by?: string | null; resolved_by_name?: string | null; resolved_at?: string | null };
-type AlertEvidence = Omit<Alert, "suppressed_count" | "alert_id"> & { endpoint_id: string; can_manage: boolean; endpoint: { id: string; hostname: string; os_family: string; os_version: string | null; agent_version: string | null; status: string; last_seen: string | null; ip_addresses: string[]; mac_addresses: string[]; group_name: string | null } | null; evidence: EvidenceSnapshot };
+type Alert = { id: string; alert_id: string; scan_job_id: string; hostname: string; severity: string; score: number; finding_count: number; attack_techniques: string[]; assigned_to_id: string | null; assignee_name: string | null; group_name?: string | null; suppressed_count: number; status: string; revision: number; detected_at: string; created_at: string; resolution_comment?: string | null; resolved_by?: string | null; resolved_by_name?: string | null; resolved_at?: string | null };
+type AlertTimeline = { id: string; event_type: string; label: string; actor_id: string; actor_name: string; previous_assignee_id: string | null; previous_assignee_name: string | null; assignee_id: string | null; assignee_name: string | null; previous_status: string | null; new_status: string | null; occurred_at: string };
+type AlertEvidence = Omit<Alert, "suppressed_count"> & { endpoint_id: string; can_manage: boolean; endpoint: { id: string; hostname: string; os_family: string; os_version: string | null; agent_version: string | null; status: string; last_seen: string | null; ip_addresses: string[]; mac_addresses: string[]; group_name: string | null } | null; evidence: EvidenceSnapshot; artifacts: EvidenceSnapshot["findings"]; execution: { scan_job_id: string; scan_type: string; status: string; created_at: string; finished_at: string | null } | null; timeline: AlertTimeline[] };
+type Assignee = { id: string; display_name: string; email: string; role: string };
+type AssigneeResult = { current_user_id: string; can_manage: boolean; users: Assignee[] };
+type AlertEvidenceTab = "overview" | "issues" | "executions" | "artifacts" | "timeline";
 type Result = { suppressed_total: number; alerts: Alert[]; counts: Record<string, number>; total: number; page_size: number; can_manage: boolean; last_evaluated_at: string | null };
 const statuses: Record<string, string> = { new: "New", in_progress: "In Progress", resolved: "Resolved" };
+const attackTechniqueNames: Record<string, string> = {
+  "T1547.001": "Registry Run Keys / Startup Folder",
+  "T1053.005": "Scheduled Task",
+  "T1543.003": "Windows Service",
+};
 
 type EndpointSuggestion = { id: string; hostname: string; ip_addresses: string[]; mac_addresses: string[]; os_family: string };
 type SessionInfo = { profile: { display_name: string; email: string; role: string }; tenant: { name: string }; platform_admin: boolean };
@@ -57,6 +66,7 @@ function AlertEvidenceDialog({ token, id, close }: { token: string; id: string; 
   const dialog = useRef<HTMLDialogElement>(null);
   const [data, setData] = useState<AlertEvidence>();
   const [history, setHistory] = useState(false);
+  const [tab, setTab] = useState<AlertEvidenceTab>("overview");
   const [error, setError] = useState("");
   const [revision, setRevision] = useState(0);
   useEffect(() => { dialog.current?.showModal(); }, []);
@@ -71,10 +81,79 @@ function AlertEvidenceDialog({ token, id, close }: { token: string; id: string; 
     <p>Findings are the evidence supporting this automatic alert. This snapshot is retained when rules or IOCs change.</p>
     {error && <><p role="alert" className="api-error">{error}</p><button className="button" onClick={() => setRevision(value => value + 1)}>Retry alert evidence</button></>}
     {!data && !error && <p role="status">Loading alert evidence…</p>}
-    {data && <><div className="endpoint-evidence-card" aria-label="Endpoint details"><div className="endpoint-evidence-title"><div><span className="eyebrow">Affected endpoint</span><strong>{data.endpoint?.hostname ?? data.hostname}</strong></div><span className={`badge ${data.endpoint?.status === "approved" ? "green" : "neutral"}`}><span />{data.endpoint?.status ?? "Endpoint record unavailable"}</span></div><dl className="endpoint-evidence-grid"><div><dt>Endpoint ID</dt><dd className="mono">{data.endpoint?.id ?? data.endpoint_id}</dd></div><div><dt>Operating system</dt><dd>{data.endpoint?.os_family ?? "Not recorded"}{data.endpoint?.os_version ? ` · ${data.endpoint.os_version}` : ""}</dd></div><div><dt>IP addresses</dt><dd>{data.endpoint?.ip_addresses?.length ? data.endpoint.ip_addresses.join(" · ") : "Not reported"}</dd></div><div><dt>MAC addresses</dt><dd>{data.endpoint?.mac_addresses?.length ? data.endpoint.mac_addresses.join(" · ") : "Not reported"}</dd></div><div><dt>Endpoint group</dt><dd>{data.endpoint?.group_name ?? "Unassigned"}</dd></div><div><dt>Agent version</dt><dd>{data.endpoint?.agent_version ?? "Not reported"}</dd></div><div><dt>Last heartbeat (PST)</dt><dd>{data.endpoint?.last_seen ? activityTime(data.endpoint.last_seen) : "Never reported"}</dd></div></dl></div><p className="evidence-alert-summary"><span className={`severity ${data.severity}`}>{data.severity}</span> · {data.finding_count} findings · {statuses[data.status]} · {activityTime(data.detected_at)}</p>
-      {data.status === "resolved" && data.resolution_comment && <section className="alert-resolve-context" aria-label="Resolution details"><strong>Resolution details</strong><span>Resolved by: {data.resolved_by_name ?? "Unknown analyst"}</span><span>Resolved at: {data.resolved_at ? activityTime(data.resolved_at) : "Not recorded"}</span><p>{data.resolution_comment}</p></section>}
-      <h3>Original immutable alert evidence</h3><p className="evidence-section-label">Detected artifacts and original evidence</p>
-      <AlertFindings evidence={data.evidence} token={token} jobId={data.scan_job_id} navigate={() => dialog.current?.close()} />
+    {data && <>
+      <nav className="case-detail-tabs" aria-label="Alert evidence sections">
+        {([
+          ["overview", "Overview"],
+          ["issues", `Issues & Insights (${data.evidence.findings.length})`],
+          ["executions", "Executions"],
+          ["artifacts", `Artifacts (${data.artifacts.length})`],
+          ["timeline", `Timeline (${data.timeline.length})`],
+        ] as [AlertEvidenceTab, string][]).map(([value, label]) => (
+          <button key={value} type="button" role="tab" aria-selected={tab === value}
+            className={tab === value ? "active" : ""} onClick={() => setTab(value)}>{label}</button>
+        ))}
+      </nav>
+      {tab === "overview" && <div className="case-overview-grid">
+        <section className="endpoint-evidence-card" aria-label="Endpoint details">
+          <div className="endpoint-evidence-title"><div><span className="eyebrow">Affected endpoint</span><strong>{data.endpoint?.hostname ?? data.hostname}</strong></div><span className={`badge ${data.endpoint?.status === "approved" ? "green" : "neutral"}`}><span />{data.endpoint?.status ?? "Endpoint record unavailable"}</span></div>
+          <dl className="endpoint-evidence-grid">
+            <div><dt>Endpoint ID</dt><dd className="mono">{data.endpoint?.id ?? data.endpoint_id}</dd></div>
+            <div><dt>Operating system</dt><dd>{data.endpoint?.os_family ?? "Not recorded"}{data.endpoint?.os_version ? ` · ${data.endpoint.os_version}` : ""}</dd></div>
+            <div><dt>IP addresses</dt><dd>{data.endpoint?.ip_addresses?.length ? data.endpoint.ip_addresses.join(" · ") : "Not reported"}</dd></div>
+            <div><dt>MAC addresses</dt><dd>{data.endpoint?.mac_addresses?.length ? data.endpoint.mac_addresses.join(" · ") : "Not reported"}</dd></div>
+            <div><dt>Endpoint group</dt><dd>{data.endpoint?.group_name ?? "Unassigned"}</dd></div>
+            <div><dt>Agent version</dt><dd>{data.endpoint?.agent_version ?? "Not reported"}</dd></div>
+            <div><dt>Last heartbeat (PST)</dt><dd>{data.endpoint?.last_seen ? activityTime(data.endpoint.last_seen) : "Never reported"}</dd></div>
+          </dl>
+        </section>
+        <section className="case-detail-list">
+          <h3>Alert overview</h3>
+          <dl className="evidence-metadata">
+            <div><dt>Alert ID</dt><dd>{data.alert_id ?? id}</dd></div>
+            <div><dt>Status</dt><dd>{statuses[data.status]}</dd></div>
+            <div><dt>Severity</dt><dd>{data.severity.toUpperCase()}</dd></div>
+            <div><dt>Score</dt><dd>{data.score}</dd></div>
+            <div><dt>Assignee</dt><dd>{data.assignee_name ?? "Unassigned"}</dd></div>
+            <div><dt>Detected (PHT)</dt><dd>{activityTime(data.detected_at)}</dd></div>
+            <div><dt>MITRE ATT&CK</dt><dd>{data.attack_techniques.length ? data.attack_techniques.join(", ") : "No ATT&CK mapping recorded"}</dd></div>
+            <div><dt>Scan execution</dt><dd>{data.execution?.status ?? "Unavailable"}</dd></div>
+          </dl>
+          {data.status === "resolved" && data.resolution_comment && <section className="alert-resolve-context" aria-label="Resolution details"><strong>Resolution details</strong><span>Resolved by: {data.resolved_by_name ?? "Unknown analyst"}</span><span>Resolved at: {data.resolved_at ? activityTime(data.resolved_at) : "Not recorded"}</span><p>{data.resolution_comment}</p></section>}
+        </section>
+      </div>}
+      {tab === "issues" && <section className="case-detail-list"><h3>Issues &amp; Insights</h3><p className="evidence-section-label">Original immutable findings supporting this alert</p><AlertFindings evidence={data.evidence} token={token} jobId={data.scan_job_id} navigate={() => dialog.current?.close()} /></section>}
+      {tab === "executions" && <section className="case-detail-list"><h3>Executions</h3>
+        {data.execution ? <article className="case-evidence-detail" aria-label="Scan execution details">
+          <header><div><span className="eyebrow">Source execution</span><h4>Scan execution</h4></div><span className="case-domain-pill">{data.execution.status}</span></header>
+          <dl className="evidence-metadata">
+            <div><dt>Scan job ID</dt><dd className="mono">{data.execution.scan_job_id}</dd></div>
+            <div><dt>Scan type</dt><dd>{data.execution.scan_type}</dd></div>
+            <div><dt>Execution status</dt><dd>{data.execution.status}</dd></div>
+            <div><dt>Created at (PHT)</dt><dd>{activityTime(data.execution.created_at)}</dd></div>
+            <div><dt>Finished at (PHT)</dt><dd>{data.execution.finished_at ? activityTime(data.execution.finished_at) : "Not recorded"}</dd></div>
+          </dl>
+        </article> : <p className="cases-empty">No scan execution record is available for this alert.</p>}
+      </section>}
+      {tab === "artifacts" && <section className="case-detail-list"><h3>Captured artifacts</h3>
+        {data.artifacts.map(finding => <article className="case-evidence-detail" key={`${finding.source}:${finding.artifact_index}`}>
+          <header><div><span className="eyebrow">{finding.source}</span><h4>Artifact #{finding.artifact_index + 1}</h4></div><span className="case-domain-pill">{finding.severity}</span></header>
+          <dl className="evidence-metadata">
+            <div><dt>Artifact path</dt><dd className="mono">{finding.path}</dd></div>
+            <div><dt>ATT&amp;CK technique</dt><dd>{finding.attack_technique ?? "No ATT&CK mapping"}</dd></div>
+            <div><dt>Score</dt><dd>{finding.score}</dd></div>
+            <div><dt>Evidence fingerprint</dt><dd className="mono">{finding.fingerprint ?? "Not recorded"}</dd></div>
+          </dl>
+        </article>)}
+        {!data.artifacts.length && <p className="cases-empty">No captured artifacts are available in this evidence snapshot.</p>}
+      </section>}
+      {tab === "timeline" && <section className="case-detail-list"><h3>Alert timeline</h3>
+        <ol className="alert-evidence-timeline">{data.timeline.map(item => <li key={item.id}>
+          <span className="timeline-marker"><Activity size={15} /></span>
+          <div><strong>{item.label}</strong><p>{item.actor_name}{item.event_type === "assigned" ? ` · ${item.previous_assignee_name ?? "Unassigned"} → ${item.assignee_name ?? "Unassigned"}` : item.previous_status && item.new_status ? ` · ${statuses[item.previous_status]} → ${statuses[item.new_status]}` : ""}</p><time>{activityTime(item.occurred_at)}</time></div>
+        </li>)}</ol>
+        {!data.timeline.length && <p className="cases-empty">No alert activity has been recorded.</p>}
+      </section>}
       <details onToggle={event => setHistory(event.currentTarget.open)}><summary>Suppressed evidence history</summary>
         {history && <SuppressedHistory token={token} alertId={id} navigate={() => dialog.current?.close()} />}
       </details>
@@ -91,6 +170,9 @@ export function AlertsWorkspace({ token, embedded = false, showAlertControls = f
   const [loaded, setLoaded] = useState<{ key: string; data: Result }>();
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const [assignees, setAssignees] = useState<Assignee[]>([]);
+  const [currentUserId, setCurrentUserId] = useState("");
+  const [assignmentBusy, setAssignmentBusy] = useState<string>();
   const [settings, setSettings] = useState(false);
   const settingsTrigger = useRef<HTMLButtonElement>(null);
   const [selected, setSelected] = useState<string>();
@@ -107,6 +189,14 @@ export function AlertsWorkspace({ token, embedded = false, showAlertControls = f
   const key = params.toString();
   const data = loaded?.key === key ? loaded.data : undefined;
   useEffect(() => () => pending.current?.abort(), []);
+  useEffect(() => {
+    if (!token) return;
+    const request = new AbortController();
+    readAPI<AssigneeResult>("alerts/assignees", token, request.signal)
+      .then(result => { if (!request.signal.aborted) { setAssignees(result.users); setCurrentUserId(result.current_user_id); } })
+      .catch(() => { if (!request.signal.aborted) { setAssignees([]); setCurrentUserId(""); } });
+    return () => request.abort();
+  }, [token]);
   useEffect(() => {
     if (!token || !query.trim() || /^AID-[0-9]{2,}$/i.test(query.trim())) { setSuggestions([]); return; }
     const request = new AbortController();
@@ -131,6 +221,19 @@ export function AlertsWorkspace({ token, embedded = false, showAlertControls = f
     const timer = window.setTimeout(refresh, 150); const poll = window.setInterval(refresh, ALERT_REFRESH_INTERVAL_MS);
     return () => { request.abort(); window.clearTimeout(timer); window.clearInterval(poll); };
   }, [token, key, revision]);
+  async function assign(row: Alert, selectedId: string): Promise<void> {
+    if (assignmentBusy) return;
+    const assigneeId = selectedId === "__me" ? currentUserId : selectedId || null;
+    if (selectedId === "__me" && !currentUserId) { notify("Current user identity is unavailable.", "error"); return; }
+    const request = new AbortController();
+    setAssignmentBusy(row.id); setError("");
+    try {
+      await readAPI(`alerts/${row.id}/assignee`, token, request.signal, "PATCH", { revision: row.revision, assignee_id: assigneeId });
+      if (!request.signal.aborted) { notify(assigneeId ? "Alert assigned successfully." : "Alert assignment cleared."); setLoaded(undefined); setRevision(value => value + 1); }
+    } catch (cause) {
+      if (!request.signal.aborted) { const message = cause instanceof Error ? cause.message : "Alert assignment failed."; setError(message); notify(message, "error"); }
+    } finally { if (!request.signal.aborted) setAssignmentBusy(undefined); }
+  }
   async function triage(row: Alert, next: string, comment?: string): Promise<boolean> {
     if (busy) return false;
     const request = new AbortController(); pending.current = request; setBusy(true); setError("");
@@ -153,18 +256,18 @@ export function AlertsWorkspace({ token, embedded = false, showAlertControls = f
         <div className="table-scroll">
           <table className={embedded ? "investigations-unified-table" : undefined}>
             <thead><tr>{(embedded
-              ? ["Alert ID", "HostName", "Alert Description", "Alert Detections", "Alert Status", "Detected (PST)", "Assignee", "Alert Severity", "Case Domain", "Severity", "Resolution SLA", "Creation Date / Time", "Evidence"]
-              : ["Alert ID", "HostName", "Alert Description", "Alert Detections", "Alert Status", "Detected (PST)", "Assignee", "Alert Severity", "Evidence"]
+              ? ["Alert ID", "HostName", "Alert Description", "MITRE ATT&CK", "Alert Status", "Detected (PST)", "Assignee", "Alert Severity", "Case Domain", "Severity", "Resolution SLA", "Creation Date / Time", "Evidence"]
+              : ["Alert ID", "HostName", "Alert Description", "MITRE ATT&CK", "Alert Status", "Detected (PST)", "Assignee", "Alert Severity", "Evidence"]
             ).map(field => <th key={field}>{field}</th>)}</tr></thead>
             <tbody>
               {data.alerts.map(row => <tr key={row.id} data-record-type="alert">
                 <td className="mono" title={row.id}>{row.alert_id}</td>
                 <td>{row.hostname}</td>
                 <td><span className="alert-row-title"><ShieldAlert size={14} aria-hidden="true" />Persistence detection</span></td>
-                <td>{row.finding_count.toLocaleString()} findings</td>
+                <td>{row.attack_techniques?.length ? <div className="mitre-technique-list">{row.attack_techniques.map(technique => <span className="mitre-technique" key={technique}><strong>{technique}</strong><small>{attackTechniqueNames[technique] ?? "MITRE ATT&CK technique"}</small></span>)}</div> : <span className="muted-help">No ATT&amp;CK mapping</span>}</td>
                 <td>{data.can_manage ? <select aria-label={`Alert status for ${row.hostname}`} value={row.status} disabled={busy} onChange={event => { if (event.target.value === "resolved") setResolving(row); else void triage(row, event.target.value); }}>{Object.entries(statuses).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select> : statuses[row.status]}</td>
                 <td>{activityTime(row.detected_at)}</td>
-                <td>Unassigned</td>
+                <td>{data.can_manage ? <select aria-label={`Assignee for ${row.hostname}`} value={row.assigned_to_id ?? ""} disabled={assignmentBusy === row.id} onChange={event => void assign(row, event.target.value)}><option value="">Unassigned</option><option value="__me">Assign to Me</option>{assignees.map(person => <option key={person.id} value={person.id}>{person.display_name} · {person.role}</option>)}</select> : (row.assignee_name ?? "Unassigned")}</td>
                 <td><span className={`severity ${row.severity}`}>{row.severity[0].toUpperCase() + row.severity.slice(1)}</span></td>
                 {embedded && <><td>Not recorded</td><td>Not classified</td><td>Not configured</td><td>{activityTime(row.created_at)}</td></>}
                 <td><button className="button" aria-label="View evidence" onClick={() => { trigger.current = document.activeElement as HTMLElement; setSelected(row.id); }}>View Evidence</button></td>
@@ -173,7 +276,7 @@ export function AlertsWorkspace({ token, embedded = false, showAlertControls = f
                 <td className="mono">—</td>
                 <td>{row.alert_hostname ?? "Not linked"}</td>
                 <td><button className="case-open-link" type="button" onClick={() => onOpenCase?.(row)}><strong>{row.title}</strong><small>{statuses[row.status] ?? row.status}</small></button></td>
-                <td>{(row.alert_count ?? 0).toLocaleString()} detections</td>
+                <td>—</td>
                 <td>—</td><td>—</td><td>Unassigned</td><td>{row.alert_severity ? <span className={`severity-pill ${row.alert_severity}`}>{row.alert_severity.toUpperCase()}</span> : "—"}</td>
                 <td>Not recorded</td><td>Not classified</td><td>Not configured</td><td>{row.created_at ? activityTime(row.created_at) : "Not recorded"}</td>
                 <td><button className="button" type="button" aria-label="View case evidence" onClick={() => onOpenCase?.(row, "issues")}>View Evidence</button></td>

@@ -96,3 +96,12 @@ Canonical requirements and evidence classifications are in `docs/security/SECURI
 - PG-QG-06: PASS for the local dashboard source: TypeScript typecheck, Next.js production build, and Playwright 137/137 passed with two workers. Alert ID display/search and compact filter alignment are covered by regression tests.
 - PG-QG-07: High-confidence scan of changed and new files found no private keys, token-shaped credentials, or credential-bearing PostgreSQL URLs; the only URL match is a README example with USER/PASSWORD/DBHOST placeholders. Ruff was unavailable and dependency/static-analysis review was not performed in this checkpoint.
 - PG-QG-08 and PG-QG-09 remain NOT VERIFIED/PARTIAL as already recorded; no live candidate integration or operational drill was performed.
+
+
+## 2026-12-04 Alert assignment, ATT&CK, and evidence verification
+
+- PG-QG-03: PARTIAL locally. Backend unittest suite ran 230 tests (133 passed, 97 skipped), including database-backed alert assignment/tenant-scope integration tests skipped without PERSISTGUARD_TEST_DATABASE_URL. Stage B Candidate schema migration 0029 was applied and verified using its dedicated non-superuser role. GitHub disposable PostgreSQL regression CI remains the authoritative integration acceptance.
+- PG-QG-05: PASS for local process-supervisor regression suite (258 tests) and Go agent/gateway tests. Candidate API runtime remains blocked by the preserved stale recovery marker; do not mark candidate runtime acceptance complete.
+- PG-QG-06: PASS for local dashboard typecheck, production build, and Playwright 138/138. Covers MITRE ATT&CK display, Assign to Me persistence in the fixture API, evidence tabs, and existing role/tenant navigation.
+- PG-QG-07: PARTIAL. Changed/new-file credential scan and staged diff review remain required before release; Ruff is unavailable in the local backend environment.
+- PG-QG-08/09: PARTIAL/NOT VERIFIED. The Stage B API could not be launched because recovery marker PID 5640 requires operator reconciliation; no candidate API listener was started. No production or Stage C deployment was performed.

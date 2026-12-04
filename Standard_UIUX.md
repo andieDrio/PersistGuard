@@ -209,6 +209,7 @@ For every GUI change, confirm:
 | 1.12 | 2026-12-04 | Merge alert and investigation fields into one 17-column Investigations table; distinguish alert and case statuses; retain record-specific evidence and case actions | User-directed |
 | 1.13 | 2026-12-04 | Simplify Investigations to one ordered 13-column alert/case table; remove investigations count/search toolbar and embedded suppression/refresh buttons; retain clickable evidence and automatic refresh | User-directed |
 | 1.14 | 2026-12-04 | Assign tenant-scoped sequential AID-NN display identifiers, support server-side Alert ID search, and align compact search beside All severities | User-directed |
+| 1.15 | 2026-12-04 | Replace Alert Detections with MITRE ATT&CK technique mapping; add tenant-scoped Assignee dropdown/Assign to Me; add Case-style alert evidence tabs for Overview, Issues & Insights, Executions, Artifacts, and Timeline | User-directed |
 
 
 ## Locked Global Footer

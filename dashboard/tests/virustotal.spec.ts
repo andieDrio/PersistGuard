@@ -37,6 +37,7 @@ for (const role of ["admin", "analyst", "viewer"] as const) {
     if (role === "admin") await page.getByRole("link", { name: "Alert Detection", exact: true }).click();
 
     await page.getByRole("button", { name: "View evidence", exact: true }).click();
+    await page.getByRole("dialog", { name: "Alert evidence" }).getByRole("tab", { name: /Issues & Insights/ }).click();
     await expect(page.getByRole("button", { name: "VirusTotal report", exact: true })).toHaveCount(1);
     await expect(page.getByRole("article").filter({ hasText: "New persistence entry" }).getByRole("button", { name: "VirusTotal report" })).toHaveCount(0);
     await page.getByRole("button", { name: "VirusTotal report", exact: true }).click();
@@ -77,6 +78,7 @@ test("quota errors preserve stale context; missing reports and cache errors have
       report: mode === "missing" ? null : { stats: { malicious: 2, suspicious: 0, harmless: 5, undetected: 50 }, last_analysis_date: null, reputation: null } } });
   });
   await page.getByRole("button", { name: "View evidence", exact: true }).click();
+  await page.getByRole("dialog", { name: "Alert evidence" }).getByRole("tab", { name: /Issues & Insights/ }).click();
   await page.getByRole("button", { name: "VirusTotal report", exact: true }).click();
   const dialog = page.getByRole("dialog", { name: "VirusTotal reputation report" });
   await expect(dialog.getByText("Stale report:", { exact: false })).toBeVisible();

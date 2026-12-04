@@ -14,6 +14,7 @@ from sqlalchemy import (
     Text,
     UniqueConstraint,
     func,
+    text,
 )
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.ext.compiler import compiles
@@ -89,6 +90,7 @@ class User(Base):
             "(identity_issuer IS NULL) = (identity_subject IS NULL)", name="ck_users_identity_pair"
         ),
         UniqueConstraint("identity_issuer", "identity_subject", name="uq_users_identity"),
+        UniqueConstraint("id", "organization_id", name="uq_users_id_org"),
         Index("uq_users_org_email", organization_id, func.lower(email), unique=True),
     )
 
@@ -482,6 +484,8 @@ class DetectionAlert(Base):
     score: Mapped[int] = mapped_column()
     finding_count: Mapped[int] = mapped_column()
     evidence: Mapped[dict] = mapped_column(JSONB)
+    attack_techniques: Mapped[list[str]] = mapped_column(JSONB, server_default=text("\x27[]\x27::jsonb"))
+    assigned_to_id: Mapped[UUID | None] = mapped_column()
     suppression_fingerprint: Mapped[str | None] = mapped_column(Text)
     status: Mapped[str] = mapped_column(Text,server_default="new")
     resolution_comment: Mapped[str | None] = mapped_column(Text)
@@ -494,6 +498,8 @@ class DetectionAlert(Base):
     __table_args__ = (
         ForeignKeyConstraint(["scan_job_id","organization_id"],["scan_jobs.id","scan_jobs.organization_id"]),
         ForeignKeyConstraint(["endpoint_id","organization_id"],["endpoints.id","endpoints.organization_id"]),
+        ForeignKeyConstraint(["assigned_to_id", "organization_id"], ["users.id", "users.organization_id"], name="fk_detection_alerts_assignee_org"),
+        UniqueConstraint("id", "organization_id", name="uq_detection_alerts_id_org"),
         UniqueConstraint("scan_job_id",name="uq_detection_alert_scan"),
         CheckConstraint("status IN ('new','in_progress','resolved')",name="ck_detection_alert_status"),
         CheckConstraint("severity IN ('critical','high','medium','low','info')",name="ck_detection_alert_severity"),
@@ -501,4 +507,48 @@ class DetectionAlert(Base):
         CheckConstraint("(status = 'resolved' AND ((resolution_comment IS NULL AND resolved_by IS NULL AND resolved_by_name IS NULL AND resolved_at IS NULL) OR (resolution_comment IS NOT NULL AND resolved_by IS NOT NULL AND resolved_by_name IS NOT NULL AND resolved_at IS NOT NULL))) OR (status <> 'resolved' AND resolution_comment IS NULL AND resolved_by IS NULL AND resolved_by_name IS NULL AND resolved_at IS NULL)",name="ck_detection_alert_resolution_metadata"),
         Index("ix_alert_suppression_lookup","organization_id","endpoint_id","created_at"),
         Index("ix_detection_alert_org_created","organization_id","created_at","id"),
+    )
+
+
+
+class AlertActivityEvent(Base):
+    __tablename__ = "alert_activity_events"
+
+    id: Mapped[UUID] = mapped_column(primary_key=True, default=uuid4)
+    organization_id: Mapped[UUID] = mapped_column()
+    alert_id: Mapped[UUID] = mapped_column()
+    actor_id: Mapped[UUID] = mapped_column()
+    event_type: Mapped[str] = mapped_column(Text)
+    previous_assignee_id: Mapped[UUID | None] = mapped_column()
+    assignee_id: Mapped[UUID | None] = mapped_column()
+    previous_status: Mapped[str | None] = mapped_column(Text)
+    new_status: Mapped[str | None] = mapped_column(Text)
+    occurred_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["alert_id", "organization_id"],
+            ["detection_alerts.id", "detection_alerts.organization_id"],
+            name="fk_alert_activity_alert_org",
+        ),
+        ForeignKeyConstraint(
+            ["previous_assignee_id", "organization_id"],
+            ["users.id", "users.organization_id"],
+            name="fk_alert_activity_previous_assignee_org",
+        ),
+        ForeignKeyConstraint(
+            ["assignee_id", "organization_id"],
+            ["users.id", "users.organization_id"],
+            name="fk_alert_activity_assignee_org",
+        ),
+        CheckConstraint("event_type IN ('generated', 'assigned', 'triaged')", name="ck_alert_activity_event_type"),
+        CheckConstraint(
+            "previous_status IS NULL OR previous_status IN ('new', 'in_progress', 'resolved')",
+            name="ck_alert_activity_previous_status",
+        ),
+        CheckConstraint(
+            "new_status IS NULL OR new_status IN ('new', 'in_progress', 'resolved')",
+            name="ck_alert_activity_new_status",
+        ),
+        Index("ix_alert_activity_org_alert_time", "organization_id", "alert_id", "occurred_at", "id"),
     )

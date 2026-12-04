@@ -209,3 +209,11 @@ The complete dashboard Playwright suite then passed **117/117** using a fresh is
 - Stage C restore evidence remains synthetic-only and is not a valid source for
   the original Platform Super Admin identity. No user promotion or password reset
   was performed.
+
+
+## 2026-12-04 Stage B candidate schema and recovery checkpoint
+
+- After operator authorization, the isolated candidate database `persistguard_stageb_20261201` on `127.0.0.1:55432` was migrated from `0028_tenant_lifecycle` to `0029_alert_assignment_evidence`. Post-migration verification confirmed the database, port, and dedicated non-superuser app role `persistguard_stageb_app`.
+- Migration 0029 adds tenant-scoped alert assignees, materialized MITRE ATT&CK technique mappings, and `alert_activity_events` with generated/assigned/triaged timeline history. The candidate launcher and readiness schema expectations now match `0029_alert_assignment_evidence`.
+- Candidate storage ACL and credential identity preflight passed. Candidate API launch was refused because `candidate-api.recovery` remains from supervisor PID `5640`. Process inspection found no active supervisor/child process and no listener on candidate API port 18000. The marker and protected logs were preserved.
+- Per `operations/process_supervisor/RECOVERY.md`, the stale marker must not be deleted automatically. Operator approval is required before reconciliation while holding the component lock. Candidate API runtime, live API acceptance, agent mTLS, and tenant onboarding remain pending.

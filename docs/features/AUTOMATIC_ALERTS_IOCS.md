@@ -108,20 +108,23 @@ Expected: `MANUAL GUI TEST READY`. Open
 synthetic environment. No real keys or endpoint are needed.
 
 1. **Alert Detection:** confirm the page contains one **Investigations** panel. There is no separate Automatic alerts module, status-summary card row, historical-suppression summary banner, or alert-detections region.
-2. **Unified 13-column table:** inside Investigations, confirm exactly one HTML table with these columns in order: Alert ID, HostName, Alert Description, Alert Detections, Alert Status, Detected (PST), Assignee, Alert Severity, Case Domain, Severity, Resolution SLA, Creation Date / Time, and Evidence.
+2. **Unified 13-column table:** inside Investigations, confirm exactly one HTML table with these columns in order: Alert ID, HostName, Alert Description, MITRE ATT&CK, Alert Status, Detected (PST), Assignee, Alert Severity, Case Domain, Severity, Resolution SLA, Creation Date / Time, and Evidence.
 3. **Sequential Alert IDs:** the API assigns tenant-scoped chronological display IDs (AID-01, AID-02, ...), ordered by immutable alert creation time with the UUID as a deterministic tie-break. IDs are computed at read time, require no schema migration, remain stable as new alerts are appended, and are filtered server-side through the alert_id query parameter. The underlying UUID remains the immutable resource/evidence key.
-4. **Search and severity controls:** the compact right-aligned search field sits immediately beside All severities. An AID-NN query filters by Alert ID; other text retains hostname/IP/MAC search and endpoint autocomplete.
-5. **Record rows:** alert rows show the display Alert ID, endpoint hostname, generic detection description, finding count, alert status/severity, detection and creation timestamps, and clickable View Evidence action. Case rows remain in the same table and expose case title, hostname/count where available, creation time, and a View Evidence action that opens case issues. Fields not supplied by the current case API (assignee, case domain, case severity, and SLA) remain explicitly marked as unavailable. Do not infer alert-to-case links from hostname alone.
-6. **Removed controls:** the investigations count/search toolbar and embedded Suppression settings / Refresh alerts buttons are not displayed. Automatic alert refresh remains every 15 minutes (900,000 ms). Suppressed history remains accessible from alert evidence.
-7. **View evidence**: inspect reasons, collector, shortcut fields, partial-scan notice, and published rule versions. Follow **Open source scan**, then return using **Back to Alert Detection**. Endpoint search/severity selection remains in the session. Change status to In Progress / Resolved and verify it persists. Open nested VirusTotal context if using the synthetic connector; closing it must return to the alert evidence dialog. No real provider requests occur.
-8. **IOCs → Add IOC:** paste a 64-character hexadecimal test hash, select severity,
+4. **MITRE ATT&CK:** replace the former Alert Detections count with the technique IDs and known technique names captured from the alert's finding evidence. Do not invent an ATT&CK mapping when the finding has none; display an explicit no-mapping state.
+5. **Assignee:** Admin and Analyst can choose an active user from the same tenant, select **Assign to Me**, or clear an assignment. The assignment is persisted with revision checking and audit/timeline history. Cross-tenant and inactive users are rejected. Viewers see the assignee but have no assignment control.
+6. **Search and severity controls:** the compact right-aligned search field sits immediately beside All severities. An AID-NN query filters by Alert ID; other text retains hostname/IP/MAC search and endpoint autocomplete.
+7. **Evidence viewer:** mirror the Case evidence workflow with Overview, Issues & Insights, Executions, Artifacts, and Timeline tabs. Show the immutable alert evidence snapshot, source scan execution metadata, captured artifact attributes, and persisted generated/assigned/triaged events. Do not fabricate missing execution or artifact details.
+8. **Record rows:** alert rows show the display Alert ID, endpoint hostname, detection description, ATT&CK mapping, status/severity, timestamps, assignee, and clickable View Evidence action. Case rows remain in the same table and expose case title, hostname/count where available, creation time, and a View Evidence action that opens case issues. Fields not supplied by the current case API remain explicitly marked as unavailable. Do not infer alert-to-case links from hostname alone.
+9. **Removed controls:** the investigations count/search toolbar and embedded Suppression settings / Refresh alerts buttons are not displayed. Automatic alert refresh remains every 15 minutes (900,000 ms). Suppressed history remains accessible from alert evidence.
+10. **Source navigation:** inspect reasons, collector, shortcut fields, partial-scan notice, and published rule versions in Issues & Insights. Follow **Open source scan**, then return using **Back to Alert Detection**. Status triage and VirusTotal context continue to work. No real provider requests occur.
+11. **IOCs → Add IOC:** paste a 64-character hexadecimal test hash, select severity,
    enter a comment, and choose Blocklist membership. Expect **SHA-256** automatic
    detection and normalized lowercase. Use a test domain/IP/URL to check the other
    types. Invalid values disable Save and show guidance.
-9. Use View/Edit modals. Expect the same comment/severity in Blocklist. Remove
+12. Use View/Edit modals. Expect the same comment/severity in Blocklist. Remove
    membership there, then confirm the IOC remains in IOCs. Explicit IOC deletion
    uses a separate confirmation modal. Duplicate/stale edits show a conflict.
-10. Reconnect with `dashboard-analyst-deadbeef`, then
+13. Reconnect with `dashboard-analyst-deadbeef`, then
    `dashboard-viewer-deadbeef`. Analyst can triage/manage; Viewer reads details
    without mutation controls. Only `dashboard-platform-deadbeef` can change the
    operational company; another company's alerts/IOCs must not appear.

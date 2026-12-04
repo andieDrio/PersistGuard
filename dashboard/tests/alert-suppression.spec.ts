@@ -12,6 +12,7 @@ async function openSettings(page: Page) {
 }
 async function openHistory(page: Page) {
   await page.getByRole("button", { name: "View evidence", exact: true }).click();
+  await page.getByRole("dialog", { name: "Alert evidence" }).getByRole("tab", { name: /Issues & Insights/ }).click();
   await page.getByText("Suppressed evidence history", { exact: true }).click();
   return page.getByRole("region", { name: "Suppressed observations", exact: true });
 }
@@ -178,7 +179,8 @@ test("GUI11 history expands separate evidence with loading, error, retry and emp
   await expect(observation.getByRole("article")).toHaveCount(3);
   await observation.getByText("Detection rule versions at evaluation", { exact: true }).click();
   await expect(observation.getByText("Suppressed fixture rule · version 7")).toBeVisible();
-  await expect(page.getByRole("heading", { name: "Original immutable alert evidence" })).toBeVisible();
+  await page.getByRole("dialog", { name: "Alert evidence" }).getByRole("tab", { name: /Issues & Insights/ }).click();
+  await expect(page.getByRole("heading", { name: "Issues & Insights" })).toBeVisible();
   await expect(history.getByRole("button", { name: /delete|save|edit/i })).toHaveCount(0);
   await page.screenshot({ path: test.info().outputPath("suppressed-history-desktop.png"), fullPage: true });
   await page.getByText("Suppressed evidence history", { exact: true }).click();
@@ -323,6 +325,7 @@ test("GUI16 triage and source navigation retain original and observation scan id
   await expect(page.getByRole("complementary", { name: "Scan details" }).getByText("Fixture service finding", { exact: true })).toBeVisible();
   await page.getByRole("link", { name: "Back to Alert Detection" }).click();
   await page.getByRole("button", { name: "View evidence", exact: true }).click();
+  await page.getByRole("dialog", { name: "Alert evidence" }).getByRole("tab", { name: /Issues & Insights/ }).click();
   await expect(page.getByRole("link", { name: "Open source scan" }).first()).toHaveAttribute("href", /scan=9d0be757-f8b9-4cbe-856e-dff4ba0c4e95/);
 });
 

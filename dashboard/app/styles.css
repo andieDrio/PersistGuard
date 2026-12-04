@@ -1224,3 +1224,19 @@ html[data-theme="dark"] .platform-kpi-icon { background: var(--page); color: var
 .investigations-unified-table tbody tr[data-record-type="case"] { background: var(--surface-raised); }
 .investigations-unified-table tbody tr[data-record-type="case"]:hover { background: var(--surface-muted); }
 .investigations-unified-table tbody tr[data-record-type="alert"] { background: var(--surface); }
+
+/* Alert ATT&CK labels and the case-style activity timeline inside alert evidence. */
+.mitre-technique-list { display: flex; flex-wrap: wrap; gap: 5px; }
+.mitre-technique { display: inline-flex; flex-direction: column; gap: 2px; padding: 4px 7px; border: 1px solid var(--line); border-radius: 5px; background: var(--surface-raised); color: var(--ink); white-space: normal; }
+.mitre-technique strong { font-family: var(--font-mono, monospace); font-size: 11px; }
+.mitre-technique small { color: var(--muted); font-size: 10px; line-height: 1.3; }
+.alert-evidence-dialog .case-detail-tabs { padding: 0; gap: 18px; flex-wrap: wrap; }
+.alert-evidence-dialog .case-overview-grid { grid-template-columns: minmax(0, 1.1fr) minmax(250px, .9fr); padding: 18px 0 22px; }
+.alert-evidence-dialog .case-overview-grid h3, .alert-evidence-dialog .case-detail-list h3 { color: var(--ink); }
+.alert-evidence-dialog .case-detail-list { padding: 18px 0 22px; }
+.alert-evidence-timeline { display: grid; gap: 0; margin: 0; padding: 0; list-style: none; }
+.alert-evidence-timeline li { display: grid; grid-template-columns: 28px minmax(0, 1fr); gap: 10px; padding: 13px 0; border-bottom: 1px solid var(--line); }
+.alert-evidence-timeline .timeline-marker { display: grid; place-items: center; width: 26px; height: 26px; border: 1px solid var(--line); border-radius: 50%; color: var(--muted); }
+.alert-evidence-timeline strong { color: var(--ink); font-size: 13px; }
+.alert-evidence-timeline p, .alert-evidence-timeline time { display: block; margin: 4px 0 0; color: var(--muted); font-size: 11px; }
+@media (max-width: 650px) { .alert-evidence-dialog .case-overview-grid { grid-template-columns: minmax(0,1fr); padding-inline: 0; } .alert-evidence-dialog .case-detail-tabs { gap: 12px; } }

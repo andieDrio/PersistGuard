@@ -3,6 +3,17 @@
 Last updated: 2026-12-04
 Source of truth: GitHub `main`.
 
+## 2026-12-04 Alert ATT&CK, assignment, and evidence expansion
+
+- Applied the isolated Stage B Candidate database migration `0028_tenant_lifecycle` → `0029_alert_assignment_evidence` on `persistguard_stageb_20261201` at `127.0.0.1:55432`. Verified the app role is the dedicated non-superuser `persistguard_stageb_app` and the target database/port after migration.
+- Added tenant-scoped MITRE ATT&CK technique IDs to alert records, with known technique names displayed in the Investigations table. The old Alert Detections count column is replaced by MITRE ATT&CK.
+- Added persisted alert assignment: same-tenant active user options, Assign to Me, analyst/admin authorization, optimistic revision checks, composite tenant foreign keys, audit events, and timeline records. Cross-tenant assignment is rejected.
+- Expanded alert evidence into case-style Overview, Issues & Insights, Executions, Artifacts, and Timeline tabs. The viewer reads the immutable alert evidence snapshot, its source scan execution, captured finding artifacts, and recorded alert activity.
+- Updated candidate launcher/readiness schema expectations to `0029_alert_assignment_evidence`.
+- Dashboard verification: TypeScript typecheck and production build passed; full Playwright suite passed **138/138**. Backend unittest suite ran 230 tests (133 passed, 97 PostgreSQL-dependent skips); compileall passed. Process supervisor suite ran 258 tests; Go agent/gateway tests passed.
+- Stage B Candidate API is not yet running. A stale recovery marker records supervisor PID 5640, which is no longer active; no candidate listener or candidate supervisor/child process remains. Per `operations/process_supervisor/RECOVERY.md`, I preserved the marker and logs and did not clear it without explicit operator approval. GitHub database-backed CI is pending the follow-up push.
+- No production deployment, live tenant onboarding, or Stage C action was performed. PG-SA-05/06 remain PARTIAL pending database-backed API/browser acceptance; PG-AG-01 remains PARTIAL pending live mTLS/agent acceptance; PG-TN-01 remains pending.
+
 ## 2026-12-04 post-push CI repair
 
 - GitHub Actions run 47289488444 validated the new migrations against disposable PostgreSQL databases and passed agent, Windows agent packaging/upgrade, supervisor, and gateway jobs. Its backend job exposed three failures: readiness still expected migration 0027 after head advanced to 0028; a case-workspace test accessed a detached Endpoint ORM object; and a readiness regression assertion still pinned 0027.

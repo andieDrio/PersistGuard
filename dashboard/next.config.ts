@@ -12,6 +12,8 @@ const config: NextConfig = {
       { source: "/pg-api/alerts", destination: `${api}/api/alerts` },
       { source: "/pg-api/alerts/suppression-settings", destination: `${api}/api/alerts/suppression-settings` },
       { source: "/pg-api/alerts/endpoints", destination: `${api}/api/alerts/endpoints` },
+      { source: "/pg-api/alerts/assignees", destination: `${api}/api/alerts/assignees` },
+      { source: "/pg-api/alerts/:id/assignee", destination: `${api}/api/alerts/:id/assignee` },
       { source: "/pg-api/alerts/:id/suppressed", destination: `${api}/api/alerts/:id/suppressed` },
       { source: "/pg-api/alerts/:id", destination: `${api}/api/alerts/:id` },
       { source: "/pg-api/iocs", destination: `${api}/api/iocs` },

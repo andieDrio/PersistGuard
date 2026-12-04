@@ -11,7 +11,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Response
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import Text, and_, cast, func, or_, select
 from sqlalchemy.exc import SQLAlchemyError
-from sqlalchemy.orm import Session, defer
+from sqlalchemy.orm import Session, aliased, defer
 
 from persistguard.alert_suppression import eligible, fingerprint
 from persistguard.audit import commit_audit_event
@@ -25,6 +25,7 @@ from persistguard.auth import (
 from persistguard.database import database_lifecycle
 from persistguard.ioc_matching import build_ioc_index
 from persistguard.models import (
+    AlertActivityEvent,
     AlertEvaluation,
     AuditEvent,
     DetectionAlert,
@@ -113,8 +114,10 @@ def process_alerts(engine, limit=20):
                 continue
             maximum = max(findings,key=lambda row:row['score'])
             hostname = session.scalar(select(Endpoint.hostname).where(Endpoint.id == job.endpoint_id,Endpoint.organization_id == job.organization_id))
+            techniques = sorted({finding['attack_technique'] for finding in findings if finding.get('attack_technique')})
             alert = DetectionAlert(organization_id=job.organization_id,scan_job_id=job.id,endpoint_id=job.endpoint_id,
-                hostname=hostname,severity=maximum['severity'],score=maximum['score'],finding_count=len(findings),detected_at=job.finished_at,
+                hostname=hostname,severity=maximum['severity'],score=maximum['score'],finding_count=len(findings),
+                attack_techniques=techniques,detected_at=job.finished_at,
                 evidence={'schema_version':1,'findings':findings,'scan_status':job.status,
                     'collectors':{source:{'status':collector['status'],'error':collector.get('error')} for source,collector in assessment['collectors'].items()},
                     'rules':[{'id':str(row.rule_id),'version':row.version,'name':row.name,'source':row.source,'field':row.field,
@@ -138,6 +141,8 @@ def process_alerts(engine, limit=20):
             session.add(alert)
             session.flush()
             session.add(AuditEvent(organization_id=job.organization_id,actor_id=UUID(int=0),action='alerts.generated',status_code=201,target_id=alert.id))
+            session.add(AlertActivityEvent(organization_id=job.organization_id, alert_id=alert.id,
+                actor_id=UUID(int=0), event_type='generated'))
 
 
 async def run_alerts(database_url,stop,health=None):
@@ -200,7 +205,7 @@ async def application_lifespan(app):
 
 
 def summary(row):
-    return {name:getattr(row,name) for name in ('id','scan_job_id','endpoint_id','hostname','severity','score','finding_count','status','revision','detected_at','created_at','resolution_comment','resolved_by','resolved_by_name','resolved_at')}
+    return {name:getattr(row,name) for name in ('id','scan_job_id','endpoint_id','hostname','severity','score','finding_count','attack_techniques','assigned_to_id','status','revision','detected_at','created_at','resolution_comment','resolved_by','resolved_by_name','resolved_at')}
 
 
 def counts(session, scope):
@@ -243,7 +248,10 @@ def list_alerts(user:Reader,session:DB,response:Response,
     if severity is not None:
         filtered &= DetectionAlert.severity == severity
     response.headers['Cache-Control']='no-store'
-    rows = session.execute(select(DetectionAlert, TenantGroup.name.label("group_name"), alert_sequence.c.sequence)
+    assignee_name = select(func.coalesce(func.nullif(User.display_name, ''), User.email)).where(
+        User.id == DetectionAlert.assigned_to_id, User.organization_id == DetectionAlert.organization_id
+    ).scalar_subquery()
+    rows = session.execute(select(DetectionAlert, TenantGroup.name.label("group_name"), alert_sequence.c.sequence, assignee_name.label("assignee_name"))
         .join(alert_sequence, alert_sequence.c.alert_uuid == DetectionAlert.id)
         .outerjoin(Endpoint, and_(Endpoint.id == DetectionAlert.endpoint_id,
                                   Endpoint.organization_id == DetectionAlert.organization_id))
@@ -257,7 +265,7 @@ def list_alerts(user:Reader,session:DB,response:Response,
     suppression_scope = (AlertEvaluation.organization_id == user.organization_id) & (AlertEvaluation.suppressed_alert_id.is_not(None))
     suppressed_total = session.scalar(select(func.count()).select_from(AlertEvaluation).where(suppression_scope))
     per_alert = dict(session.execute(select(AlertEvaluation.suppressed_alert_id, func.count())
-        .where(suppression_scope, AlertEvaluation.suppressed_alert_id.in_([row.id for row, _, _ in rows]))
+        .where(suppression_scope, AlertEvaluation.suppressed_alert_id.in_([row.id for row, _, _, _ in rows]))
         .group_by(AlertEvaluation.suppressed_alert_id)).all())
     total = session.scalar(select(func.count()).select_from(DetectionAlert)
         .join(alert_sequence, alert_sequence.c.alert_uuid == DetectionAlert.id)
@@ -266,8 +274,8 @@ def list_alerts(user:Reader,session:DB,response:Response,
         .where(filtered))
     return {'suppressed_total':suppressed_total,'alerts':[
                 {**summary(row),'alert_id':format_alert_id(sequence),'group_name':group_name,
-                 'suppressed_count':per_alert.get(row.id,0)}
-                for row, group_name, sequence in rows
+                 'assignee_name':assignee_name,'suppressed_count':per_alert.get(row.id,0)}
+                for row, group_name, sequence, assignee_name in rows
             ],'counts':counts(session,scope),'total':total,
             'page_size':25,'can_manage':user.role in ('admin','analyst'),'last_evaluated_at':last}
 
@@ -341,12 +349,88 @@ def alert_endpoint_suggestions(user:Reader, session:DB, response:Response, query
     ).order_by(Endpoint.hostname).limit(limit)).all()
     return {'endpoints':[{'id':str(row.id),'hostname':row.hostname,'ip_addresses':row.ip_addresses,'mac_addresses':row.mac_addresses,'os_family':row.os_family} for row in rows]}
 
+@router.get('/api/alerts/assignees')
+def list_alert_assignees(user:Reader,session:DB,response:Response):
+    if not user.organization_active:
+        raise HTTPException(403, 'No active tenant account')
+    rows = session.execute(select(User.id, User.display_name, User.email, User.role)
+        .where(User.organization_id == user.organization_id, User.is_active.is_(True), User.platform_admin.is_(False))
+        .order_by(func.lower(User.display_name), func.lower(User.email), User.id)).all()
+    response.headers['Cache-Control'] = 'no-store'
+    return {
+        'current_user_id': str(user.user_id),
+        'can_manage': user.role in ('admin', 'analyst'),
+        'users': [
+            {'id': str(row.id), 'display_name': row.display_name or row.email,
+             'email': row.email, 'role': row.role}
+            for row in rows
+        ],
+    }
+
+
+class AlertAssignment(BaseModel):
+    model_config = ConfigDict(extra='forbid')
+    revision: int = Field(ge=1)
+    assignee_id: UUID | None
+
+
+@router.patch('/api/alerts/{alert_id}/assignee')
+def assign_alert(alert_id:UUID,data:AlertAssignment,user:Actor,session:DB,response:Response):
+    if not user.organization_active or user.role not in ('admin', 'analyst'):
+        commit_audit_event(session, user, 'alerts.assigned', 403, target_id=alert_id)
+        raise HTTPException(403, 'Access denied')
+    row = session.scalar(select(DetectionAlert).where(
+        DetectionAlert.id == alert_id,
+        DetectionAlert.organization_id == user.organization_id,
+    ).with_for_update())
+    if row is None:
+        raise HTTPException(404, 'Alert not found')
+    if row.revision != data.revision:
+        raise HTTPException(409, 'Alert changed. Refresh before updating its assignee.')
+    assignee = None
+    if data.assignee_id is not None:
+        assignee = session.scalar(select(User).where(
+            User.id == data.assignee_id,
+            User.organization_id == user.organization_id,
+            User.is_active.is_(True),
+            User.platform_admin.is_(False),
+        ))
+        if assignee is None:
+            raise HTTPException(404, 'Assignee not found in this tenant.')
+    previous_assignee_id = row.assigned_to_id
+    if previous_assignee_id != data.assignee_id:
+        row.assigned_to_id = data.assignee_id
+        row.revision += 1
+        session.add(AlertActivityEvent(
+            organization_id=user.organization_id,
+            alert_id=row.id,
+            actor_id=user.user_id,
+            event_type='assigned',
+            previous_assignee_id=previous_assignee_id,
+            assignee_id=data.assignee_id,
+        ))
+        commit_audit_event(session, user, 'alerts.assigned', 200, target_id=alert_id)
+    response.headers['Cache-Control'] = 'no-store'
+    return {
+        **summary(row),
+        'assignee_name': (assignee.display_name or assignee.email) if assignee else None,
+    }
+
 
 @router.get('/api/alerts/{alert_id}')
 def get_alert(alert_id:UUID,user:Reader,session:DB,response:Response):
-    row = session.scalar(select(DetectionAlert).where(DetectionAlert.id == alert_id,DetectionAlert.organization_id == user.organization_id))
+    row = session.scalar(select(DetectionAlert).where(
+        DetectionAlert.id == alert_id,
+        DetectionAlert.organization_id == user.organization_id,
+    ))
     if row is None:
         raise HTTPException(404,'Alert not found')
+    alert_sequence = select(
+        DetectionAlert.id.label('alert_uuid'),
+        func.row_number().over(partition_by=DetectionAlert.organization_id,
+            order_by=(DetectionAlert.created_at.asc(), DetectionAlert.id.asc())).label('sequence'),
+    ).where(DetectionAlert.organization_id == user.organization_id).subquery()
+    sequence = session.scalar(select(alert_sequence.c.sequence).where(alert_sequence.c.alert_uuid == row.id))
     response.headers['Cache-Control']='no-store'
     endpoint = session.execute(select(Endpoint, TenantGroup.name.label('group_name'))
         .outerjoin(TenantGroup, and_(TenantGroup.id == Endpoint.group_id,
@@ -368,7 +452,79 @@ def get_alert(alert_id:UUID,user:Reader,session:DB,response:Response):
             'mac_addresses': device.mac_addresses,
             'group_name': group_name,
         }
-    return {**summary(row),'endpoint':endpoint_data,'evidence':row.evidence,'can_manage':user.role in ('admin','analyst')}
+    assignee_name = session.scalar(select(func.coalesce(func.nullif(User.display_name, ''), User.email)).where(
+        User.id == row.assigned_to_id, User.organization_id == user.organization_id
+    )) if row.assigned_to_id else None
+    job = session.scalar(select(ScanJob).where(
+        ScanJob.id == row.scan_job_id, ScanJob.organization_id == user.organization_id
+    ))
+    execution = None if job is None else {
+        'scan_job_id': str(job.id),
+        'scan_type': job.scan_type,
+        'status': job.status,
+        'created_at': job.created_at,
+        'finished_at': job.finished_at,
+    }
+    ActorUser = aliased(User)
+    PreviousAssignee = aliased(User)
+    AssignedUser = aliased(User)
+    timeline_rows = session.execute(
+        select(
+            AlertActivityEvent,
+            ActorUser.display_name,
+            ActorUser.email,
+            PreviousAssignee.display_name,
+            PreviousAssignee.email,
+            AssignedUser.display_name,
+            AssignedUser.email,
+        )
+        .outerjoin(ActorUser, and_(
+            ActorUser.id == AlertActivityEvent.actor_id,
+            ActorUser.organization_id == AlertActivityEvent.organization_id,
+        ))
+        .outerjoin(PreviousAssignee, and_(
+            PreviousAssignee.id == AlertActivityEvent.previous_assignee_id,
+            PreviousAssignee.organization_id == AlertActivityEvent.organization_id,
+        ))
+        .outerjoin(AssignedUser, and_(
+            AssignedUser.id == AlertActivityEvent.assignee_id,
+            AssignedUser.organization_id == AlertActivityEvent.organization_id,
+        ))
+        .where(
+            AlertActivityEvent.alert_id == row.id,
+            AlertActivityEvent.organization_id == user.organization_id,
+        )
+        .order_by(AlertActivityEvent.occurred_at, AlertActivityEvent.id)
+    ).all()
+    timeline = [{
+        'id': str(event.id),
+        'event_type': event.event_type,
+        'label': {'generated': 'Alert generated', 'assigned': 'Assignee changed', 'triaged': 'Alert status updated'}[event.event_type],
+        'actor_id': str(event.actor_id),
+        'actor_name': 'System' if event.actor_id == UUID(int=0) else (actor_display_name or actor_email or 'Unknown user'),
+        'previous_assignee_id': str(event.previous_assignee_id) if event.previous_assignee_id else None,
+        'previous_assignee_name': previous_display_name or previous_email,
+        'assignee_id': str(event.assignee_id) if event.assignee_id else None,
+        'assignee_name': assigned_display_name or assigned_email,
+        'previous_status': event.previous_status,
+        'new_status': event.new_status,
+        'occurred_at': event.occurred_at,
+    } for event, actor_display_name, actor_email, previous_display_name, previous_email, assigned_display_name, assigned_email in timeline_rows]
+
+    evidence = row.evidence
+    return {
+        **summary(row),
+        'alert_id': format_alert_id(sequence),
+        'assignee_name': assignee_name,
+        'endpoint': endpoint_data,
+        'evidence': evidence,
+        'artifacts': evidence.get('findings', []),
+        'execution': execution,
+        'timeline': timeline,
+        'can_manage': user.role in ('admin','analyst'),
+    }
+
+
 
 
 class Triage(BaseModel):
@@ -388,6 +544,7 @@ def triage_alert(alert_id:UUID,data:Triage,user:Actor,session:DB,response:Respon
         raise HTTPException(404,'Alert not found')
     if row.revision != data.revision:
         raise HTTPException(409,'Alert changed. Refresh before updating its status.')
+    previous_status = row.status
     if data.status == 'resolved':
         comment = (data.comment or '').strip()
         if not comment:
@@ -403,6 +560,10 @@ def triage_alert(alert_id:UUID,data:Triage,user:Actor,session:DB,response:Respon
         row.resolved_by_name = None
         row.resolved_at = None
     row.status,row.revision=data.status,row.revision+1
+    session.add(AlertActivityEvent(
+        organization_id=user.organization_id, alert_id=row.id, actor_id=user.user_id,
+        event_type='triaged', previous_status=previous_status, new_status=data.status,
+    ))
     commit_audit_event(session,user,'alerts.triage',200,target_id=alert_id)
     response.headers['Cache-Control']='no-store'
     return summary(row)

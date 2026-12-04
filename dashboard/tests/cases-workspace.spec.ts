@@ -53,7 +53,7 @@ test("analyst can create a case, open its details, and navigate Issues and Execu
   await expect(page.locator("table tbody tr[data-record-type='case'] td")).toHaveCount(13);
   await expect(page.locator("table tbody tr[data-record-type='case']").getByRole("button", { name: "View case evidence", exact: true })).toBeVisible();
   const caseLink = page.locator(".case-open-link");
-  await expect(page.getByRole("columnheader", { name: "Alert Detections", exact: true })).toBeVisible();
+  await expect(page.getByRole("columnheader", { name: "MITRE ATT&CK", exact: true })).toBeVisible();
   await expect(caseLink).toBeVisible();
   await caseLink.click();
   const detail = page.getByRole("dialog", { name: /IOC investigation 185\.199\.108\.153/ });
@@ -82,7 +82,7 @@ test("Alert Detection keeps alert fields inside Investigations and removes the s
   await expect(investigations.getByText(/\d+ investigations/, { exact: true })).toHaveCount(0);
   const unifiedTable = investigations.locator("table");
   await expect(unifiedTable).toHaveCount(1);
-  const expectedColumns = ["Alert ID", "HostName", "Alert Description", "Alert Detections", "Alert Status", "Detected (PST)", "Assignee", "Alert Severity", "Case Domain", "Severity", "Resolution SLA", "Creation Date / Time", "Evidence"];
+  const expectedColumns = ["Alert ID", "HostName", "Alert Description", "MITRE ATT&CK", "Alert Status", "Detected (PST)", "Assignee", "Alert Severity", "Case Domain", "Severity", "Resolution SLA", "Creation Date / Time", "Evidence"];
   await expect(unifiedTable.locator("tbody tr[data-record-type='alert'] td")).toHaveCount(13);
   await expect(unifiedTable.locator("thead th")).toHaveText(expectedColumns);
   await expect(unifiedTable.getByRole("row").filter({ hasText: "Persistence detection" })).toBeVisible();

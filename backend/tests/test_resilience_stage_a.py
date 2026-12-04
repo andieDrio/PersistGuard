@@ -82,7 +82,7 @@ class ResilienceConfigurationTests(unittest.TestCase):
 
 
     def test_a24_readiness_schema_revision_tracks_stage_b_migration_head(self):
-        self.assertEqual(SCHEMA_REVISION, "0028_tenant_lifecycle")
+        self.assertEqual(SCHEMA_REVISION, "0029_alert_assignment_evidence")
 
     def test_a20_schema_mismatch_degrades_readiness_without_schema_changes(self):
         with patch.dict(os.environ, {"PERSISTGUARD_DATABASE_URL": "postgresql+psycopg://candidate:synthetic@127.0.0.1:55432/candidate"}):

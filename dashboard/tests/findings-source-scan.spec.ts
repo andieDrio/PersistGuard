@@ -7,6 +7,7 @@ test("analyst opens exact source evidence from an automatic alert outside loaded
   await page.getByLabel("Alert severity").selectOption("high");
   await page.getByRole("button",{name:"View evidence",exact:true}).click();
   const evidence=page.getByRole("dialog",{name:"Alert evidence"});
+  await evidence.getByRole("tab",{name:/Issues & Insights/}).click();
   const service=evidence.getByRole("article").filter({hasText:"Fixture service finding"});
   await service.getByRole("link",{name:"Open source scan",exact:true}).press("Enter");
   const details=page.getByRole("complementary",{name:"Scan details"});

@@ -342,7 +342,7 @@ class CandidateEnvironmentTests(unittest.TestCase):
                 self.build()
 
     def test_env21_candidate_schema_revision_matches_repository_head(self):
-        self.assertEqual(candidate_launcher.EXPECTED_REVISION, "0027_user_account_lifecycle")
+        self.assertEqual(candidate_launcher.EXPECTED_REVISION, "0029_alert_assignment_evidence")
 
 
 if __name__ == "__main__":

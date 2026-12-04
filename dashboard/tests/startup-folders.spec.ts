@@ -117,6 +117,7 @@ for (const kind of ["environment", "network"] as const) {
 
     await page.getByRole("button", { name: "View evidence", exact: true }).click();
     const saved = page.getByRole("dialog", { name: "Alert evidence" });
+    await saved.getByRole("tab", { name: /Issues & Insights/ }).click();
     await expect(saved.getByText(storedText, { exact: true })).toBeVisible();
     await expect(saved.locator("img")).toHaveCount(0);
     await saved.getByText(storedText, { exact: true }).scrollIntoViewIfNeeded();

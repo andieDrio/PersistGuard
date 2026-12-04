@@ -14,7 +14,7 @@ from persistguard.api import app
 from persistguard.alerts import process_alerts
 from persistguard.auth import AuthenticatedUser, database_session, linked_account
 from persistguard.models import (Organization, User, Endpoint, ScanJob, DetectionRule,
-    PublishedDetectionRule, AlertEvaluation, DetectionAlert, AuditEvent)
+    PublishedDetectionRule, AlertActivityEvent, AlertEvaluation, DetectionAlert, AuditEvent)
 from test_startup_folders import report, entry, SHORTCUT
 
 
@@ -54,7 +54,7 @@ class SuppressionIntegrationTests(unittest.TestCase):
 
     def cleanup(self):
         with Session(self.engine) as s, s.begin():
-            for model in (AlertEvaluation, DetectionAlert, ScanJob, AuditEvent):
+            for model in (AlertActivityEvent, AlertEvaluation, DetectionAlert, ScanJob, AuditEvent):
                 s.execute(delete(model).where(model.organization_id.in_(self.orgs)))
             rules = select(DetectionRule.id).where(DetectionRule.organization_id.in_(self.orgs))
             s.execute(delete(PublishedDetectionRule).where(PublishedDetectionRule.rule_id.in_(rules)))

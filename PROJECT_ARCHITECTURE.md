@@ -404,8 +404,10 @@ in [the multi-tenant workspace design](docs/features/MULTITENANT_WORKSPACE.md). 
 lifecycle uses `users.is_active` and `users.auth_changed_at`: deactivation denies all
 subsequent authenticated requests, role/status changes invalidate older identities,
 and reactivation requires a fresh authentication. Deactivation preserves evidence;
-hard deletion is not exposed. Migration `0027_user_account_lifecycle` is the current
-schema/readiness head.
+hard deletion is not exposed. Migration `0029_alert_assignment_evidence` is the current schema/readiness head.
+Alert enrichment is tenant-scoped:
+- `detection_alerts.attack_techniques` stores ATT&CK technique IDs from the immutable finding snapshot. `assigned_to_id` uses a composite foreign key to `users(id, organization_id)`.
+- `alert_activity_events` records generated, assigned, and triaged actions with actor, prior/new assignee, status transition, and timestamp. Alert and assignee references are tenant-scoped.
 
 ### **Example SQL Schema**
 

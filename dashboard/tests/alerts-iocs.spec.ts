@@ -16,6 +16,7 @@ for (const role of ["admin", "analyst", "viewer"] as const) {
     await expect(page.getByRole("button", { name: "View evidence", exact: true })).toHaveCount(1);
     await page.getByRole("button", { name: "View evidence", exact: true }).press("Enter");
     const dialog = page.getByRole("dialog", { name: "Alert evidence", exact: true });
+    await dialog.getByRole("tab", { name: /Issues & Insights/ }).click();
     await expect(dialog.getByRole("article")).toHaveCount(3);
     await expect(dialog.getByText("Fixture service finding", { exact: true })).toBeVisible();
     await expect(dialog.getByRole("region", { name: "Stored shortcut evidence" })).toBeVisible();
@@ -176,4 +177,37 @@ test("Alert ID search filters by AID and stays compact beside All severities", a
   expect(searchBox!.width).toBeLessThan(400);
   expect(severityBox!.x).toBeGreaterThan(searchBox!.x + searchBox!.width - 2);
   expect(Math.abs(severityBox!.y - searchBox!.y)).toBeLessThan(6);
+});
+
+test("Alert table shows MITRE ATT&CK, supports Assign to Me, and exposes full evidence sections", async ({ page }) => {
+  await connect(page, "admin", "/#alerts");
+  await expect(page.getByRole("columnheader", { name: "MITRE ATT&CK" })).toBeVisible();
+  await expect(page.getByRole("columnheader", { name: "Alert Detections" })).toHaveCount(0);
+  await expect(page.getByText("T1547.001", { exact: true }).first()).toBeVisible();
+
+  const assignee = page.getByLabel("Assignee for Regression fixture");
+  await expect(assignee).toBeVisible();
+  await expect(assignee.locator("option", { hasText: "Admin Operator" })).toHaveCount(1);
+  await expect(assignee.locator("option", { hasText: "Assign to Me" })).toHaveCount(1);
+  const assignmentResponses: number[] = [];
+  page.on("response", response => { if (response.url().includes("/assignee")) assignmentResponses.push(response.status()); });
+  await assignee.selectOption("__me");
+  await expect.poll(() => assignmentResponses.length).toBe(1);
+  expect(assignmentResponses).toEqual([200]);
+  await expect(assignee).toHaveValue("fixture-admin");
+
+  await page.getByRole("button", { name: "View evidence" }).click();
+  const dialog = page.getByRole("dialog", { name: "Alert evidence" });
+  await expect(dialog.getByRole("tab", { name: "Overview" })).toBeVisible();
+  await expect(dialog.getByRole("tab", { name: /Issues & Insights/ })).toBeVisible();
+  await expect(dialog.getByRole("tab", { name: /Executions/ })).toBeVisible();
+  await expect(dialog.getByRole("tab", { name: /Artifacts/ })).toBeVisible();
+  await expect(dialog.getByRole("tab", { name: /Timeline/ })).toBeVisible();
+  await dialog.getByRole("tab", { name: /Executions/ }).click();
+  await expect(dialog.getByText("Scan execution", { exact: true })).toBeVisible();
+  await dialog.getByRole("tab", { name: /Artifacts/ }).click();
+  await expect(dialog.getByRole("heading", { name: "Artifact #1", exact: true })).toHaveCount(3);
+  await dialog.getByRole("tab", { name: /Timeline/ }).click();
+  await expect(dialog.getByText("Alert generated", { exact: true })).toBeVisible();
+  await expect(dialog.getByText(/Unassigned → Admin Operator/)).toBeVisible();
 });
