@@ -718,6 +718,8 @@ main :is(input, select, textarea, button) { max-width: 100%; }
 .cases-table tr.selected, .cases-table tbody tr:hover { background: #f4f8f5; }
 .case-open-link { display: grid; gap: 4px; border: 0; padding: 0; background: none; color: var(--ink); text-align: left; cursor: pointer; }
 .case-open-link strong { color: #245b91; font-size: 12px; }.case-open-link small { color: var(--muted); font-size: 10px; }
+.case-description-text { display: grid; gap: 4px; color: var(--ink); text-align: left; }.case-description-text strong { font-size: 12px; font-weight: 600; }.case-description-text small { color: var(--muted); font-size: 10px; }.case-row-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+.assignee-control { display: grid; gap: 4px; min-width: 140px; }.assignee-load-error { display: block; max-width: 220px; color: #a13d35; font-size: 11px; line-height: 1.4; }.assignee-retry { border: 0; padding: 0 3px; background: transparent; color: var(--accent); font-weight: 700; text-decoration: underline; }
 .case-status { display: inline-flex; padding: 4px 8px; border-radius: 20px; background: #eef2f5; color: #52616b; font-size: 11px; font-weight: 650; white-space: nowrap; }
 .case-status.new { background: #e9f2fb; color: #286da5; }.case-status.in_progress { background: #fff4df; color: #926114; }.case-status.resolved { background: #e8f5ed; color: #28764c; }
 .case-icon-button { display: inline-grid; place-items: center; width: 34px; height: 34px; border: 1px solid var(--line); border-radius: 7px; background: #fff; color: var(--ink); }

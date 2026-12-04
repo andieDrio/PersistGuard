@@ -419,3 +419,11 @@ operator-only; no customer endpoint may assign it.
 - Focused backend unit tests: 19 passed across agent gateway and tenant lifecycle modules. Final backend regression: 149 passed, 95 skipped, and 85 subtests passed. Ruff, Python compileall, and offline Alembic SQL generation passed; Alembic head is 0028_tenant_lifecycle.
 - Final dashboard verification: npm typecheck passed, Next.js production build passed, and Playwright passed 121/121. Go agent tests passed. Git diff --check passed with only existing LF-to-CRLF warnings.
 - DB-backed ManagementTests and the new PostgreSQL case-to-alert aggregate assertion were not executed because PERSISTGUARD_TEST_DATABASE_URL is not configured. The live Nginx mTLS handshake, certificate-chain deployment, network isolation, real Windows agent heartbeat/job/result flow, and end-to-end revocation acceptance have not been exercised. PG-AG-01 remains PARTIAL; no production/Stage C deployment, live DB migration, real agent execution, commit, or push was performed.
+
+
+## 2026-12-04 Assignee directory resilience and alert description interaction
+
+- Dashboard assignee loading now validates the `/api/alerts/assignees` response, displays loading and failure states instead of silently rendering an empty user list, and provides an explicit Retry action. Assignment controls remain disabled until the tenant-scoped active-user directory has loaded successfully.
+- Added a Playwright regression test for a transient assignee-directory API failure followed by a successful retry. Existing assignment flow remains covered, and alert/case description cells are asserted to contain no anchor or button; separate `Open Case` and `View Evidence` actions remain available.
+- Candidate dashboard source was synchronized and rebuilt with `PERSISTGUARD_API_URL=http://127.0.0.1:18000`; dashboard is serving on `127.0.0.1:3432` and the Candidate API health endpoint on `127.0.0.1:18000` returns HTTP 200. Authenticated end-to-end assignment against the live tenant still requires operator sign-in and must be verified in the browser.
+- Dashboard typecheck passed; full Playwright suite passed 140/140. Production build completed successfully.

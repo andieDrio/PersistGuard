@@ -179,11 +179,33 @@ test("Alert ID search filters by AID and stays compact beside All severities", a
   expect(Math.abs(severityBox!.y - searchBox!.y)).toBeLessThan(6);
 });
 
+test("assignee directory failures are visible and retryable", async ({ page }) => {
+  let requests = 0;
+  await page.route("**/pg-api/alerts/assignees", async route => {
+    requests += 1;
+    if (requests === 1) {
+      await route.fulfill({ status: 503, contentType: "application/json", body: JSON.stringify({ detail: "Assignee directory temporarily unavailable." }) });
+      return;
+    }
+    await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ current_user_id: "fixture-admin", can_manage: true, users: [{ id: "fixture-admin", display_name: "Admin Operator", email: "admin@example.test", role: "admin" }] }) });
+  });
+  await connect(page, "admin", "/#alerts");
+  const assignee = page.getByLabel("Assignee for Regression fixture");
+  await expect(page.getByRole("alert").filter({ hasText: "Assignee directory temporarily unavailable." })).toBeVisible();
+  await expect(assignee).toBeDisabled();
+  await page.getByRole("button", { name: "Retry", exact: true }).click();
+  await expect(assignee.locator("option", { hasText: "Admin Operator" })).toHaveCount(1);
+  await expect(assignee).toBeEnabled();
+  expect(requests).toBe(2);
+});
+
 test("Alert table shows MITRE ATT&CK, supports Assign to Me, and exposes full evidence sections", async ({ page }) => {
   await connect(page, "admin", "/#alerts");
   await expect(page.getByRole("columnheader", { name: "MITRE ATT&CK" })).toBeVisible();
   await expect(page.getByRole("columnheader", { name: "Alert Detections" })).toHaveCount(0);
   await expect(page.getByText("T1547.001", { exact: true }).first()).toBeVisible();
+  const alertDescription = page.locator('tr[data-record-type="alert"]').first().locator("td").nth(2);
+  await expect(alertDescription.locator("a, button")).toHaveCount(0);
 
   const assignee = page.getByLabel("Assignee for Regression fixture");
   await expect(assignee).toBeVisible();

@@ -25,7 +25,7 @@ test("linked case evidence opens a structured immutable snapshot detail", async 
   const create = page.getByRole("dialog");
   await create.getByLabel("Case Name").fill("Evidence detail rendering fixture");
   await create.getByRole("button", { name: "Create case", exact: true }).click();
-  await page.locator(".case-open-link").click();
+  await page.getByRole("button", { name: "Open case details", exact: true }).click();
   const detail = page.getByRole("dialog", { name: /Evidence detail rendering fixture/ });
   await detail.getByRole("button", { name: /Issues & Insights/ }).click();
   await detail.getByRole("button", { name: /services.*Artifact #2/ }).click();
@@ -52,10 +52,10 @@ test("analyst can create a case, open its details, and navigate Issues and Execu
   await expect(page.locator("table tbody tr[data-record-type=\"case\"]")).toHaveCount(1);
   await expect(page.locator("table tbody tr[data-record-type='case'] td")).toHaveCount(13);
   await expect(page.locator("table tbody tr[data-record-type='case']").getByRole("button", { name: "View case evidence", exact: true })).toBeVisible();
-  const caseLink = page.locator(".case-open-link");
+  const caseDescription = page.locator('table tbody tr[data-record-type="case"] td').nth(2);
   await expect(page.getByRole("columnheader", { name: "MITRE ATT&CK", exact: true })).toBeVisible();
-  await expect(caseLink).toBeVisible();
-  await caseLink.click();
+  await expect(caseDescription.locator("a, button")).toHaveCount(0);
+  await page.getByRole("button", { name: "Open case details", exact: true }).click();
   const detail = page.getByRole("dialog", { name: /IOC investigation 185\.199\.108\.153/ });
   await expect(detail.getByText("Case Description", { exact: true })).toBeVisible();
   await expect(detail.getByText("Creation Date", { exact: true })).toBeVisible();

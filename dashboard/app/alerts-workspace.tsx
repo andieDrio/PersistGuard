@@ -172,6 +172,9 @@ export function AlertsWorkspace({ token, embedded = false, showAlertControls = f
   const [busy, setBusy] = useState(false);
   const [assignees, setAssignees] = useState<Assignee[]>([]);
   const [currentUserId, setCurrentUserId] = useState("");
+  const [assigneeLoading, setAssigneeLoading] = useState(true);
+  const [assigneeError, setAssigneeError] = useState("");
+  const [assigneeReload, setAssigneeReload] = useState(0);
   const [assignmentBusy, setAssignmentBusy] = useState<string>();
   const [settings, setSettings] = useState(false);
   const settingsTrigger = useRef<HTMLButtonElement>(null);
@@ -192,11 +195,25 @@ export function AlertsWorkspace({ token, embedded = false, showAlertControls = f
   useEffect(() => {
     if (!token) return;
     const request = new AbortController();
+    setAssigneeLoading(true);
+    setAssigneeError("");
     readAPI<AssigneeResult>("alerts/assignees", token, request.signal)
-      .then(result => { if (!request.signal.aborted) { setAssignees(result.users); setCurrentUserId(result.current_user_id); } })
-      .catch(() => { if (!request.signal.aborted) { setAssignees([]); setCurrentUserId(""); } });
+      .then(result => {
+        if (request.signal.aborted) return;
+        if (!Array.isArray(result.users) || typeof result.current_user_id !== "string") throw new Error("The assignee service returned an invalid response.");
+        setAssignees(result.users);
+        setCurrentUserId(result.current_user_id);
+      })
+      .catch(cause => {
+        if (!request.signal.aborted) {
+          setAssignees([]);
+          setCurrentUserId("");
+          setAssigneeError(cause instanceof Error ? cause.message : "Unable to load active tenant users.");
+        }
+      })
+      .finally(() => { if (!request.signal.aborted) setAssigneeLoading(false); });
     return () => request.abort();
-  }, [token]);
+  }, [token, assigneeReload]);
   useEffect(() => {
     if (!token || !query.trim() || /^AID-[0-9]{2,}$/i.test(query.trim())) { setSuggestions([]); return; }
     const request = new AbortController();
@@ -267,7 +284,7 @@ export function AlertsWorkspace({ token, embedded = false, showAlertControls = f
                 <td>{row.attack_techniques?.length ? <div className="mitre-technique-list">{row.attack_techniques.map(technique => <span className="mitre-technique" key={technique}><strong>{technique}</strong><small>{attackTechniqueNames[technique] ?? "MITRE ATT&CK technique"}</small></span>)}</div> : <span className="muted-help">No ATT&amp;CK mapping</span>}</td>
                 <td>{data.can_manage ? <select aria-label={`Alert status for ${row.hostname}`} value={row.status} disabled={busy} onChange={event => { if (event.target.value === "resolved") setResolving(row); else void triage(row, event.target.value); }}>{Object.entries(statuses).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select> : statuses[row.status]}</td>
                 <td>{activityTime(row.detected_at)}</td>
-                <td>{data.can_manage ? <select aria-label={`Assignee for ${row.hostname}`} value={row.assigned_to_id ?? ""} disabled={assignmentBusy === row.id} onChange={event => void assign(row, event.target.value)}><option value="">Unassigned</option><option value="__me">Assign to Me</option>{assignees.map(person => <option key={person.id} value={person.id}>{person.display_name} · {person.role}</option>)}</select> : (row.assignee_name ?? "Unassigned")}</td>
+                <td>{data.can_manage ? <div className="assignee-control"><select aria-label={`Assignee for ${row.hostname}`} value={row.assigned_to_id ?? ""} disabled={assigneeLoading || Boolean(assigneeError) || assignmentBusy === row.id} onChange={event => void assign(row, event.target.value)}><option value="">Unassigned</option><option value="__me">Assign to Me</option>{assignees.map(person => <option key={person.id} value={person.id}>{person.display_name} · {person.role}</option>)}</select>{assigneeLoading && <small role="status">Loading users…</small>}{assigneeError && <span className="assignee-load-error" role="alert">{assigneeError} <button type="button" className="assignee-retry" onClick={() => setAssigneeReload(value => value + 1)}>Retry</button></span>}{!assigneeLoading && !assigneeError && assignees.length === 0 && <small>No active tenant users available.</small>}</div> : (row.assignee_name ?? "Unassigned")}</td>
                 <td><span className={`severity ${row.severity}`}>{row.severity[0].toUpperCase() + row.severity.slice(1)}</span></td>
                 {embedded && <><td>Not recorded</td><td>Not classified</td><td>Not configured</td><td>{activityTime(row.created_at)}</td></>}
                 <td><button className="button" aria-label="View evidence" onClick={() => { trigger.current = document.activeElement as HTMLElement; setSelected(row.id); }}>View Evidence</button></td>
@@ -275,11 +292,11 @@ export function AlertsWorkspace({ token, embedded = false, showAlertControls = f
               {embedded && cases.map(row => <tr key={`case-${row.id}`} data-record-type="case">
                 <td className="mono">—</td>
                 <td>{row.alert_hostname ?? "Not linked"}</td>
-                <td><button className="case-open-link" type="button" onClick={() => onOpenCase?.(row)}><strong>{row.title}</strong><small>{statuses[row.status] ?? row.status}</small></button></td>
+                <td><div className="case-description-text"><strong>{row.title}</strong><small>{statuses[row.status] ?? row.status}</small></div></td>
                 <td>—</td>
                 <td>—</td><td>—</td><td>Unassigned</td><td>{row.alert_severity ? <span className={`severity-pill ${row.alert_severity}`}>{row.alert_severity.toUpperCase()}</span> : "—"}</td>
                 <td>Not recorded</td><td>Not classified</td><td>Not configured</td><td>{row.created_at ? activityTime(row.created_at) : "Not recorded"}</td>
-                <td><button className="button" type="button" aria-label="View case evidence" onClick={() => onOpenCase?.(row, "issues")}>View Evidence</button></td>
+                <td><div className="case-row-actions"><button className="button" type="button" aria-label="Open case details" onClick={() => onOpenCase?.(row)}>Open Case</button><button className="button" type="button" aria-label="View case evidence" onClick={() => onOpenCase?.(row, "issues")}>View Evidence</button></div></td>
               </tr>)}
             </tbody>
           </table>

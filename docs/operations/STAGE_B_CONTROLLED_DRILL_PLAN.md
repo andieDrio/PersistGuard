@@ -217,3 +217,11 @@ The complete dashboard Playwright suite then passed **117/117** using a fresh is
 - Migration 0029 adds tenant-scoped alert assignees, materialized MITRE ATT&CK technique mappings, and `alert_activity_events` with generated/assigned/triaged timeline history. The candidate launcher and readiness schema expectations now match `0029_alert_assignment_evidence`.
 - After explicit operator approval, reconciled `candidate-api.recovery` while holding the canonical `candidate-api` component lock. Reverified the recorded supervisor PID `5640` and prior child PID `2440` were absent, port `18000` had no listener, and the candidate database had no open or prepared transactions. Preserved the original marker as `candidate-api.recovery.reconciled-20261204T100330Z.json` before removing the active marker.
 - Restarted the isolated Candidate Supervisor using the documented `--candidate-only` entry point. Its owned API process passes `/readyz` and `/healthz` on `127.0.0.1:18000`. The isolated dashboard copy serves on `127.0.0.1:3432`; browser verification confirms the login page renders without client-side errors and protected API rewrites return `401` when unauthenticated. Full authenticated Alerts/evidence GUI review remains pending operator sign-in. Agent mTLS, live endpoint heartbeat, and tenant onboarding remain pending.
+
+
+## 2026-12-04 Assignee UI recovery checkpoint
+
+- Updated the Candidate dashboard assignee control to expose directory API failures and allow retry rather than silently clearing the options. Loading and error states prevent users from submitting an assignment while the active tenant user list is unavailable.
+- Kept Alert Description values non-interactive in the alert row. Case details remain available through a separate `Open Case` action in the Actions cell, alongside `View Evidence`; the description value itself is plain text.
+- Dashboard TypeScript check passed, Playwright suite passed 140/140, and production build completed. Candidate dashboard rebuilt with API rewrite to `127.0.0.1:18000` and is serving on `127.0.0.1:3432`; API health returns HTTP 200.
+- Live authenticated assignment/clear/reassign behavior remains pending operator sign-in; no password was requested or inspected.
