@@ -225,3 +225,10 @@ The complete dashboard Playwright suite then passed **117/117** using a fresh is
 - Kept Alert Description values non-interactive in the alert row. Case details remain available through a separate `Open Case` action in the Actions cell, alongside `View Evidence`; the description value itself is plain text.
 - Dashboard TypeScript check passed, Playwright suite passed 140/140, and production build completed. Candidate dashboard rebuilt with API rewrite to `127.0.0.1:18000` and is serving on `127.0.0.1:3432`; API health returns HTTP 200.
 - Live authenticated assignment/clear/reassign behavior remains pending operator sign-in; no password was requested or inspected.
+
+
+## 2026-12-04 Unified case status/action refinement
+
+- Restored the case-row Alert Status dropdown (`New`, `In Progress`, `Resolved`) and connected it to the tenant-scoped case status PATCH API. Successful updates refresh the displayed case state and status counters; non-managing roles receive read-only status text.
+- Removed the status subtitle from the case description cell and removed the duplicate case-row `View Evidence` button. The sole case-row action is `Open Case`, which opens the existing case detail view and its evidence tabs. Alert rows retain their own alert evidence viewer.
+- Focused case workspace tests and TypeScript passed. Production build passed. Full Playwright suite passed 140/140 with one worker. An earlier parallel run had one timing-only AUTHGUI06 request-abort failure; the same test passed in isolation.

@@ -476,7 +476,7 @@ test("Alert Detection replaces the Cases destination and presents the case inves
   await expect(page.getByRole("heading", { name: "Alert Detection", exact: true })).toBeVisible();
   const table = page.locator("table");
   await expect(table).toHaveCount(1);
-  await expect(table.locator("thead th")).toHaveText(["Alert ID", "HostName", "Alert Description", "MITRE ATT&CK", "Alert Status", "Detected (PST)", "Assignee", "Alert Severity", "Case Domain", "Severity", "Resolution SLA", "Creation Date / Time", "Evidence"]);
+  await expect(table.locator("thead th")).toHaveText(["Alert ID", "HostName", "Alert Description", "MITRE ATT&CK", "Alert Status", "Detected (PST)", "Assignee", "Alert Severity", "Case Domain", "Severity", "Resolution SLA", "Creation Date / Time", "Actions"]);
   await expect(page.getByRole("button", { name: "Suppression settings", exact: true })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Refresh alerts", exact: true })).toHaveCount(0);
   await expect(page.getByLabel("Search cases")).toHaveCount(0);

@@ -121,7 +121,7 @@ export function CasesWorkspace({ token, showAlertControls = false }: { token: st
          { label: "Resolved", value: snapshot?.case_counts?.resolved ?? 0, tone: "green" }].map(item =>
          <section className="cases-metric" key={item.label}><span>{item.label}</span><strong className={item.tone}>{item.value.toLocaleString()}</strong></section>)}
      </div>
-      <AlertsWorkspace token={token} embedded showAlertControls={showAlertControls} cases={snapshot?.cases ?? []} onOpenCase={(row, tab = "overview") => { setSelected(row); setTab(tab); setActiveFinding(undefined); }} />
+      <AlertsWorkspace token={token} embedded showAlertControls={showAlertControls} cases={snapshot?.cases ?? []} canManageCases={snapshot?.can_manage ?? false} onCaseStatusChange={(caseId, nextStatus) => setSnapshot(current => { if (!current) return current; const previous = current.cases.find(row => row.id === caseId)?.status; if (!previous || previous === nextStatus) return current; return { ...current, cases: current.cases.map(row => row.id === caseId ? { ...row, status: nextStatus } : row), case_counts: { ...current.case_counts, [previous]: Math.max(0, (current.case_counts[previous] ?? 0) - 1), [nextStatus]: (current.case_counts[nextStatus] ?? 0) + 1 } }; })} onOpenCase={(row, tab = "overview") => { setSelected(row); setTab(tab); setActiveFinding(undefined); }} />
     </section>
 
 

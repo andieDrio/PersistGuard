@@ -161,7 +161,7 @@ function AlertEvidenceDialog({ token, id, close }: { token: string; id: string; 
   </dialog>;
 }
 
-export function AlertsWorkspace({ token, embedded = false, showAlertControls = false, cases = [], onOpenCase }: { token: string; embedded?: boolean; showAlertControls?: boolean; cases?: InvestigationRow[]; onOpenCase?: (row: InvestigationRow, tab?: "overview" | "issues") => void }) {
+export function AlertsWorkspace({ token, embedded = false, showAlertControls = false, cases = [], canManageCases = false, onCaseStatusChange, onOpenCase }: { token: string; embedded?: boolean; showAlertControls?: boolean; cases?: InvestigationRow[]; canManageCases?: boolean; onCaseStatusChange?: (caseId: string, status: InvestigationRow["status"]) => void; onOpenCase?: (row: InvestigationRow, tab?: "overview" | "issues") => void }) {
   const [query, setQuery] = useState("");
   const [status, setStatus] = useState("");
   const [severity, setSeverity] = useState("");
@@ -176,6 +176,7 @@ export function AlertsWorkspace({ token, embedded = false, showAlertControls = f
   const [assigneeError, setAssigneeError] = useState("");
   const [assigneeReload, setAssigneeReload] = useState(0);
   const [assignmentBusy, setAssignmentBusy] = useState<string>();
+  const [caseStatusBusy, setCaseStatusBusy] = useState<string>();
   const [settings, setSettings] = useState(false);
   const settingsTrigger = useRef<HTMLButtonElement>(null);
   const [selected, setSelected] = useState<string>();
@@ -251,6 +252,20 @@ export function AlertsWorkspace({ token, embedded = false, showAlertControls = f
       if (!request.signal.aborted) { const message = cause instanceof Error ? cause.message : "Alert assignment failed."; setError(message); notify(message, "error"); }
     } finally { if (!request.signal.aborted) setAssignmentBusy(undefined); }
   }
+  async function updateCaseStatus(row: InvestigationRow, next: InvestigationRow["status"]): Promise<void> {
+    if (!canManageCases || caseStatusBusy) return;
+    setCaseStatusBusy(row.id);
+    try {
+      await readAPI(`workspace/cases/${encodeURIComponent(row.id)}`, token, new AbortController().signal, "PATCH", { status: next });
+      onCaseStatusChange?.(row.id, next);
+      notify(`Case status changed to ${statuses[next]}.`);
+    } catch (cause) {
+      const message = cause instanceof Error ? cause.message : "Case status update failed.";
+      setError(message);
+      notify(message, "error");
+    } finally { setCaseStatusBusy(undefined); }
+  }
+
   async function triage(row: Alert, next: string, comment?: string): Promise<boolean> {
     if (busy) return false;
     const request = new AbortController(); pending.current = request; setBusy(true); setError("");
@@ -273,7 +288,7 @@ export function AlertsWorkspace({ token, embedded = false, showAlertControls = f
         <div className="table-scroll">
           <table className={embedded ? "investigations-unified-table" : undefined}>
             <thead><tr>{(embedded
-              ? ["Alert ID", "HostName", "Alert Description", "MITRE ATT&CK", "Alert Status", "Detected (PST)", "Assignee", "Alert Severity", "Case Domain", "Severity", "Resolution SLA", "Creation Date / Time", "Evidence"]
+              ? ["Alert ID", "HostName", "Alert Description", "MITRE ATT&CK", "Alert Status", "Detected (PST)", "Assignee", "Alert Severity", "Case Domain", "Severity", "Resolution SLA", "Creation Date / Time", "Actions"]
               : ["Alert ID", "HostName", "Alert Description", "MITRE ATT&CK", "Alert Status", "Detected (PST)", "Assignee", "Alert Severity", "Evidence"]
             ).map(field => <th key={field}>{field}</th>)}</tr></thead>
             <tbody>
@@ -292,11 +307,11 @@ export function AlertsWorkspace({ token, embedded = false, showAlertControls = f
               {embedded && cases.map(row => <tr key={`case-${row.id}`} data-record-type="case">
                 <td className="mono">—</td>
                 <td>{row.alert_hostname ?? "Not linked"}</td>
-                <td><div className="case-description-text"><strong>{row.title}</strong><small>{statuses[row.status] ?? row.status}</small></div></td>
+                <td><div className="case-description-text"><strong>{row.title}</strong></div></td>
                 <td>—</td>
-                <td>—</td><td>—</td><td>Unassigned</td><td>{row.alert_severity ? <span className={`severity-pill ${row.alert_severity}`}>{row.alert_severity.toUpperCase()}</span> : "—"}</td>
+                 <td>{canManageCases ? <select aria-label={`Case status for ${row.title}`} value={row.status} disabled={caseStatusBusy === row.id} onChange={event => void updateCaseStatus(row, event.target.value as InvestigationRow["status"])}>{Object.entries(statuses).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select> : statuses[row.status] ?? row.status}</td><td>—</td><td>Unassigned</td><td>{row.alert_severity ? <span className={`severity-pill ${row.alert_severity}`}>{row.alert_severity.toUpperCase()}</span> : "—"}</td>
                 <td>Not recorded</td><td>Not classified</td><td>Not configured</td><td>{row.created_at ? activityTime(row.created_at) : "Not recorded"}</td>
-                <td><div className="case-row-actions"><button className="button" type="button" aria-label="Open case details" onClick={() => onOpenCase?.(row)}>Open Case</button><button className="button" type="button" aria-label="View case evidence" onClick={() => onOpenCase?.(row, "issues")}>View Evidence</button></div></td>
+                <td><div className="case-row-actions"><button className="button" type="button" aria-label="Open Case" onClick={() => onOpenCase?.(row)}>Open Case</button></div></td>
               </tr>)}
             </tbody>
           </table>

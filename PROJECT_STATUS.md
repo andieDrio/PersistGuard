@@ -427,3 +427,11 @@ operator-only; no customer endpoint may assign it.
 - Added a Playwright regression test for a transient assignee-directory API failure followed by a successful retry. Existing assignment flow remains covered, and alert/case description cells are asserted to contain no anchor or button; separate `Open Case` and `View Evidence` actions remain available.
 - Candidate dashboard source was synchronized and rebuilt with `PERSISTGUARD_API_URL=http://127.0.0.1:18000`; dashboard is serving on `127.0.0.1:3432` and the Candidate API health endpoint on `127.0.0.1:18000` returns HTTP 200. Authenticated end-to-end assignment against the live tenant still requires operator sign-in and must be verified in the browser.
 - Dashboard typecheck passed; full Playwright suite passed 140/140. Production build completed successfully.
+
+
+## 2026-12-04 Case status placement and unified case action
+
+- Restored the case-row `Alert Status` dropdown with `New`, `In Progress`, and `Resolved`, backed by the tenant-scoped `PATCH /api/workspace/cases/{case_id}` endpoint. Successful changes update the visible case status and status summary counts; write controls are shown only when the workspace reports case-management permission.
+- Removed the `New` status subtitle from the case title/description cell. The status now appears only in the dedicated Alert Status column.
+- Removed the duplicate `View Evidence` action from case rows. `Open Case` is the single case-row action and continues to open the case detail view with its Overview, Issues & Insights, and Executions tabs. The separate alert-row evidence viewer remains available for alert records.
+- Updated Playwright coverage for status options, persisted status changes, description cleanliness, and the single Open Case action. TypeScript and production build passed. Full Playwright suite passed 140/140 with one worker; the earlier parallel run had one timing-only AUTHGUI06 request-abort failure, which passed in isolation.
