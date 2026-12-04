@@ -59,17 +59,18 @@ def verified_identity(
         import hmac
 
         from persistguard.browser_sessions import (
-            COOKIE_NAME,
             BrowserSessions,
             StoreUnavailable,
             allowed_origin,
+            session_cookie_name,
         )
         # An explicitly supplied malformed Authorization header cannot silently
         # fall back to a cookie identity.
-        if request.headers.get("authorization") or not request.cookies.get(COOKIE_NAME):
+        cookie_name = session_cookie_name()
+        if request.headers.get("authorization") or not request.cookies.get(cookie_name):
             raise unauthorized
         try:
-            record = BrowserSessions.configured().load(request.cookies.get(COOKIE_NAME))
+            record = BrowserSessions.configured().load(request.cookies.get(cookie_name))
             if record is None:
                 raise unauthorized
             if request.method not in ("GET","HEAD","OPTIONS") and (

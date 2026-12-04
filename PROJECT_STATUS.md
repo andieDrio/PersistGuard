@@ -3,6 +3,16 @@
 Last updated: 2026-12-04
 Source of truth: GitHub `main`.
 
+## 2026-12-04 Candidate Platform Super Admin bootstrap
+
+- With operator approval, created a separate Stage B Candidate account `platform.superadmin` (`platform.superadmin@persistguard.local`) in the active `PersistGuard Stage B Synthetic Tenant`. Account UUID: `c929ce02-f0f2-4d3b-b6d1-b066a2f248f9`; role `admin`; `platform_admin=true`; active; candidate identity issuer `urn:persistguard:stageb:candidate`; identity subject `platform.superadmin`.
+- Inserted an explicit `platform.bootstrap.user.create` audit event in the same database transaction. The audit actor uses the zero UUID sentinel for the local operator because no pre-existing platform operator identity exists in this isolated candidate database. Existing Analyst account and the 3426 fixture environment were not changed.
+- Password credential has not yet been provisioned. The operator must run the documented hidden PowerShell terminal command; no password is stored in chat or command arguments.
+- Found and fixed a follow-on cookie isolation defect: `browser_auth.py` selected the configured cookie, but `auth.py` still read the hard-coded default. Updated identity resolution to use `session_cookie_name()` and extended the DB-backed integration test to verify `/api/session` resolves the Candidate Platform Admin while the primary session remains intact. Local compile, browser-session store tests (10/10), and candidate environment tests (25/25) pass; the DB-backed test awaits CI.
+- The running Candidate API still loads the older source snapshot `persistguard-source-worktree-20261202-r3.zip` (source commit `9128250001721ba641a7665f0696661772eb24d5`), which hard-codes `pg_browser_session`. The current working-tree fix is not active in that process. No restart or source snapshot replacement was attempted.
+- Current recovery marker references active supervisor PID 33944, with the managed API child PID 24988 on port 18000. Preserve the marker and process tree. The account-provisioning approval does not authorize clearing recovery state or restarting the Candidate Supervisor; that requires the documented operator reconciliation sequence and separate approval.
+
+
 ## 2026-12-04 Browser session lifecycle correction
 
 - Reproduced the shared `Browser session ended` failure in the Next.js development server. React Strict Mode replays effect cleanup/setup on mount; the original `SignedInPage` cleanup revoked the in-memory API request context during that replay, so protected API requests in every workspace module failed despite a valid browser cookie.
