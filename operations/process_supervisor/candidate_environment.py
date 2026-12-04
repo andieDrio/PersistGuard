@@ -258,6 +258,8 @@ def build_candidate_environment(
             str(root / "auth"),
         "PERSISTGUARD_SESSION_KEY_FILE":
             str(root / "keys" / "session.key"),
+        "PERSISTGUARD_SESSION_COOKIE_NAME":
+            "pg_browser_session_candidate",
         "PERSISTGUARD_AUTH_PUBLIC_KEY_FILE":
             str(root / "keys" / "jwt-signing-public.pem"),
         "PERSISTGUARD_AUTH_ISSUER":

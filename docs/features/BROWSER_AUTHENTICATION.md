@@ -61,6 +61,13 @@ same auth directory and stable key. This file store is not a distributed/multi-h
 identity service. Do not generate a new key on each process start, put this state
 in a public/download directory, or commit it. Losing/rotating the key invalidates
 the encrypted credential/session state; back up the key/state securely together.
+
+When two PersistGuard instances share a browser hostname but use different ports,
+configure a distinct `PERSISTGUARD_SESSION_COOKIE_NAME` for each instance. Browser
+cookies are not isolated by port. The default is `pg_browser_session`; Stage B
+Candidate uses `pg_browser_session_candidate`. This keeps the two browser sessions
+independent when logging in or out of either application. Keep auth directories,
+session keys, issuers, audiences and databases independently scoped as well.
 MFA and a managed SSO provider are separate future work.
 
 Example in your **backend PowerShell**, keeping the existing database/issuer

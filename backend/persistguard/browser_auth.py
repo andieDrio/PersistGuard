@@ -15,10 +15,10 @@ from starlette.concurrency import run_in_threadpool
 from persistguard.audit import commit_audit_event
 from persistguard.auth import AuthenticatedUser, database_session, local_identity
 from persistguard.browser_sessions import (
-    COOKIE_NAME,
-    SESSION_SECONDS,
     BrowserSessions,
+    SESSION_SECONDS,
     StoreUnavailable,
+    session_cookie_name,
     allowed_origin,
     insecure_loopback,
     normalized_login,
@@ -107,11 +107,11 @@ def authenticate(request, session, store, username, password):
         except Exception:
             store.revoke(token)
             raise
-        previous = request.cookies.get(COOKIE_NAME)
+        previous = request.cookies.get(session_cookie_name())
         if previous:
             store.revoke(previous)
         result = session_response(record)
-        result.set_cookie(COOKIE_NAME,token,max_age=SESSION_SECONDS,httponly=True,secure=not insecure_loopback(),samesite="strict",path="/")
+        result.set_cookie(session_cookie_name(),token,max_age=SESSION_SECONDS,httponly=True,secure=not insecure_loopback(),samesite="strict",path="/")
         return result
     except (StoreUnavailable,KeyError,ValueError,TypeError) as error:
         if token:
@@ -123,7 +123,7 @@ def authenticate(request, session, store, username, password):
 def browser_session(request:Request, user:UserIdentity):
     # The local_identity dependency rechecks DB account, role and organization.
     try:
-        record = configured_store().load(request.cookies.get(COOKIE_NAME))
+        record = configured_store().load(request.cookies.get(session_cookie_name()))
         if record is None or record["user_id"] != str(user.user_id):
             raise HTTPException(401,"Sign in to continue.")
         return session_response(record)
@@ -135,7 +135,7 @@ def browser_session(request:Request, user:UserIdentity):
 def logout(request:Request, session:DB):
     origin_required(request)
     store = configured_store()
-    token = request.cookies.get(COOKIE_NAME)
+    token = request.cookies.get(session_cookie_name())
     try:
         record = store.load(token)
         if record and not hmac.compare_digest(request.headers.get("x-csrf-token","").encode("utf-8"),record["csrf"].encode("utf-8")):
@@ -144,7 +144,7 @@ def logout(request:Request, session:DB):
     except StoreUnavailable as error:
         raise HTTPException(503,"Authentication unavailable") from error
     result = response({"authenticated":False})
-    result.delete_cookie(COOKIE_NAME,httponly=True,secure=not insecure_loopback(),samesite="strict",path="/")
+    result.delete_cookie(session_cookie_name(),httponly=True,secure=not insecure_loopback(),samesite="strict",path="/")
     if record:
         row = session.get(User,UUID(record["user_id"]))
         if row:

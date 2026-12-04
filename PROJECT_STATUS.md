@@ -11,6 +11,15 @@ Source of truth: GitHub `main`.
 - Copied the corrected dashboard source into the isolated Stage B Candidate dashboard at `127.0.0.1:3432`. Candidate API health remains `ok` at `127.0.0.1:18000`. The authenticated user must refresh the existing browser tab to verify session restoration and actual tenant alert data; no password/session reset was performed.
 - GitHub Actions run 47313072979 passed backend, supervisor, gateway, and agent jobs but had one unrelated dashboard timer-test failure (cases-workspace.spec.ts:97, 137 passed/1 failed); recorded as PG-AUDIT-014 pending hosted retest. The new session regression test was added after this run and passed locally.
 
+## 2026-12-04 Cross-instance browser session isolation
+
+- Confirmed the 3426 UI is currently served alongside the separate dashboard fixture API on port 3425, while the Stage B Candidate UI on 3432 is served by its supervised API on port 18000 and uses the isolated Stage B database. These are separate application/data sources, not two views of one live database.
+- Reproduced the shared-host cookie collision: both application instances previously used `pg_browser_session`, and browser cookies are not scoped by TCP port. Added `PERSISTGUARD_SESSION_COOKIE_NAME`; the primary default remains `pg_browser_session` and Candidate now configures `pg_browser_session_candidate`.
+- Login, session restoration, and logout use the instance-specific cookie name. Added a regression integration test that verifies primary and Candidate cookies coexist in one browser, plus unit and candidate-environment assertions. The integration test requires `PERSISTGUARD_TEST_DATABASE_URL` and is skipped locally until the dedicated test DB is configured.
+- Local verification: backend unittest suite 232 tests, 98 PostgreSQL-dependent skips; process supervisor suite 258/258; browser session store tests 10/10; candidate environment tests 25/25; compileall and `git diff --check` passed.
+- The running Candidate process has not yet been restarted, so its in-memory environment still uses the previous cookie name. Apply the new Candidate setting only through the documented graceful supervisor shutdown/restart. Do not kill the listener directly or alter its active recovery marker.
+- The 3426 Super Admin view is currently backed by fixture data; the Candidate database currently contains the Analyst identity only. No Super Admin grant or account was created in Candidate. Cross-tenant Super Admin acceptance and promotion to 3426 remain pending.
+
 ## 2026-12-04 Alert ATT&CK, assignment, and evidence expansion
 
 - Applied the isolated Stage B Candidate database migration `0028_tenant_lifecycle` → `0029_alert_assignment_evidence` on `persistguard_stageb_20261201` at `127.0.0.1:55432`. Verified the app role is the dedicated non-superuser `persistguard_stageb_app` and the target database/port after migration.

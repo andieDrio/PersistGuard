@@ -218,6 +218,11 @@ class CandidateEnvironmentTests(unittest.TestCase):
         )
 
         self.assertEqual(
+            settings["PERSISTGUARD_SESSION_COOKIE_NAME"],
+            "pg_browser_session_candidate",
+        )
+
+        self.assertEqual(
             settings["PERSISTGUARD_AUTH_PUBLIC_KEY_FILE"],
             str(
                 self.root / "keys"
@@ -332,7 +337,7 @@ class CandidateEnvironmentTests(unittest.TestCase):
             "Process environment was modified",
         )
 
-        self.assertEqual(len(settings), 16)
+        self.assertEqual(len(settings), 17)
 
     def test_env20_non_windows_platform_rejected(self):
         with patch.object(env.os, "name", "posix"):

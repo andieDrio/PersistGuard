@@ -18,7 +18,14 @@ from sqlalchemy.orm import Session
 
 from persistguard.api import app
 from persistguard.auth import database_session
-from persistguard.browser_sessions import BrowserSessions, COOKIE_NAME, SESSION_SECONDS, StoreUnavailable, login_key
+from persistguard.browser_sessions import (
+    BrowserSessions,
+    COOKIE_NAME,
+    SESSION_SECONDS,
+    StoreUnavailable,
+    login_key,
+    session_cookie_name,
+)
 from persistguard.models import Organization, User, AuditEvent
 
 PASSWORD = "Synthetic-test-password-2026!"
@@ -100,6 +107,15 @@ class BrowserSessionStoreTests(unittest.TestCase):
         with patch("persistguard.browser_sessions.time.time",return_value=time.time()+301):
             self.assertTrue(self.store.attempt(self.username))
 
+    def test_store09_cookie_name_is_isolated_per_application_instance(self):
+        with patch.dict(os.environ,{"PERSISTGUARD_SESSION_COOKIE_NAME":"pg_browser_session_candidate"}):
+            self.assertEqual(session_cookie_name(),"pg_browser_session_candidate")
+        with patch.dict(os.environ,{"PERSISTGUARD_SESSION_COOKIE_NAME":"pg_browser_session_primary"}):
+            self.assertEqual(session_cookie_name(),"pg_browser_session_primary")
+        with patch.dict(os.environ,{"PERSISTGUARD_SESSION_COOKIE_NAME":"invalid cookie name"}):
+            with self.assertRaises(ValueError):
+                session_cookie_name()
+
 
 @unittest.skipUnless(os.getenv("PERSISTGUARD_TEST_DATABASE_URL"),"Requires dedicated PostgreSQL")
 class BrowserAuthenticationTests(unittest.TestCase):
@@ -121,6 +137,7 @@ class BrowserAuthenticationTests(unittest.TestCase):
             "PERSISTGUARD_SESSION_KEY_FILE":str(self.key),
             "PERSISTGUARD_DASHBOARD_ORIGINS":ORIGIN,
             "PERSISTGUARD_SESSION_INSECURE_LOOPBACK":"false",
+            "PERSISTGUARD_SESSION_COOKIE_NAME":COOKIE_NAME,
             "PERSISTGUARD_AUTH_ISSUER":"https://browser-identity.example.test/",
             "PERSISTGUARD_AUTH_AUDIENCE":"https://persistguard.example.test/api",
             "PERSISTGUARD_AUTH_PUBLIC_KEY_FILE":str(public),
@@ -170,7 +187,23 @@ class BrowserAuthenticationTests(unittest.TestCase):
         self.assertTrue(data["platform_admin"])
         self.assertEqual(data["profile"]["id"],str(self.accounts["admin"]["id"]))
 
-    def test_auth02_cookie_restores_identity_in_new_client(self):
+    def test_auth02_candidate_and_primary_sessions_coexist_in_one_browser(self):
+        primary=self.login()
+        primary_cookie=self.client.cookies.get(COOKIE_NAME)
+        self.assertIsNotNone(primary_cookie)
+        with patch.dict(os.environ,{"PERSISTGUARD_SESSION_COOKIE_NAME":"pg_browser_session_candidate"}):
+            candidate=self.login()
+            candidate_cookie=self.client.cookies.get("pg_browser_session_candidate")
+            self.assertIsNotNone(candidate_cookie)
+            self.assertEqual(self.client.get("/api/auth/session").status_code,200)
+            logout=self.client.post("/api/auth/logout",headers=self.headers(candidate))
+            self.assertEqual(logout.status_code,200,logout.text)
+            self.assertIn("pg_browser_session_candidate=",logout.headers["set-cookie"])
+        self.assertEqual(self.client.cookies.get(COOKIE_NAME),primary_cookie)
+        self.assertEqual(self.client.get("/api/auth/session").json(),primary)
+        self.assertEqual(self.client.post("/api/auth/logout",headers=self.headers(primary)).status_code,200)
+
+    def test_auth03_cookie_restores_identity_in_new_client(self):
         first=self.login()
         with TestClient(app,base_url=ORIGIN) as fresh:
             fresh.cookies.update(self.client.cookies)
@@ -179,7 +212,7 @@ class BrowserAuthenticationTests(unittest.TestCase):
             self.assertEqual(restored.json(),first)
             self.assertTrue(fresh.get("/api/session").json()["platform_admin"])
 
-    def test_auth03_logout_revokes_server_record_and_replay(self):
+    def test_auth05_logout_revokes_server_record_and_replay(self):
         data=self.login();cookie=self.client.cookies.get(COOKIE_NAME)
         result=self.client.post("/api/auth/logout",headers=self.headers(data))
         self.assertEqual(result.status_code,200,result.text)
@@ -187,7 +220,7 @@ class BrowserAuthenticationTests(unittest.TestCase):
         self.client.cookies.set(COOKIE_NAME,cookie)
         self.assertEqual(self.client.get("/api/session").status_code,401)
 
-    def test_auth04_cookie_mutations_require_both_exact_origin_and_csrf(self):
+    def test_auth06_cookie_mutations_require_both_exact_origin_and_csrf(self):
         data=self.login()
         body={"enabled":False,"cooldown_hours":12,"revision":1}
         for headers in ({},{"Origin":ORIGIN},{"X-CSRF-Token":data["csrf_token"]},
@@ -199,7 +232,7 @@ class BrowserAuthenticationTests(unittest.TestCase):
         self.assertEqual(malformed.status_code,403)
         self.assertEqual(self.client.patch("/api/alerts/suppression-settings",headers=self.headers(data),json=body).status_code,200)
 
-    def test_auth05_analyst_and_viewer_never_gain_admin_from_sign_in(self):
+    def test_auth07_analyst_and_viewer_never_gain_admin_from_sign_in(self):
         for role in ("analyst","viewer"):
             data=self.login(role)
             profile=self.client.get("/api/session").json()
@@ -207,7 +240,7 @@ class BrowserAuthenticationTests(unittest.TestCase):
             self.assertFalse(profile["platform_admin"])
             self.assertEqual(self.client.patch("/api/alerts/suppression-settings",headers=self.headers(data),json={"enabled":False,"cooldown_hours":12,"revision":1}).status_code,403)
 
-    def test_auth06_only_existing_platform_grant_can_select_another_tenant(self):
+    def test_auth08_only_existing_platform_grant_can_select_another_tenant(self):
         self.login()
         selected=self.client.get("/api/session",headers={"X-PersistGuard-Tenant":str(self.orgs[1])})
         self.assertEqual(selected.status_code,200,selected.text)
@@ -215,7 +248,7 @@ class BrowserAuthenticationTests(unittest.TestCase):
         self.login("viewer")
         self.assertEqual(self.client.get("/api/session",headers={"X-PersistGuard-Tenant":str(self.orgs[1])}).status_code,403)
 
-    def test_auth07_role_and_platform_revocation_apply_to_existing_cookie(self):
+    def test_auth09_role_and_platform_revocation_apply_to_existing_cookie(self):
         data=self.login()
         with Session(self.engine) as db,db.begin():
             user=db.get(User,self.accounts["admin"]["id"]);user.platform_admin=False;user.role="viewer"
@@ -224,14 +257,14 @@ class BrowserAuthenticationTests(unittest.TestCase):
         self.assertEqual(profile["profile"]["role"],"viewer")
         self.assertEqual(self.client.patch("/api/alerts/suppression-settings",headers=self.headers(data),json={"enabled":False,"cooldown_hours":12,"revision":1}).status_code,403)
 
-    def test_auth08_inactive_home_cannot_use_existing_cookie_or_platform_grant(self):
+    def test_auth10_inactive_home_cannot_use_existing_cookie_or_platform_grant(self):
         self.login()
         with Session(self.engine) as db,db.begin():db.get(Organization,self.orgs[0]).status="disabled"
         for path in ("/api/auth/session","/api/alerts"):
             self.assertEqual(self.client.get(path).status_code,403)
         self.assertEqual(self.client.get("/api/session",headers={"X-PersistGuard-Tenant":str(self.orgs[1])}).status_code,403)
 
-    def test_auth09_wrong_unknown_and_disabled_login_errors_are_generic(self):
+    def test_auth11_wrong_unknown_and_disabled_login_errors_are_generic(self):
         for username in (self.accounts["admin"]["username"],"unknown-user"):
             result=self.client.post("/api/auth/login",headers={"Origin":ORIGIN},json={"username":username,"password":"Secret-must-not-be-echoed"})
             self.assertEqual(result.status_code,401,result.text)
@@ -241,7 +274,7 @@ class BrowserAuthenticationTests(unittest.TestCase):
         result=self.client.post("/api/auth/login",headers={"Origin":ORIGIN},json={"username":self.accounts["admin"]["username"],"password":PASSWORD})
         self.assertEqual(result.status_code,401)
 
-    def test_auth10_password_reset_and_expiry_reject_existing_session(self):
+    def test_auth12_password_reset_and_expiry_reject_existing_session(self):
         self.login();account=self.accounts["admin"]
         self.store.provision(account["username"],account["id"],account["issuer"],account["subject"],PASSWORD,replace=True)
         self.assertEqual(self.client.get("/api/auth/session").status_code,401)
@@ -250,7 +283,7 @@ class BrowserAuthenticationTests(unittest.TestCase):
         with patch("persistguard.browser_sessions.time.time",return_value=time.time()+SESSION_SECONDS+1):
             self.assertEqual(self.client.get("/api/auth/session").status_code,401)
 
-    def test_auth11_login_and_logout_reject_cross_origin_requests(self):
+    def test_auth13_login_and_logout_reject_cross_origin_requests(self):
         result=self.client.post("/api/auth/login",json={"username":self.accounts["admin"]["username"],"password":PASSWORD})
         self.assertEqual(result.status_code,403)
         data=self.login()
@@ -258,7 +291,7 @@ class BrowserAuthenticationTests(unittest.TestCase):
         self.assertEqual(result.status_code,403)
         self.assertEqual(self.client.get("/api/session").status_code,200)
 
-    def test_auth12_malformed_and_oversized_forms_never_echo_passwords(self):
+    def test_auth14_malformed_and_oversized_forms_never_echo_passwords(self):
         marker="never-echo-this-password"
         for value in ({"username":"x","password":[marker]},{"username":"x","password":marker,"platform_admin":True}):
             result=self.client.post("/api/auth/login",headers={"Origin":ORIGIN},json=value)
@@ -268,7 +301,7 @@ class BrowserAuthenticationTests(unittest.TestCase):
         self.assertEqual(result.status_code,413)
         self.assertNotIn(marker,result.text)
 
-    def test_auth13_failed_login_throttle_survives_new_client(self):
+    def test_auth15_failed_login_throttle_survives_new_client(self):
         for _ in range(5):
             self.assertEqual(self.client.post("/api/auth/login",headers={"Origin":ORIGIN},json={"username":self.accounts["admin"]["username"],"password":"incorrect"}).status_code,401)
         with TestClient(app,base_url=ORIGIN) as fresh:
@@ -276,19 +309,19 @@ class BrowserAuthenticationTests(unittest.TestCase):
             self.assertEqual(result.status_code,429)
             self.assertNotIn("set-cookie",result.headers)
 
-    def test_auth14_changed_identity_binding_does_not_reuse_old_session(self):
+    def test_auth16_changed_identity_binding_does_not_reuse_old_session(self):
         self.login()
         with Session(self.engine) as db,db.begin():db.get(User,self.accounts["admin"]["id"]).identity_subject="changed-"+str(uuid4())
         self.assertEqual(self.client.get("/api/session").status_code,403)
 
-    def test_auth15_failed_audit_never_issues_authenticated_cookie(self):
+    def test_auth17_failed_audit_never_issues_authenticated_cookie(self):
         with patch("persistguard.browser_auth.commit_audit_event",side_effect=HTTPException(503,"Audit log unavailable")):
             result=self.client.post("/api/auth/login",headers={"Origin":ORIGIN},json={"username":self.accounts["admin"]["username"],"password":PASSWORD})
         self.assertEqual(result.status_code,503)
         self.assertNotIn("set-cookie",result.headers)
         self.assertFalse(list((self.store.directory/"sessions").glob("*.enc")))
 
-    def test_auth16_logout_still_revokes_and_clears_cookie_when_audit_fails(self):
+    def test_auth18_logout_still_revokes_and_clears_cookie_when_audit_fails(self):
         data=self.login();cookie=self.client.cookies.get(COOKIE_NAME)
         with patch("persistguard.browser_auth.commit_audit_event",side_effect=HTTPException(503,"Audit log unavailable")):
             result=self.client.post("/api/auth/logout",headers=self.headers(data))
@@ -297,17 +330,17 @@ class BrowserAuthenticationTests(unittest.TestCase):
         self.client.cookies.set(COOKIE_NAME,cookie)
         self.assertEqual(self.client.get("/api/session").status_code,401)
 
-    def test_auth17_insecure_cookie_opt_in_is_limited_to_loopback_origins(self):
+    def test_auth19_insecure_cookie_opt_in_is_limited_to_loopback_origins(self):
         with patch.dict(os.environ,{"PERSISTGUARD_SESSION_INSECURE_LOOPBACK":"true"}):
             result=self.client.post("/api/auth/login",headers={"Origin":ORIGIN},json={"username":self.accounts["admin"]["username"],"password":PASSWORD})
             self.assertEqual(result.status_code,503)
 
-    def test_auth18_invalid_authorization_does_not_fall_back_to_valid_cookie(self):
+    def test_auth20_invalid_authorization_does_not_fall_back_to_valid_cookie(self):
         self.login()
         self.assertEqual(self.client.get("/api/session",headers={"Authorization":"Bearer invalid"}).status_code,401)
         self.assertEqual(self.client.get("/api/session").status_code,200)
 
-    def test_auth19_username_is_case_insensitive_and_email_is_not_login(self):
+    def test_auth21_username_is_case_insensitive_and_email_is_not_login(self):
         account=self.accounts["admin"]
         denied=self.client.post("/api/auth/login",headers={"Origin":ORIGIN},json={"username":account["email"],"password":PASSWORD})
         self.assertEqual(denied.status_code,400)
@@ -315,7 +348,7 @@ class BrowserAuthenticationTests(unittest.TestCase):
         self.assertEqual(accepted.status_code,200,accepted.text)
         self.assertEqual(self.client.get("/api/session").json()["profile"]["email"],account["email"])
 
-    def test_auth20_operator_password_provisioning_preserves_viewer_permissions(self):
+    def test_auth22_operator_password_provisioning_preserves_viewer_permissions(self):
         from persistguard.provision_login import main
         account=self.accounts["viewer"]
         with patch("sys.argv",["provision_login","--user-id",str(account["id"]),"--username",account["username"],"--replace"]), patch("getpass.getpass",return_value=PASSWORD+"new"):
@@ -326,7 +359,7 @@ class BrowserAuthenticationTests(unittest.TestCase):
         self.assertEqual(profile["profile"]["role"],"viewer")
         self.assertFalse(profile["platform_admin"])
 
-    def test_auth21_failed_operator_audit_restores_previous_credential(self):
+    def test_auth23_failed_operator_audit_restores_previous_credential(self):
         from persistguard.provision_login import main
         account=self.accounts["admin"];original=self.store.credential(account["username"])
         with patch("sys.argv",["provision_login","--user-id",str(account["id"]),"--username",account["username"],"--replace"]), patch("getpass.getpass",return_value=PASSWORD+"new"), patch("persistguard.provision_login.commit_audit_event",side_effect=HTTPException(503,"Audit unavailable")):

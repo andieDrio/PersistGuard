@@ -19,6 +19,15 @@ from cryptography.fernet import Fernet, InvalidToken
 COOKIE_NAME = "pg_browser_session"
 SESSION_SECONDS = 8 * 60 * 60
 TOKEN = re.compile(r"^[A-Za-z0-9_-]{43}$")
+COOKIE_NAME_PATTERN = re.compile(r"^[A-Za-z0-9_-]{1,64}$")
+
+
+def session_cookie_name():
+    """Return the isolated cookie name configured for this application instance."""
+    name = os.getenv("PERSISTGUARD_SESSION_COOKIE_NAME", COOKIE_NAME)
+    if not COOKIE_NAME_PATTERN.fullmatch(name):
+        raise ValueError("Invalid browser session cookie name")
+    return name
 
 
 class StoreUnavailable(Exception):
