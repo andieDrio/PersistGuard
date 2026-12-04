@@ -42,3 +42,19 @@ ruff format --check tests\test_rule_draft_preview.py
 - Backend: full suite 162 passed, 99 skipped, 92 subtests passed. Tenant lifecycle regression 12/12 passed after aligning test fixtures with the production UTC-date policy.
 - PostgreSQL-backed rule lifecycle tests are present but were skipped because `PERSISTGUARD_TEST_DATABASE_URL` is not configured. Tenant-scoped deletion, revision conflict, audit persistence, and published-version cascade are therefore not yet database-verified in this local run.
 - One non-failing notification proxy `ECONNRESET` appeared in the full browser run; isolated GUI19 rerun passed without it.
+
+
+CI-equivalent backend discovery:
+
+```powershell
+.\.venv\Scripts\python.exe -m unittest discover -s tests -v
+```
+
+The new preview/delete unit tests use `unittest.TestCase` so this discovery command includes them; the PostgreSQL-backed integration class runs only when the workflow supplies a migrated disposable test database.
+
+
+
+## GitHub Actions backend integration result — 2026-12-05
+
+The pushed `main` commit `5bd58fabd1e31ddfc3526a67e973695a55941024` provisioned a disposable non-superuser PostgreSQL regression database, applied migrations, and completed the backend job successfully: 233 tests passed. The new `test_rule_preview_requires_admin_and_delete_is_tenant_scoped_and_audited` integration test ran and passed, covering admin authorization, unsaved preview, tenant isolation, enabled-rule delete rejection, disabled-rule deletion, audit persistence, and published-version cascade.
+
