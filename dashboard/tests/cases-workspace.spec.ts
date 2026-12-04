@@ -43,7 +43,7 @@ test("linked case evidence opens a structured immutable snapshot detail", async 
 test("analyst can create a case, open its details, and navigate Issues and Executions", async ({ page }) => {
   await connect(page, "analyst", "/#alerts");
   await page.getByRole("link", { name: "Alert Detection", exact: true }).click();
-  await expect(page.getByRole("heading", { name: "Alert Detection", exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Alert Detection", exact: true })).toHaveCount(0);
   await page.getByRole("button", { name: "Create case", exact: true }).click();
   const create = page.getByRole("dialog");
   await create.getByLabel("Case Name").fill("IOC investigation 185.199.108.153");
@@ -57,6 +57,7 @@ test("analyst can create a case, open its details, and navigate Issues and Execu
   await expect(caseDescription.locator("a, button, small")).toHaveCount(0);
   const caseStatus = caseRow.getByLabel("Case status for IOC investigation 185.199.108.153");
   await expect(caseStatus).toBeVisible();
+  await expect(caseStatus).toHaveClass(/case-status-select/);
   await expect(caseStatus.locator("option")).toHaveText(["New", "In Progress", "Resolved"]);
   const statusResponses: number[] = [];
   page.on("response", response => { if (response.url().includes("/workspace/cases/") && response.request().method() === "PATCH") statusResponses.push(response.status()); });
@@ -80,7 +81,7 @@ test("analyst can create a case, open its details, and navigate Issues and Execu
 
 test("Alert Detection keeps alert fields inside Investigations and removes the separate alert summary", async ({ page }) => {
   await connect(page, "analyst", "/#cases");
-  await expect(page.getByRole("heading", { name: "Alert Detection", exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Alert Detection", exact: true })).toHaveCount(0);
   await expect(page.getByRole("link", { name: "Alerts", exact: true })).toHaveCount(0);
   await expect(page.getByRole("link", { name: "Alert Detection", exact: true })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Automatic alerts", exact: true })).toHaveCount(0);
@@ -88,12 +89,20 @@ test("Alert Detection keeps alert fields inside Investigations and removes the s
   const investigations = page.getByRole("region", { name: "Investigation cases" });
   await expect(investigations.getByRole("heading", { name: "Investigations", exact: true })).toBeVisible();
   await expect(investigations.getByRole("button", { name: "Create case", exact: true })).toBeVisible();
-  await expect(investigations).toHaveCSS("margin-left", "12px");
-  await expect(investigations).toHaveCSS("margin-right", "12px");
+  await expect(investigations).toHaveCSS("margin-left", "0px");
+  await expect(investigations).toHaveCSS("margin-right", "0px");
+  const metrics = investigations.locator(".cases-metric");
+  await expect(metrics).toHaveCount(4);
+  await expect(metrics.locator("svg")).toHaveCount(4);
+  await expect(metrics.first()).toHaveCSS("min-height", "72px");
+  await expect(investigations.locator(".cases-workspace")).toHaveCount(0);
+  await expect(page.locator("#cases")).toHaveCSS("max-width", "none");
   await expect(investigations.getByRole("button", { name: "Suppression settings", exact: true })).toHaveCount(0);
   await expect(investigations.getByRole("button", { name: "Refresh alerts", exact: true })).toHaveCount(0);
   await expect(investigations.getByLabel("Search cases")).toHaveCount(0);
   await expect(investigations.getByText(/\d+ investigations/, { exact: true })).toHaveCount(0);
+  const severityFilter = investigations.getByLabel("Alert severity");
+  await expect(severityFilter).toHaveCSS("font-size", "15px");
   const unifiedTable = investigations.locator("table");
   await expect(unifiedTable).toHaveCount(1);
   const expectedColumns = ["Alert ID", "HostName", "Alert Description", "MITRE ATT&CK", "Alert Status", "Detected (PST)", "Creation Date / Time", "Assignee", "Alert Severity", "Severity", "Resolution SLA", "Actions"];

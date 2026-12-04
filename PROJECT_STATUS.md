@@ -443,3 +443,13 @@ operator-only; no customer endpoint may assign it.
 - Removed `Case Domain` from the unified table and the case Overview details because the current case schema does not provide this field. Remaining severity and SLA placeholders retain their existing explicit unavailable states.
 - Added 12px horizontal inset to the Investigations case panel so its border no longer sits flush against the parent workspace edges.
 - Added Playwright assertions for the 12-column table, timestamp placement, absence of Case Domain, and left/right panel spacing. Focused case workspace tests passed 4/4; management + case tests passed 31/31; full dashboard Playwright suite passed 140/140 with one worker. `npm run typecheck`, `npm run build`, and `git diff --check` all passed.
+
+
+## 2026-12-04 Investigations workspace visual refinement
+
+- Removed the redundant Alert Detection page heading, breadcrumb, and introductory copy from the Cases workspace; the Investigations panel is now the primary page content.
+- Expanded the Cases workspace to full available content width and removed the panel's side margins.
+- Reduced the four investigation summary cards to a compact 72px minimum height and added distinct Lucide icons for total, new, in-progress, and resolved counts.
+- Styled the case status selector with semantic New / In Progress / Resolved color states, a custom chevron, focus ring, and disabled state.
+- Increased the All severities select typography to 15px semibold for improved readability.
+- Regression coverage asserts heading removal, full-width layout, compact icon cards, severity typography, and styled case status selector.

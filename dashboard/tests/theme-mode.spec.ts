@@ -10,7 +10,7 @@ test("original light theme is enforced globally and theme switching is unavailab
   const lightSidebar = await page.locator(".sidebar").evaluate(element => getComputedStyle(element).backgroundColor);
 
   await page.getByRole("link", { name: "Alert Detection", exact: true }).click();
-  await expect(page.getByRole("heading", { name: "Alert Detection", exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Investigations", exact: true })).toBeVisible();
   await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
   await expect(page.getByRole("button", { name: /mode/i })).toHaveCount(0);
 

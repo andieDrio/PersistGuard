@@ -16,7 +16,7 @@ test("analyst opens exact source evidence from an automatic alert outside loaded
   await expect(details.getByText("Fixture task finding",{exact:true})).toHaveCount(0);
   await expect(details.getByRole("button",{name:"Attach to case"})).toHaveCount(0);
   await page.getByRole("link",{name:"Back to Alert Detection"}).click();
-  await expect(page.getByRole("heading",{name:"Alert Detection",exact:true})).toBeVisible();
+  await expect(page.getByRole("heading",{name:"Investigations",exact:true})).toBeVisible();
   await expect(page.getByRole("searchbox",{name:"Search alerts by Alert ID or endpoint"})).toHaveValue("Regression");
   await expect(page.getByLabel("Alert severity")).toHaveValue("high");
 });

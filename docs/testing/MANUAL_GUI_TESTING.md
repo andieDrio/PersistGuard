@@ -41,7 +41,7 @@ superseded by username/password sign-in; they remain as past verification record
 ## Checks and expected results
 
 Follow [the automatic Alerts and modal IOC/Blocklist checklist](../features/AUTOMATIC_ALERTS_IOCS.md#manual-browser-test).
-Open Alert Detection to review alert and case records in one 17-column Investigations table. Alert and case records occupy distinct rows; non-applicable cells display an em dash. Admin/Analyst triage and manage indicators; Viewer opens details only.
+Open Alert Detection to review alert and case records in one 12-column Investigations table. The page opens directly on Investigations without a redundant page title; compact status cards and the full-width panel sit above the table. Alert and case records occupy distinct rows; non-applicable cells display an em dash. Admin/Analyst triage and manage indicators; Viewer opens details only.
 
 For company CRUD, tenant filters, notifications and profile/logout, follow the
 [administrator checklist](../features/MULTITENANT_WORKSPACE.md#manual-browser-test), using the

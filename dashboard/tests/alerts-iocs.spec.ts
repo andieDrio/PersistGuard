@@ -7,7 +7,7 @@ for (const role of ["admin", "analyst", "viewer"] as const) {
     if (role === "viewer") await page.setViewportSize({ width: 390, height: 844 });
     const token = await connect(page, role, "/#alerts");
     await expect(page.getByRole("link", { name: "Alert Detection", exact: true })).toHaveCount(1);
-    await expect(page.getByRole("heading", { name: "Alert Detection", exact: true })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Investigations", exact: true })).toBeVisible();
     await expect(page.getByRole("heading", { name: "Automatic alerts", exact: true })).toHaveCount(0);
     await expect(page.getByRole("link", { name: "Back to Alert Detection", exact: true })).toHaveCount(0);
 

@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState, type FormEvent } from "react";
-import { Activity, AlertTriangle, ChevronRight, Clock3, FileSearch, Plus, ShieldAlert, X } from "lucide-react";
+import { Activity, AlertTriangle, CheckCircle2, ChevronRight, CircleDot, ClipboardList, Clock3, FileSearch, Plus, ShieldAlert, X } from "lucide-react";
 import { readAPI } from "./api";
 import { pstFormatter } from "./time";
 import { AlertsWorkspace, type InvestigationRow } from "./alerts-workspace";
@@ -107,20 +107,22 @@ export function CasesWorkspace({ token, showAlertControls = false }: { token: st
 
 
   return <main id="cases" className="cases-workspace">
-    <div className="cases-heading"><div><div className="cases-breadcrumb">Operations <ChevronRight size={13} /> Alert Detection</div><h1>Alert Detection</h1><p>Review detected persistence activity, linked investigation cases, evidence, and scan executions.</p></div>
-      </div>
     {error && <p className="api-error" role="alert">{error}</p>}
 
 
           <section className="cases-list-panel" aria-label="Investigation cases">
        <header className="cases-list-section-heading"><div><h2>Investigations</h2><p>Review detected alerts and manage their linked investigation cases.</p></div><button className="button primary" type="button" onClick={() => setCreating(true)}><Plus size={15} /> Create case</button></header>
-     <div className="cases-metrics" aria-label="Investigation status summary">
-       {[{ label: "Total investigations", value: Object.values(snapshot?.case_counts ?? {}).reduce((sum, n) => sum + n, 0), tone: "violet" },
-         { label: "New", value: snapshot?.case_counts?.new ?? 0, tone: "blue" },
-         { label: "In progress", value: snapshot?.case_counts?.in_progress ?? 0, tone: "amber" },
-         { label: "Resolved", value: snapshot?.case_counts?.resolved ?? 0, tone: "green" }].map(item =>
-         <section className="cases-metric" key={item.label}><span>{item.label}</span><strong className={item.tone}>{item.value.toLocaleString()}</strong></section>)}
-     </div>
+      <div className="cases-metrics" aria-label="Investigation status summary">
+        {[
+          { label: "Total investigations", value: Object.values(snapshot?.case_counts ?? {}).reduce((sum, n) => sum + n, 0), tone: "violet", icon: ClipboardList },
+          { label: "New", value: snapshot?.case_counts?.new ?? 0, tone: "blue", icon: CircleDot },
+          { label: "In progress", value: snapshot?.case_counts?.in_progress ?? 0, tone: "amber", icon: Clock3 },
+          { label: "Resolved", value: snapshot?.case_counts?.resolved ?? 0, tone: "green", icon: CheckCircle2 },
+        ].map(item => {
+          const Icon = item.icon;
+          return <section className="cases-metric" key={item.label}><span className="cases-metric-label"><span className={`cases-metric-icon ${item.tone}`}><Icon size={16} aria-hidden="true" /></span>{item.label}</span><strong className={item.tone}>{item.value.toLocaleString()}</strong></section>;
+        })}
+      </div>
       <AlertsWorkspace token={token} embedded showAlertControls={showAlertControls} cases={snapshot?.cases ?? []} canManageCases={snapshot?.can_manage ?? false} onCaseStatusChange={(caseId, nextStatus) => setSnapshot(current => { if (!current) return current; const previous = current.cases.find(row => row.id === caseId)?.status; if (!previous || previous === nextStatus) return current; return { ...current, cases: current.cases.map(row => row.id === caseId ? { ...row, status: nextStatus } : row), case_counts: { ...current.case_counts, [previous]: Math.max(0, (current.case_counts[previous] ?? 0) - 1), [nextStatus]: (current.case_counts[nextStatus] ?? 0) + 1 } }; })} onOpenCase={(row, tab = "overview") => { setSelected(row); setTab(tab); setActiveFinding(undefined); }} />
     </section>
 
