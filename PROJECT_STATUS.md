@@ -435,3 +435,11 @@ operator-only; no customer endpoint may assign it.
 - Removed the `New` status subtitle from the case title/description cell. The status now appears only in the dedicated Alert Status column.
 - Removed the duplicate `View Evidence` action from case rows. `Open Case` is the single case-row action and continues to open the case detail view with its Overview, Issues & Insights, and Executions tabs. The separate alert-row evidence viewer remains available for alert records.
 - Updated Playwright coverage for status options, persisted status changes, description cleanliness, and the single Open Case action. TypeScript and production build passed. Full Playwright suite passed 140/140 with one worker; the earlier parallel run had one timing-only AUTHGUI06 request-abort failure, which passed in isolation.
+
+
+## 2026-12-04 Investigation table metadata order and card spacing
+
+- Reordered the unified Investigations table so `Creation Date / Time` appears immediately after `Detected (PST)` for both alert and case rows. The alert creation timestamp is rendered once in the new column; case rows use their own `created_at` timestamp.
+- Removed `Case Domain` from the unified table and the case Overview details because the current case schema does not provide this field. Remaining severity and SLA placeholders retain their existing explicit unavailable states.
+- Added 12px horizontal inset to the Investigations case panel so its border no longer sits flush against the parent workspace edges.
+- Added Playwright assertions for the 12-column table, timestamp placement, absence of Case Domain, and left/right panel spacing. Focused case workspace tests passed 4/4; management + case tests passed 31/31; full dashboard Playwright suite passed 140/140 with one worker. `npm run typecheck`, `npm run build`, and `git diff --check` all passed.

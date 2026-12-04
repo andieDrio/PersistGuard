@@ -50,7 +50,7 @@ test("analyst can create a case, open its details, and navigate Issues and Execu
   await create.getByRole("button", { name: "Create case", exact: true }).click();
   await expect(page.locator("table")).toHaveCount(1);
   await expect(page.locator("table tbody tr[data-record-type=\"case\"]")).toHaveCount(1);
-  await expect(page.locator("table tbody tr[data-record-type='case'] td")).toHaveCount(13);
+  await expect(page.locator("table tbody tr[data-record-type=\"case\"] td")).toHaveCount(12);
   const caseRow = page.locator('table tbody tr[data-record-type="case"]');
   const caseDescription = caseRow.locator("td").nth(2);
   await expect(page.getByRole("columnheader", { name: "MITRE ATT&CK", exact: true })).toBeVisible();
@@ -70,6 +70,7 @@ test("analyst can create a case, open its details, and navigate Issues and Execu
   const detail = page.getByRole("dialog", { name: /IOC investigation 185\.199\.108\.153/ });
   await expect(detail.getByText("Case Description", { exact: true })).toBeVisible();
   await expect(detail.getByText("Creation Date", { exact: true })).toBeVisible();
+  await expect(detail.getByText("Case Domain", { exact: true })).toHaveCount(0);
   await detail.getByRole("button", { name: /Issues & Insights/ }).click();
   await expect(detail.getByRole("heading", { name: "Issues & linked evidence" })).toBeVisible();
   await detail.getByRole("button", { name: /Executions/ }).click();
@@ -87,14 +88,16 @@ test("Alert Detection keeps alert fields inside Investigations and removes the s
   const investigations = page.getByRole("region", { name: "Investigation cases" });
   await expect(investigations.getByRole("heading", { name: "Investigations", exact: true })).toBeVisible();
   await expect(investigations.getByRole("button", { name: "Create case", exact: true })).toBeVisible();
+  await expect(investigations).toHaveCSS("margin-left", "12px");
+  await expect(investigations).toHaveCSS("margin-right", "12px");
   await expect(investigations.getByRole("button", { name: "Suppression settings", exact: true })).toHaveCount(0);
   await expect(investigations.getByRole("button", { name: "Refresh alerts", exact: true })).toHaveCount(0);
   await expect(investigations.getByLabel("Search cases")).toHaveCount(0);
   await expect(investigations.getByText(/\d+ investigations/, { exact: true })).toHaveCount(0);
   const unifiedTable = investigations.locator("table");
   await expect(unifiedTable).toHaveCount(1);
-  const expectedColumns = ["Alert ID", "HostName", "Alert Description", "MITRE ATT&CK", "Alert Status", "Detected (PST)", "Assignee", "Alert Severity", "Case Domain", "Severity", "Resolution SLA", "Creation Date / Time", "Actions"];
-  await expect(unifiedTable.locator("tbody tr[data-record-type='alert'] td")).toHaveCount(13);
+  const expectedColumns = ["Alert ID", "HostName", "Alert Description", "MITRE ATT&CK", "Alert Status", "Detected (PST)", "Creation Date / Time", "Assignee", "Alert Severity", "Severity", "Resolution SLA", "Actions"];
+  await expect(unifiedTable.locator("tbody tr[data-record-type='alert'] td")).toHaveCount(12);
   await expect(unifiedTable.locator("thead th")).toHaveText(expectedColumns);
   await expect(unifiedTable.getByRole("row").filter({ hasText: "Persistence detection" })).toBeVisible();
   await expect(unifiedTable.getByRole("button", { name: "View evidence", exact: true })).toBeVisible();
