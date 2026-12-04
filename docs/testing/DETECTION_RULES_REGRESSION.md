@@ -57,4 +57,3 @@ The new preview/delete unit tests use `unittest.TestCase` so this discovery comm
 ## GitHub Actions backend integration result — 2026-12-05
 
 The pushed `main` commit `5bd58fabd1e31ddfc3526a67e973695a55941024` provisioned a disposable non-superuser PostgreSQL regression database, applied migrations, and completed the backend job successfully: 233 tests passed. The new `test_rule_preview_requires_admin_and_delete_is_tenant_scoped_and_audited` integration test ran and passed, covering admin authorization, unsaved preview, tenant isolation, enabled-rule delete rejection, disabled-rule deletion, audit persistence, and published-version cascade.
-
