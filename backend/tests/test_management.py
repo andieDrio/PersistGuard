@@ -302,6 +302,7 @@ class ManagementTests(SecretFixture):
     def test_case_rows_include_linked_alert_detection_summary(self):
         with self.db() as session:
             endpoint = session.scalar(select(Endpoint).where(Endpoint.organization_id == self.orgs[1]))
+            endpoint_hostname = endpoint.hostname
             job = session.scalar(select(ScanJob).where(ScanJob.organization_id == self.orgs[1]))
             case = CaseRecord(organization_id=self.orgs[1], title="Correlated alert investigation")
             session.add(case)
@@ -326,5 +327,5 @@ class ManagementTests(SecretFixture):
         row = next(item for item in result.json()["cases"] if item["id"] == str(case_id))
         self.assertEqual(row["alert_count"], 1)
         self.assertEqual(row["alert_severity"], "high")
-        self.assertEqual(row["alert_hostname"], endpoint.hostname)
+        self.assertEqual(row["alert_hostname"], endpoint_hostname)
         self.assertEqual(row["alert_score"], 87)

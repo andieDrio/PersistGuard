@@ -3,6 +3,11 @@
 Last updated: 2026-12-04
 Source of truth: GitHub `main`.
 
+## 2026-12-04 post-push CI repair
+
+- GitHub Actions run 47289488444 validated the new migrations against disposable PostgreSQL databases and passed agent, Windows agent packaging/upgrade, supervisor, and gateway jobs. Its backend job exposed three failures: readiness still expected migration 0027 after head advanced to 0028; a case-workspace test accessed a detached Endpoint ORM object; and a readiness regression assertion still pinned 0027.
+- Corrected the readiness schema marker and regression expectation to 0028_tenant_lifecycle. The case test now captures the hostname while its SQLAlchemy session is active.
+- Local backend unittest suite passes 229 tests with 96 database-dependent skips; compileall passes. The PostgreSQL-backed full-suite verification is pending the follow-up push/CI run.
 ## 2026-12-04 Alert ID and filter refinement
 
 - Added tenant-scoped sequential display identifiers to the alert list: AID-01, AID-02, and onward, ordered by immutable alert created_at with UUID tie-break. The original UUID remains the internal alert/evidence resource key.
