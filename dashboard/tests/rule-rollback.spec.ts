@@ -19,19 +19,18 @@ test("admin can cancel or restore a published version through the dashboard prox
     if (isRollback(request.url(), request.method())) requests.push(request.postDataJSON());
   });
 
-  const dialogPromise = page.waitForEvent("dialog");
-  const dismissedClick = restoreV1.click();
-  const dialog = await dialogPromise;
-  await dialog.dismiss();
-  await dismissedClick;
-  expect(dialog.type()).toBe("confirm");
-  expect(dialog.message()).toContain(`Restore published v1 for "${ruleName}"?`);
+  await restoreV1.click();
+  const restoreDialog = page.getByRole("dialog", { name: "Restore published version" });
+  await expect(restoreDialog).toBeVisible();
+  await expect(restoreDialog.getByText(`Restore published v1 for “${ruleName}”?`, { exact: false })).toBeVisible();
+  await restoreDialog.getByRole("button", { name: "Cancel", exact: true }).click();
   await expect(page.getByText("Active v2", { exact: true })).toBeVisible();
   expect(requests).toHaveLength(0);
 
-  page.once("dialog", confirmation => confirmation.accept());
   const responsePromise = page.waitForResponse(response => isRollback(response.url(), response.request().method()));
   await restoreV1.click();
+  await expect(restoreDialog).toBeVisible();
+  await restoreDialog.getByRole("button", { name: "Restore version", exact: true }).click();
   expect((await responsePromise).status()).toBe(200);
   expect(requests).toEqual([{ revision: 3, version: 1 }]);
   await expect(page.getByText("Published v1 restored and active. Existing history preserved.")).toBeVisible();
@@ -58,9 +57,11 @@ test("a stale rollback shows the server error in version history", async ({ page
   const concurrentRestore = await page.request.post(path, { headers, data: { version: 1, revision } });
   expect(concurrentRestore.status()).toBe(200);
 
-  page.once("dialog", confirmation => confirmation.accept());
   await restore.click();
-  await expect(page.getByRole("alert").filter({ hasText: "Rule revision has changed" })).toBeVisible();
+  const restoreDialog = page.getByRole("dialog", { name: "Restore published version" });
+  await expect(restoreDialog).toBeVisible();
+  await restoreDialog.getByRole("button", { name: "Restore version", exact: true }).click();
+  await expect(page.locator(".api-error").filter({ hasText: "Rule revision has changed" })).toBeVisible();
   await expect(page.getByText("Active v2", { exact: true })).toBeVisible();
 });
 

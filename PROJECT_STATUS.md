@@ -1,8 +1,34 @@
 # PersistGuard Project Status
 
-Last updated: 2026-12-04
+Last updated: 2026-12-05
 Source of truth: GitHub `main`.
 
+## 2026-12-05 Custom detection-rule modal and lifecycle controls
+
+- Replaced the inline New/Edit rule editor with a modal. Save draft remains disabled until Test Rule has completed for the current definition and sample set.
+- Added an administrator-only, tenant-scoped unsaved preview endpoint. Create/update repeats sample matching server-side; only a matching sample sets the persisted tested flag required by Enable.
+- Added confirmed Enable/Disable and permanent Delete actions. Delete requires the rule to be disabled, the current revision, tenant scope, and administrator authorization; published-version rows cascade and a deletion audit event remains.
+- Reused the global toast notification system and shared dialog styling for editor, activation, deletion, and rollback confirmations. No new alert dependency or database migration was introduced.
+- Investigations panel now has a 700px minimum height with pagination pushed down; four ClassCards remain 48px high with 16px horizontal inset and 10px inter-card gap.
+- Added API, architecture, security, feature, and regression documentation plus browser and backend tests. Source-only change: no live database was accessed and no Candidate or other running service was restarted or deployed.
+- Verification: dashboard `npm run typecheck` PASS; `npm run build` PASS; full Playwright 146/146 PASS; focused rule/card suite 11/11 PASS. Backend full suite 162 passed, 99 skipped, 92 subtests passed. The tenant lifecycle tests now use UTC-based expiry fixtures and pass 12/12. PostgreSQL-backed rule lifecycle tests were not run because `PERSISTGUARD_TEST_DATABASE_URL` is unset; do not treat database authorization, tenant-isolation, cascade, or audit integration as verified.
+- The full browser run logged one non-failing `/api/notifications` proxy `ECONNRESET`; isolated GUI19 rerun passed 1/1 without the warning. No browser test failed.
+- Ruff lint check PASS for the changed backend files; the new standalone matcher test file passes `ruff format --check`. Existing legacy backend files have unrelated formatter drift, so no whole-file reformat was applied.
+- No database migration, live database access, active Candidate service restart, or Candidate UI deployment was performed. The source changes are on local `main`; Candidate deployment requires its separate operational approval.
+
+
+## 2026-12-04 Investigation summary card density and dropdown alignment
+
+- Initial pass reduced the four Investigations summary ClassCards to a 56px minimum height and tightened icon containers; the user subsequently confirmed the visible card height and outer horizontal inset were still insufficient.
+- Aligned the custom dropdown chevrons to the right inset of the tenant selector, severity filter, and case status selector.
+
+## 2026-12-05 Investigation ClassCard height and panel inset correction
+
+- Set the four `.cases-metric` summary ClassCards to an explicit 48px height on desktop and mobile, with 6px vertical and 10px horizontal internal padding.
+- Added 16px horizontal inner padding to `.cases-metrics`, creating visible left/right inset between the ClassCards and the `.cases-list-panel` outer border while preserving the existing grid columns and 10px inter-card gap.
+- Added Playwright assertions for both 16px container insets and the exact 48px card height. No table, search, page, or backend behavior changed.
+- Applied the same scoped CSS correction to the active Stage B Candidate dashboard copy at `%LOCALAPPDATA%\\PersistGuard\\StageB-Candidate-20261201-0922\\application\\dashboard-ui`, built it, and restarted only its Next.js UI listener on `127.0.0.1:3432`. The UI returned HTTP 200 and its served stylesheet contains the 16px inset and 48px card height; the Candidate API on port 18000 and PostgreSQL were not restarted or changed.
+- Candidate UI regression verifies all four cards at 48px and the 16px inset at desktop and 390px mobile width. Candidate dashboard TypeScript check, focused Playwright test, and production build passed.
 ## 2026-12-04 Candidate Platform Super Admin bootstrap
 
 - With operator approval, created a separate Stage B Candidate account `platform.superadmin` (`platform.superadmin@persistguard.local`) in the active `PersistGuard Stage B Synthetic Tenant`. Account UUID: `c929ce02-f0f2-4d3b-b6d1-b066a2f248f9`; role `admin`; `platform_admin=true`; active; candidate identity issuer `urn:persistguard:stageb:candidate`; identity subject `platform.superadmin`.

@@ -14,6 +14,7 @@ This register distinguishes confirmed defects from hypotheses and historical env
 | HIST-02 | Gateway tests | Shutdown test controller attached to its own console | Historical test-harness issue | Low | Test harness process/console setup | Detached-controller rerun reported passing | HISTORICALLY CORRECTED |
 | HIST-03 | PowerShell validation | Initial security-module load failed | Historical environment issue | Low | Initial PowerShell environment/module invocation | PowerShell 7 rerun reported passing | HISTORICALLY CORRECTED |
 | HIST-04 | Browser tests | Two sandboxed browser regression attempts ended without final summaries | Historical interrupted verification | Low | Sandbox execution interruption; not a test pass | Later full browser regression was reported passing outside sandbox | HISTORICAL; INTERRUPTED RUNS NOT PASSES |
+| HIST-05 | Tenant lifecycle tests | Expiration tests used local `date.today()` while production expiry checks use UTC dates | Test-harness timezone defect | Low | On a UTC+08 host, local yesterday can equal the current UTC date and is therefore not expired under the documented UTC policy | Updated fixtures to use `datetime.now(UTC).date()`; tenant lifecycle tests 12/12 and full backend suite 162 passed | HISTORICALLY CORRECTED |
 
 ## Entry rules
 - Never convert a hypothesis into a confirmed root cause without reproduction.

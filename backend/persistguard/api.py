@@ -868,7 +868,18 @@ class RuleRevision(BaseModel):
     revision: Annotated[int, Field(ge=1, strict=True)]
 
 
-class RuleEdit(RuleDefinition, RuleRevision):
+class RuleSample(BaseModel):
+    path: Annotated[str, StringConstraints(max_length=2048)]
+    command: Annotated[str, StringConstraints(max_length=4096)] = ""
+
+
+class RuleDraftDefinition(RuleDefinition):
+    samples: Annotated[list[RuleSample], Field(min_length=1, max_length=20)] | None = (
+        None
+    )
+
+
+class RuleEdit(RuleDraftDefinition, RuleRevision):
     pass
 
 
@@ -876,12 +887,11 @@ class RuleActivation(RuleRevision):
     enabled: bool
 
 
-class RuleSample(BaseModel):
-    path: Annotated[str, StringConstraints(max_length=2048)]
-    command: Annotated[str, StringConstraints(max_length=4096)] = ""
-
-
 class RuleTest(RuleRevision):
+    samples: Annotated[list[RuleSample], Field(min_length=1, max_length=20)]
+
+
+class RuleDraftTest(RuleDefinition):
     samples: Annotated[list[RuleSample], Field(min_length=1, max_length=20)]
 
 
@@ -908,6 +918,10 @@ class RuleTestResult(BaseModel):
     matched_indices: list[int]
 
 
+class RuleDraftTestResult(BaseModel):
+    matched_indices: list[int]
+
+
 RULE_LIMIT = 100
 
 
@@ -917,6 +931,20 @@ def summarize_rule(rule: DetectionRule) -> RuleSummary:
 
 def matching_rule(rule: DetectionRule | PublishedDetectionRule) -> CustomRule:
     return CustomRule(rule.name, rule.source, rule.field, rule.pattern, rule.score)
+
+
+def matched_sample_indices(
+    rule: RuleDefinition, samples: list[RuleSample]
+) -> list[int]:
+    condition = CustomRule(rule.name, rule.source, rule.field, rule.pattern, rule.score)
+    return [
+        index
+        for index, sample in enumerate(samples)
+        if condition.matches(
+            sample.path,
+            [ArtifactCommand(command_line=sample.command)] if sample.command else [],
+        )
+    ]
 
 
 def rule_for_update(session: Session, user: AuthenticatedUser, rule_id: UUID, revision: int, action: str) -> DetectionRule:
@@ -999,15 +1027,34 @@ def export_detection_rule(
     return result
 
 
-def save_rule_draft(data: RuleDefinition, user: AuthenticatedUser, session: Session, action: str) -> RuleSummary:
-    organization = session.scalar(select(Organization).where(Organization.id == user.organization_id).with_for_update())
+def save_rule_draft(
+    data: RuleDefinition | RuleDraftDefinition,
+    user: AuthenticatedUser,
+    session: Session,
+    action: str,
+) -> RuleSummary:
+    organization = session.scalar(
+        select(Organization)
+        .where(Organization.id == user.organization_id)
+        .with_for_update()
+    )
     if organization is None or organization.status != "active":
         raise HTTPException(status_code=403, detail="No active local account")
-    count = session.scalar(select(func.count()).select_from(DetectionRule)
-                           .where(DetectionRule.organization_id == user.organization_id))
+    count = session.scalar(
+        select(func.count())
+        .select_from(DetectionRule)
+        .where(DetectionRule.organization_id == user.organization_id)
+    )
     if count >= RULE_LIMIT:
-        raise HTTPException(status_code=409, detail=f"This tenant already has {RULE_LIMIT} rules")
-    rule = DetectionRule(organization_id=user.organization_id, **data.model_dump())
+        raise HTTPException(
+            status_code=409, detail=f"This tenant already has {RULE_LIMIT} rules"
+        )
+    rule = DetectionRule(
+        organization_id=user.organization_id,
+        **data.model_dump(exclude={"samples"}),
+    )
+    if isinstance(data, RuleDraftDefinition) and data.samples is not None:
+        rule.tested = bool(matched_sample_indices(rule, data.samples))
     session.add(rule)
     session.flush()
     result = summarize_rule(rule)
@@ -1017,7 +1064,7 @@ def save_rule_draft(data: RuleDefinition, user: AuthenticatedUser, session: Sess
 
 @app.post("/api/detection-rules", tags=["Detection Rules"], status_code=201)
 def create_detection_rule(
-    data: RuleDefinition,
+    data: RuleDraftDefinition,
     user: Annotated[AuthenticatedUser, Depends(linked_account)],
     session: Annotated[Session, Depends(database_session)],
 ) -> RuleSummary:
@@ -1066,17 +1113,37 @@ def edit_detection_rule(
 ) -> RuleSummary:
     action = "detection_rules.edit"
     rule = rule_for_update(session, user, rule_id, data.revision, action)
-    changes = data.model_dump(exclude={"revision"})
-    if any(getattr(rule, key) != value for key, value in changes.items()):
+    changes = data.model_dump(exclude={"revision", "samples"})
+    changed = any(getattr(rule, key) != value for key, value in changes.items())
+    previous_tested = rule.tested
+    if changed:
         for key, value in changes.items():
             setattr(rule, key, value)
-        rule.revision += 1
         rule.draft_version += 1
         rule.tested = False
+    if data.samples is not None:
+        rule.tested = bool(matched_sample_indices(rule, data.samples))
+    if changed or rule.tested != previous_tested:
+        rule.revision += 1
         result = summarize_rule(rule)
         commit_audit_event(session, user, action, 200, target_id=rule_id)
         return result
     return summarize_rule(rule)
+
+
+@app.post("/api/detection-rules/test", tags=["Detection Rules"])
+def preview_detection_rule(
+    data: RuleDraftTest,
+    user: Annotated[AuthenticatedUser, Depends(linked_account)],
+    session: Annotated[Session, Depends(database_session)],
+) -> RuleDraftTestResult:
+    action = "detection_rules.test_draft"
+    require_admin(session, user, action)
+    result = RuleDraftTestResult(
+        matched_indices=matched_sample_indices(data, data.samples)
+    )
+    commit_audit_event(session, user, action, 200)
+    return result
 
 
 @app.post("/api/detection-rules/{rule_id}/test", tags=["Detection Rules"])
@@ -1087,9 +1154,9 @@ def test_detection_rule(
 ) -> RuleTestResult:
     action = "detection_rules.test"
     rule = rule_for_update(session, user, rule_id, data.revision, action)
-    condition = matching_rule(rule)
-    matches = [index for index, sample in enumerate(data.samples)
-               if condition.matches(sample.path, [ArtifactCommand(command_line=sample.command)] if sample.command else [])]
+    matches = matched_sample_indices(
+        RuleDefinition.model_validate(rule, from_attributes=True), data.samples
+    )
     rule.tested = rule.tested or bool(matches)
     result = RuleTestResult(rule=summarize_rule(rule), matched_indices=matches)
     commit_audit_event(session, user, action, 200, target_id=rule_id)
@@ -1120,6 +1187,22 @@ def set_detection_rule_activation(
     commit_audit_event(session, user, action, 200, target_id=rule_id)
     return result
 
+
+@app.delete("/api/detection-rules/{rule_id}", tags=["Detection Rules"], status_code=200)
+def delete_detection_rule(
+    rule_id: UUID,
+    user: Annotated[AuthenticatedUser, Depends(linked_account)],
+    session: Annotated[Session, Depends(database_session)],
+    revision: Annotated[int, Query(ge=1, le=2_147_483_647)],
+) -> dict[str, bool]:
+    action = "detection_rules.delete"
+    rule = rule_for_update(session, user, rule_id, revision, action)
+    if rule.enabled:
+        raise HTTPException(status_code=409, detail="Disable this rule before deleting it")
+    session.delete(rule)
+    session.flush()
+    commit_audit_event(session, user, action, 200, target_id=rule_id)
+    return {"deleted": True}
 
 
 class RuleRollback(BaseModel):

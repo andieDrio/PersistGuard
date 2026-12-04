@@ -1,16 +1,14 @@
 import os
 import unittest
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from uuid import UUID
 
 from fastapi.testclient import TestClient
-from sqlalchemy import create_engine, select
-from sqlalchemy.orm import Session
-
 from persistguard.api import app
 from persistguard.auth import AuthenticatedUser, database_session, linked_account
 from persistguard.models import AuditEvent, Endpoint, Organization, ScanJob, User
-
+from sqlalchemy import create_engine, select
+from sqlalchemy.orm import Session
 
 TEST_DATABASE_URL = os.environ.get("PERSISTGUARD_TEST_DATABASE_URL")
 EXAMPLE = """schema_version: 1
@@ -51,7 +49,7 @@ class DetectionRulesTests(unittest.TestCase):
                 }}}}
                 jobs = [ScanJob(organization_id=user.organization_id, endpoint_id=endpoint.id, requested_by=user.id,
                                 scan_type="persistence_full_scan", status="completed", result=report,
-                                finished_at=datetime.now(timezone.utc)) for user, endpoint in zip(users, endpoints, strict=True)]
+                                finished_at=datetime.now(UTC)) for user, endpoint in zip(users, endpoints, strict=True)]
                 session.add_all(jobs)
                 session.flush()
                 job_ids = [job.id for job in jobs]
@@ -206,6 +204,100 @@ class DetectionRulesTests(unittest.TestCase):
                     self.assertEqual(unmatched["score"], 0)
                     actor = admins[1]
                     self.assertEqual([item["score"] for item in findings(job_ids[1])], [0, 0])
+            finally:
+                app.dependency_overrides.clear()
+                app.dependency_overrides.update(overrides)
+                transaction.rollback()
+
+    def test_rule_preview_requires_admin_and_delete_is_tenant_scoped_and_audited(self):
+        engine = create_engine(TEST_DATABASE_URL)
+        self.addCleanup(engine.dispose)
+        with engine.connect() as connection, connection.begin() as transaction:
+            def database():
+                with Session(connection, join_transaction_mode="create_savepoint") as session:
+                    yield session
+
+            with Session(connection, join_transaction_mode="create_savepoint") as session:
+                tenants = [Organization(name="Rule lifecycle tenant"), Organization(name="Rule lifecycle isolation")]
+                users = [User(organization=tenant, email=f"rule-admin-{index}@example.test", role="admin")
+                         for index, tenant in enumerate(tenants)]
+                session.add_all(users)
+                session.flush()
+                admins = [AuthenticatedUser("admin", user.id, user.organization_id, "admin", True) for user in users]
+                analyst = AuthenticatedUser("analyst", users[0].id, users[0].organization_id, "analyst", True)
+                session.commit()
+
+            actor = admins[0]
+            overrides = app.dependency_overrides.copy()
+            app.dependency_overrides.update({database_session: database, linked_account: lambda: actor})
+            try:
+                with TestClient(app) as client:
+                    base = "/api/detection-rules"
+                    definition = {"name": "Lifecycle test rule", "source": "services", "field": "command",
+                                  "pattern": "fixture-agent.exe", "score": 40}
+                    samples = [{"path": "FixtureAgent", "command": "C:\\Fixtures\\fixture-agent.exe"},
+                               {"path": "Ordinary", "command": "C:\\Windows\\ordinary.exe"}]
+                    preview = client.post(f"{base}/test", json={**definition, "samples": samples})
+                    self.assertEqual(preview.status_code, 200, preview.text)
+                    self.assertEqual(preview.json()["matched_indices"], [0])
+                    self.assertEqual(client.get(base).json()["rules"], [])
+
+                    actor = analyst
+                    self.assertEqual(client.post(f"{base}/test", json={**definition, "samples": samples}).status_code, 403)
+                    actor = admins[0]
+                    created = client.post(base, json={**definition, "samples": samples})
+                    self.assertEqual(created.status_code, 201, created.text)
+                    rule = created.json()
+                    self.assertTrue(rule["tested"])
+                    url = f"{base}/{rule['id']}"
+
+                    enabled = client.put(
+                        f"{url}/activation",
+                        json={"revision": rule["revision"], "enabled": True},
+                    )
+                    self.assertEqual(enabled.status_code, 200, enabled.text)
+                    self.assertEqual(
+                        client.delete(
+                            url, params={"revision": enabled.json()["revision"]}
+                        ).status_code,
+                        409,
+                    )
+                    disabled = client.put(
+                        f"{url}/activation",
+                        json={"revision": enabled.json()["revision"], "enabled": False},
+                    )
+                    self.assertEqual(disabled.status_code, 200, disabled.text)
+
+                    actor = admins[1]
+                    self.assertEqual(
+                        client.delete(
+                            url, params={"revision": disabled.json()["revision"]}
+                        ).status_code,
+                        404,
+                    )
+                    actor = admins[0]
+                    deleted = client.delete(
+                        url, params={"revision": disabled.json()["revision"]}
+                    )
+                    self.assertEqual(deleted.status_code, 200, deleted.text)
+                    self.assertTrue(deleted.json()["deleted"])
+                    self.assertEqual(client.get(base).json()["rules"], [])
+                    self.assertEqual(client.get(f"{url}/versions").status_code, 404)
+                    with Session(
+                        connection, join_transaction_mode="create_savepoint"
+                    ) as session:
+                        self.assertTrue(
+                            session.scalar(
+                                select(AuditEvent.id).where(
+                                    AuditEvent.organization_id
+                                    == admins[0].organization_id,
+                                    AuditEvent.actor_id == admins[0].user_id,
+                                    AuditEvent.action == "detection_rules.delete",
+                                    AuditEvent.target_id == UUID(rule["id"]),
+                                    AuditEvent.status_code == 200,
+                                )
+                            )
+                        )
             finally:
                 app.dependency_overrides.clear()
                 app.dependency_overrides.update(overrides)

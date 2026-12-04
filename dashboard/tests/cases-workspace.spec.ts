@@ -91,10 +91,15 @@ test("Alert Detection keeps alert fields inside Investigations and removes the s
   await expect(investigations.getByRole("button", { name: "Create case", exact: true })).toBeVisible();
   await expect(investigations).toHaveCSS("margin-left", "0px");
   await expect(investigations).toHaveCSS("margin-right", "0px");
+  const metricsContainer = investigations.locator(".cases-metrics");
   const metrics = investigations.locator(".cases-metric");
   await expect(metrics).toHaveCount(4);
   await expect(metrics.locator("svg")).toHaveCount(4);
-  await expect(metrics.first()).toHaveCSS("min-height", "72px");
+  await expect(metrics.first().locator(".cases-metric-icon")).toHaveCSS("width", "30px");
+  await expect(metricsContainer).toHaveCSS("padding-left", "16px");
+  await expect(metricsContainer).toHaveCSS("padding-right", "16px");
+  await expect(metrics.first()).toHaveCSS("height", "48px");
+  await expect(investigations).toHaveCSS("min-height", "700px");
   await expect(investigations.locator(".cases-workspace")).toHaveCount(0);
   await expect(page.locator("#cases")).toHaveCSS("max-width", "none");
   await expect(investigations.getByRole("button", { name: "Suppression settings", exact: true })).toHaveCount(0);
@@ -103,6 +108,7 @@ test("Alert Detection keeps alert fields inside Investigations and removes the s
   await expect(investigations.getByText(/\d+ investigations/, { exact: true })).toHaveCount(0);
   const severityFilter = investigations.getByLabel("Alert severity");
   await expect(severityFilter).toHaveCSS("font-size", "15px");
+  await expect(severityFilter).toHaveCSS("background-position", "calc(100% - 8px) 50%");
   const unifiedTable = investigations.locator("table");
   await expect(unifiedTable).toHaveCount(1);
   const expectedColumns = ["Alert ID", "HostName", "Alert Description", "MITRE ATT&CK", "Alert Status", "Detected (PST)", "Creation Date / Time", "Assignee", "Alert Severity", "Severity", "Resolution SLA", "Actions"];
@@ -131,4 +137,15 @@ test("automatic alert refresh runs every 15 minutes rather than every few second
   expect(alertReads).toBe(1);
   await page.clock.fastForward(1);
   await expect.poll(() => alertReads).toBe(2);
+});
+
+test("mobile Investigations cards remain 48px high and inset from the panel border", async ({ page }) => {
+  await connect(page, "analyst", "/#cases");
+  await page.setViewportSize({ width: 390, height: 844 });
+  const investigations = page.getByRole("region", { name: "Investigation cases" });
+  const metrics = investigations.locator(".cases-metric");
+  await expect(metrics).toHaveCount(4);
+  for (const card of await metrics.all()) await expect(card).toHaveCSS("height", "48px");
+  await expect(investigations.locator(".cases-metrics")).toHaveCSS("padding-left", "16px");
+  await expect(investigations).toHaveCSS("min-height", "700px");
 });

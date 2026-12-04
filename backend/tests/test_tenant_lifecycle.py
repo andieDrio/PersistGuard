@@ -1,9 +1,8 @@
-from datetime import date
+from datetime import UTC, date, datetime, timedelta
 
 import pytest
-from pydantic import ValidationError
-
 from persistguard.management import TenantCreate, TenantUpdate
+from pydantic import ValidationError
 
 
 def test_tenant_create_defaults_capacity_and_accepts_expiration():
@@ -43,7 +42,6 @@ def test_tenant_update_distinguishes_omitted_expiration_from_explicit_clear():
 
 
 def test_device_enrollment_rejects_expired_tenant_and_capacity_exhaustion(monkeypatch):
-    from datetime import date, timedelta
     from unittest.mock import MagicMock
     from uuid import uuid4
 
@@ -54,7 +52,6 @@ def test_device_enrollment_rejects_expired_tenant_and_capacity_exhaustion(monkey
     from cryptography.x509.oid import NameOID
     from fastapi import HTTPException, Response
     from fastapi.security import HTTPAuthorizationCredentials
-
     from persistguard import device_enrollment
     from persistguard.device_enrollment import DeviceEnrollmentRequest, enroll_device
     from persistguard.models import Organization
@@ -77,7 +74,7 @@ def test_device_enrollment_rejects_expired_tenant_and_capacity_exhaustion(monkey
 
     expired_tenant = Organization(
         id=organization_id, name="Expired", tenant_code="PG-000101",
-        agent_capacity=1, status="active", expires_at=date.today() - timedelta(days=1),
+        agent_capacity=1, status="active", expires_at=datetime.now(UTC).date() - timedelta(days=1),
     )
     session = MagicMock()
     session.scalar.return_value = expired_tenant
@@ -100,12 +97,11 @@ def test_device_enrollment_rejects_expired_tenant_and_capacity_exhaustion(monkey
 
 
 def test_tenant_expiration_cannot_be_created_or_changed_to_a_past_date():
-    from datetime import date, timedelta
 
     with pytest.raises(ValidationError):
         TenantCreate.model_validate({
             "name": "Expired at creation",
-            "expires_at": date.today() - timedelta(days=1),
+            "expires_at": datetime.now(UTC).date() - timedelta(days=1),
         })
 
     with pytest.raises(ValidationError):
@@ -113,16 +109,15 @@ def test_tenant_expiration_cannot_be_created_or_changed_to_a_past_date():
             "name": "Expired update",
             "revision": 1,
             "status": "active",
-            "expires_at": date.today() - timedelta(days=1),
+            "expires_at": datetime.now(UTC).date() - timedelta(days=1),
         })
 
 
 
 def test_tenant_code_default_compiles_to_postgres_sequence_and_sqlite_fixture_fallback():
+    from persistguard.models import Organization
     from sqlalchemy.dialects import postgresql, sqlite
     from sqlalchemy.schema import CreateTable
-
-    from persistguard.models import Organization
 
     postgres_ddl = str(CreateTable(Organization.__table__).compile(dialect=postgresql.dialect()))
     sqlite_ddl = str(CreateTable(Organization.__table__).compile(dialect=sqlite.dialect()))

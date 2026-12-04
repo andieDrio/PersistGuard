@@ -4,7 +4,7 @@ import { pstFormatter } from "./time";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Download, FlaskConical, Plus, RefreshCw, Upload, X } from "lucide-react";
 import { readAPI } from "./api";
-import { useToastNotice } from "./toast";
+import { notify } from "./toast";
 
 const sources = { registry: "Startup Registry", scheduled_tasks: "Scheduled Tasks", services: "Windows Services", startup_folders: "Startup Folders" };
 const fields = { command: "Command", path: "Artifact path" };
@@ -15,6 +15,7 @@ type RuleList = { can_manage: boolean; rules: Rule[] };
 type Sample = { path: string; command: string };
 type TestResult = { rule: Rule; matched_indices: number[] };
 type YAMLExport = { filename: string; yaml: string };
+type RuleAction = { kind: "activation"; rule: Rule; enabled: boolean } | { kind: "delete"; rule: Rule } | { kind: "rollback"; rule: Rule; version: number };
 
 const publishedDate = pstFormatter("en-SG", {
   day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit",
@@ -154,6 +155,37 @@ function RuleHistory({ rule, token, exportVersion, rollbackVersion, exporting }:
     }}>Load older versions</button>}
   </section>;
 }
+function RuleActionDialog({ action, busy, close, confirm }: {
+  action: RuleAction; busy: boolean; close: () => void; confirm: () => void;
+}) {
+  const dialog = useRef<HTMLDialogElement>(null);
+  const title = action.kind === "delete" ? "Delete rule" : action.kind === "rollback" ? "Restore published version" : action.enabled ? "Enable rule" : "Disable rule";
+  const description = action.kind === "delete"
+    ? `Delete “${action.rule.name}”? This permanently removes the rule and its published version history. Existing scan evidence snapshots remain unchanged.`
+    : action.kind === "rollback"
+      ? `Restore published v${action.version} for “${action.rule.name}”? This immediately changes live scoring. The draft and remaining history will be preserved.`
+      : action.enabled
+        ? `Enable “${action.rule.name}” for future scan assessments? This publishes the tested draft when a newer draft exists.`
+        : `Disable “${action.rule.name}”? Future scan assessments will stop applying this rule. Existing evidence snapshots remain unchanged.`;
+  const confirmLabel = action.kind === "delete" ? "Delete permanently" : action.kind === "rollback" ? "Restore version" : action.enabled ? "Confirm enable" : "Confirm disable";
+  useEffect(() => {
+    const element = dialog.current;
+    if (element && !element.open) element.showModal();
+    return () => { if (element?.open) element.close(); };
+  }, []);
+  return <dialog ref={dialog} className="rule-confirm-dialog" aria-labelledby="rule-action-title" onCancel={event => {
+    event.preventDefault();
+    if (!busy) close();
+  }}>
+    <div className="dialog-title"><div><h2 id="rule-action-title">{title}</h2><p>{description}</p></div></div>
+    <div className="action-footer">
+      <button className="button" type="button" disabled={busy} onClick={close}>Cancel</button>
+      <button className={`button ${action.kind === "delete" ? "danger" : action.kind === "activation" && action.enabled ? "primary" : ""}`}
+        type="button" disabled={busy} onClick={confirm}>{busy ? "Processing…" : confirmLabel}</button>
+    </div>
+  </dialog>;
+}
+
 
 export function DetectionRules({ token }: { token: string }) {
   const [data, setData] = useState<RuleList>();
@@ -166,8 +198,9 @@ export function DetectionRules({ token }: { token: string }) {
   const [matches, setMatches] = useState<number[] | null>(null);
   const [loadError, setLoadError] = useState("");
   const [error, setError] = useState("");
-  const [notice, setNotice] = useToastNotice();
   const [busy, setBusy] = useState(false);
+  const [pendingAction, setPendingAction] = useState<RuleAction | null>(null);
+  const editorDialog = useRef<HTMLDialogElement>(null);
   const [loading, setLoading] = useState(Boolean(token));
   const [refresh, setRefresh] = useState(0);
   const [exporting, setExporting] = useState(false);
@@ -175,6 +208,12 @@ export function DetectionRules({ token }: { token: string }) {
   const exportRequest = useRef<AbortController | null>(null);
 
   useEffect(() => () => exportRequest.current?.abort(), []);
+
+  useEffect(() => {
+    const element = editorDialog.current;
+    if (editing && element && !element.open) element.showModal();
+    else if (!editing && element?.open) element.close();
+  }, [editing]);
 
   useEffect(() => {
     if (!token) return;
@@ -192,7 +231,7 @@ export function DetectionRules({ token }: { token: string }) {
   function open(rule: Rule | null) {
     setSelected(rule);
     setDraft(rule ? { name: rule.name, source: rule.source, field: rule.field, pattern: rule.pattern, score: rule.score } : blank);
-    setEditing(true); setSamples(sampleRows); setMatches(null); setError(""); setNotice("");
+    setEditing(true); setSamples(sampleRows); setMatches(null); setError("");
   }
 
   function updateRule(rule: Rule) {
@@ -202,11 +241,13 @@ export function DetectionRules({ token }: { token: string }) {
       .sort((a, b) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id)) });
   }
 
-  async function perform(action: () => Promise<void>) {
-    setBusy(true); setError(""); setNotice("");
-    try { await action(); }
-    catch (cause) { setError(cause instanceof Error ? cause.message : "Could not save the rule."); }
-    finally { setBusy(false); }
+  async function perform(action: () => Promise<void>): Promise<boolean> {
+    setBusy(true); setError("");
+    try { await action(); return true; }
+    catch (cause) {
+      const message = cause instanceof Error ? cause.message : "The rule action could not be completed.";
+      setError(message); notify(message, "error"); return false;
+    } finally { setBusy(false); }
   }
 
   async function downloadYAML(rule: Rule, version?: number) {
@@ -235,43 +276,63 @@ export function DetectionRules({ token }: { token: string }) {
 
   async function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (matches === null || (selected && !dirty)) return;
     await perform(async () => {
+      const payload = { ...draft, samples };
       const rule = await readAPI<Rule>(selected ? `detection-rules/${selected.id}` : "detection-rules", token,
-        AbortSignal.timeout(10000), selected ? "PUT" : "POST", selected ? { ...draft, revision: selected.revision } : draft);
-      updateRule(rule); setMatches(null);
-      setNotice(`Draft v${rule.draft_version} saved. Test a matching sample before publishing.`);
+        AbortSignal.timeout(10000), selected ? "PUT" : "POST", selected ? { ...payload, revision: selected.revision } : payload);
+      updateRule(rule); setMatches(null); setEditing(false); setSelected(null);
+      notify(rule.tested ? "Rule draft saved and tested." : "Rule draft saved. No sample matched; it remains disabled until a matching test passes.", rule.tested ? "success" : "info");
     });
   }
 
-  async function test(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    if (!selected) return;
+  async function testDraft() {
+    if (!draft.name.trim() || !draft.pattern.trim() || !Number.isInteger(draft.score) || draft.score < 1 || draft.score > 100) {
+      const message = "Complete the rule name, match text, and a whole-number score from 1 to 100 before testing.";
+      setError(message); notify(message, "error"); return;
+    }
     await perform(async () => {
-      const result = await readAPI<TestResult>(`detection-rules/${selected.id}/test`, token, AbortSignal.timeout(10000),
-        "POST", { revision: selected.revision, samples });
-      updateRule(result.rule); setMatches(result.matched_indices);
+      let matchedIndices: number[];
+      if (selected && !dirty) {
+        const result = await readAPI<TestResult>(`detection-rules/${selected.id}/test`, token, AbortSignal.timeout(10000), "POST", { revision: selected.revision, samples });
+        updateRule(result.rule); matchedIndices = result.matched_indices;
+      } else {
+        const result = await readAPI<{ matched_indices: number[] }>("detection-rules/test", token, AbortSignal.timeout(10000), "POST", { ...draft, samples });
+        matchedIndices = result.matched_indices;
+      }
+      setMatches(matchedIndices);
+      const message = `${matchedIndices.length} of ${samples.length} samples matched.${matchedIndices.length ? ` Each match adds ${draft.score} points.` : " A matching sample is required before enabling this rule."}`;
+      notify(message, matchedIndices.length ? "success" : "info");
     });
   }
 
-  async function changeActivation(enabled: boolean) {
-    if (!selected) return;
-    await perform(async () => {
-      const rule = await readAPI<Rule>(`detection-rules/${selected.id}/activation`, token, AbortSignal.timeout(10000),
-        "PUT", { revision: selected.revision, enabled });
-      updateRule(rule);
-      setNotice(rule.enabled ? `Version ${rule.published_version} is active for scan assessments.` : "Rule disabled.");
+  async function confirmPendingAction() {
+    if (!pendingAction) return;
+    const action = pendingAction;
+    const succeeded = await perform(async () => {
+      if (action.kind === "activation") {
+        const rule = await readAPI<Rule>(`detection-rules/${action.rule.id}/activation`, token, AbortSignal.timeout(10000),
+          "PUT", { revision: action.rule.revision, enabled: action.enabled });
+        updateRule(rule);
+        notify(rule.enabled ? `Rule enabled. Version ${rule.published_version} is active for future scan assessments.` : "Rule disabled.", "success");
+      } else if (action.kind === "rollback") {
+        const updated = await readAPI<Rule>(`detection-rules/${action.rule.id}/rollback`, token, AbortSignal.timeout(10000),
+          "POST", { revision: action.rule.revision, version: action.version });
+        updateRule(updated); setRefresh(value => value + 1);
+        notify(`Published v${action.version} restored and active. Existing history preserved.`, "success");
+      } else {
+        await readAPI<{ deleted: boolean }>(`detection-rules/${action.rule.id}?revision=${action.rule.revision}`, token, AbortSignal.timeout(10000), "DELETE");
+        setData(current => current && { ...current, rules: current.rules.filter(rule => rule.id !== action.rule.id) });
+        setHistoryId(current => current === action.rule.id ? null : current);
+        setSelected(current => current?.id === action.rule.id ? null : current);
+        notify("Rule deleted.", "success");
+      }
     });
+    if (succeeded) setPendingAction(null);
   }
 
   async function rollbackVersion(rule: Rule, version: number) {
-    if (!window.confirm(`Restore published v${version} for "${rule.name}"? This immediately changes live scoring. The draft and history will be preserved.`)) return;
-    await perform(async () => {
-      const updated = await readAPI<Rule>(`detection-rules/${rule.id}/rollback`, token, AbortSignal.timeout(10000),
-        "POST", { revision: rule.revision, version });
-      updateRule(updated);
-      setRefresh(value => value + 1);
-      setNotice(`Published v${version} restored and active. Existing history preserved.`);
-    });
+    setPendingAction({ kind: "rollback", rule, version });
   }
 
   if (!token) return <p className="panel section-note rules-panel">Connect the API to view your tenant’s custom rules.</p>;
@@ -279,10 +340,7 @@ export function DetectionRules({ token }: { token: string }) {
   const locked = busy || loading;
   const historyRule = data?.rules.find(rule => rule.id === historyId);
   const hasDraft = selected && selected.draft_version !== selected.published_version;
-  const feedback = <>
-    {error && <p className="api-error rules-message" role="alert">{error}</p>}
-    {notice && <p className="action-notice rules-message" role="status">{notice}</p>}
-  </>;
+  const feedback = error && <p className="api-error rules-message" role="alert">{error}</p>;
 
   return <section className="panel rules-panel" aria-labelledby="custom-rules-title">
     <div className="table-heading"><h2 id="custom-rules-title">Custom rules</h2><div className="heading-actions">
@@ -300,54 +358,58 @@ export function DetectionRules({ token }: { token: string }) {
       <th aria-label="Rule actions" /></tr></thead><tbody>{data.rules.map(rule => <tr key={rule.id} className={selected?.id === rule.id ? "selected" : ""}>
       <td><strong>{rule.name}</strong></td><td>{sources[rule.source]}</td><td className="rule-condition">{fields[rule.field]} contains <code>{rule.pattern}</code></td>
       <td>{rule.score}</td><td><RuleState rule={rule} />{rule.published_version !== null && rule.published_version !== rule.draft_version && <div>Draft v{rule.draft_version}</div>}</td>
-      <td><div className="rule-controls"><button type="button" className="button" aria-expanded={historyId === rule.id} aria-label={`Version history for ${rule.name}`}
-        onClick={() => setHistoryId(historyId === rule.id ? null : rule.id)}>History</button>
-        {data.can_manage && <button type="button" className="button" disabled={locked || exporting} aria-label={`Export saved draft of ${rule.name}`}
-          onClick={() => void downloadYAML(rule)}><Download size={15} />Export draft</button>}
-        {data.can_manage && <button type="button" className="button" disabled={locked} aria-label={`Edit ${rule.name}`} onClick={() => open(rule)}>Edit</button>}</div></td>
+       <td><div className="rule-controls">
+         {data.can_manage && (rule.enabled
+           ? <button type="button" className="button" disabled={locked} aria-label={`Disable ${rule.name}`} onClick={() => setPendingAction({ kind: "activation", rule, enabled: false })}>Disable</button>
+           : <button type="button" className="button" disabled={locked || !rule.tested} title={!rule.tested ? "Test this rule with a matching sample before enabling it" : undefined} aria-label={`Enable ${rule.name}`} onClick={() => setPendingAction({ kind: "activation", rule, enabled: true })}>Enable</button>)}
+         {data.can_manage && <button type="button" className="button" disabled={locked} aria-label={`Edit ${rule.name}`} onClick={() => open(rule)}>Edit</button>}
+         {data.can_manage && <button type="button" className="button danger" disabled={locked || rule.enabled} title={rule.enabled ? "Disable the rule before deleting it" : undefined} aria-label={`Delete ${rule.name}`} onClick={() => setPendingAction({ kind: "delete", rule })}>Delete</button>}
+         {data.can_manage && <button type="button" className="button" disabled={locked || exporting} aria-label={`Export saved draft of ${rule.name}`} onClick={() => void downloadYAML(rule)}><Download size={15} />Export draft</button>}
+         <button type="button" className="button" aria-expanded={historyId === rule.id} aria-label={`Version history for ${rule.name}`} onClick={() => setHistoryId(historyId === rule.id ? null : rule.id)}>History</button>
+       </div></td>
     </tr>)}</tbody></table></div>}
     {!editing && feedback}
     {historyRule && <RuleHistory key={`${historyRule.id}-${historyRule.published_version}-${refresh}`} rule={historyRule} token={token}
       exporting={locked || exporting} exportVersion={data?.can_manage ? version => void downloadYAML(historyRule, version) : undefined} rollbackVersion={data?.can_manage ? version => void rollbackVersion(historyRule, version) : undefined} />}
     {importing && <RuleYAMLImport token={token} close={() => setImporting(false)} saved={rule => {
-      setImporting(false); open(rule); updateRule(rule); setNotice("YAML imported as a draft. Test a matching sample before publishing.");
+       setImporting(false); open(rule); updateRule(rule); notify("YAML imported as a draft. Test the saved draft before enabling it.", "info");
     }} />}
-    {editing && data?.can_manage && <div className="rule-editor">
-      <div className="table-heading"><h2>{selected ? "Edit rule" : "New rule"}</h2>
-        <button className="button" type="button" disabled={busy} onClick={() => { setEditing(false); setSelected(null); }}>Close editor</button></div>
-      <form onSubmit={save}><fieldset className="rule-form rule-definition" disabled={locked} aria-label="Rule definition">
-        <label>Rule name<input required maxLength={100} value={draft.name} onChange={event => setDraft({ ...draft, name: event.target.value })} /></label>
-        <label>Source<select value={draft.source} onChange={event => setDraft({ ...draft, source: event.target.value as Definition["source"] })}>
-          {Object.entries(sources).map(([key, name]) => <option key={key} value={key}>{name}</option>)}
-        </select></label>
-        <label>Match field<select value={draft.field} onChange={event => setDraft({ ...draft, field: event.target.value as Definition["field"] })}>
-          {Object.entries(fields).map(([key, name]) => <option key={key} value={key}>{name}</option>)}
-        </select></label>
-        <label>Contains text<input required maxLength={256} placeholder="fixture-agent.exe" value={draft.pattern} onChange={event => setDraft({ ...draft, pattern: event.target.value })} /></label>
-        <label>Points<input type="number" required min={1} max={100} value={Number.isNaN(draft.score) ? "" : draft.score} onChange={event => setDraft({ ...draft, score: event.target.valueAsNumber })} /></label>
-        <div className="rule-controls"><button className="button primary" disabled={!!selected && !dirty}>Save draft</button></div>
-        {selected?.enabled && (dirty || hasDraft) && <p className="rule-form-note">Version {selected.published_version} stays active until you publish a tested draft.</p>}
-      </fieldset></form>
-      {selected && !dirty && <form className="rule-test" onSubmit={test}>
-        <h2>Test on sample inventory</h2>
-        <p>Matching is case-insensitive. Edit the samples to check both a match and a non-match.</p>
-        {samples.map((sample, index) => <fieldset className="rule-form" key={index} disabled={locked}>
-          <legend>Sample {index + 1}{matches && <span className={`badge ${matches.includes(index) ? "green" : "neutral"}`}>
-            {matches.includes(index) ? "Match" : "No match"}</span>}</legend>
-          <label>Artifact path<input maxLength={2048} value={sample.path} onChange={event => {
-            setMatches(null); setSamples(samples.map((item, key) => key === index ? { ...item, path: event.target.value } : item));
-          }} /></label>
-          <label>Command<input maxLength={4096} value={sample.command} onChange={event => {
-            setMatches(null); setSamples(samples.map((item, key) => key === index ? { ...item, command: event.target.value } : item));
-          }} /></label>
-        </fieldset>)}
-        <div className="rule-controls"><button className="button" disabled={locked}><FlaskConical size={15} />Run test</button>
-          {(hasDraft || !selected.enabled) && <button className="button primary" type="button" disabled={locked || !selected.tested} onClick={() => void changeActivation(true)}>
-            {hasDraft ? `Publish v${selected.draft_version}` : "Enable rule"}</button>}
-          {selected.enabled && <button className="button" type="button" disabled={locked} onClick={() => void changeActivation(false)}>Disable rule</button>}</div>
-        {matches && <p role="status">{matches.length} of {samples.length} samples matched.{matches.length > 0 ? ` Each match adds ${selected.score} points.` : ""}</p>}
-      </form>}
-      {feedback}
-    </div>}
-  </section>;
-}
+     {editing && data?.can_manage && <dialog ref={editorDialog} className="rule-editor-dialog" aria-labelledby="rule-editor-title" onCancel={event => {
+       event.preventDefault(); if (!busy) { setEditing(false); setSelected(null); }
+     }}>
+       <div className="dialog-title"><div><h2 id="rule-editor-title">{selected ? "Edit rule" : "New rule"}</h2>
+         <p>Define the detection condition, test it against sample inventory, then save the draft.</p></div>
+         <button className="button icon-button" type="button" aria-label="Close rule editor" disabled={busy} onClick={() => { setEditing(false); setSelected(null); }}><X size={17} /></button></div>
+       {error && <p className="api-error" role="alert">{error}</p>}
+       <form id="rule-editor-form" className="rule-editor-form" onSubmit={save}>
+         <fieldset className="rule-form rule-definition" disabled={locked} aria-label="Rule definition">
+           <label>Rule name<input required maxLength={100} value={draft.name} onChange={event => { setDraft({ ...draft, name: event.target.value }); setMatches(null); }} /></label>
+           <label>Source<select value={draft.source} onChange={event => { setDraft({ ...draft, source: event.target.value as Definition["source"] }); setMatches(null); }}>
+             {Object.entries(sources).map(([key, name]) => <option key={key} value={key}>{name}</option>)}
+           </select></label>
+           <label>Match field<select value={draft.field} onChange={event => { setDraft({ ...draft, field: event.target.value as Definition["field"] }); setMatches(null); }}>
+             {Object.entries(fields).map(([key, name]) => <option key={key} value={key}>{name}</option>)}
+           </select></label>
+           <label>Contains text<input required maxLength={256} placeholder="fixture-agent.exe" value={draft.pattern} onChange={event => { setDraft({ ...draft, pattern: event.target.value }); setMatches(null); }} /></label>
+           <label>Points<input type="number" required min={1} max={100} step={1} value={Number.isNaN(draft.score) ? "" : draft.score} onChange={event => { setDraft({ ...draft, score: event.target.valueAsNumber }); setMatches(null); }} /></label>
+         </fieldset>
+       </form>
+       <section className="rule-test" aria-label="Test rule samples">
+         <h3>Test on sample inventory</h3>
+         <p>Matching is case-insensitive. Test the condition before saving. A matching sample is required before enabling the rule.</p>
+         {samples.map((sample, index) => <fieldset className="rule-form rule-sample" key={index} disabled={locked}>
+           <legend>Sample {index + 1}{matches !== null && <span className={`badge ${matches.includes(index) ? "green" : "neutral"}`}>{matches.includes(index) ? "Match" : "No match"}</span>}</legend>
+           <label>Artifact path<input maxLength={2048} value={sample.path} onChange={event => { setMatches(null); setSamples(current => current.map((item, key) => key === index ? { ...item, path: event.target.value } : item)); }} /></label>
+           <label>Command<input maxLength={4096} value={sample.command} onChange={event => { setMatches(null); setSamples(current => current.map((item, key) => key === index ? { ...item, command: event.target.value } : item)); }} /></label>
+         </fieldset>)}
+         {matches !== null && <p className="rule-test-result" role="status">{matches.length} of {samples.length} samples matched.{matches.length > 0 ? ` Each match adds ${draft.score} points.` : " No sample matched; this draft cannot be enabled yet."}</p>}
+       </section>
+       {selected?.enabled && (dirty || hasDraft) && <p className="rule-form-note">Published v{selected.published_version} stays active until the tested draft is published.</p>}
+       <div className="action-footer rule-editor-actions">
+         <button className="button" type="button" disabled={locked} onClick={() => void testDraft()}><FlaskConical size={15} />Test Rule</button>
+         <button className="button primary" type="submit" form="rule-editor-form" disabled={locked || matches === null || Boolean(selected && !dirty)}>Save draft</button>
+       </div>
+        </dialog>}
+        {pendingAction && <RuleActionDialog action={pendingAction} busy={busy} close={() => setPendingAction(null)} confirm={() => void confirmPendingAction()} />}
+   </section>;
+ }

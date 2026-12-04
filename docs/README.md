@@ -5,6 +5,11 @@ This directory contains the canonical feature guides, test procedures, and opera
 ## Architecture and control-plane flows — `architecture/`
 - `PLATFORM_SUPER_ADMIN_SEQUENCE_AND_DATA_FLOW.md` — end-to-end sequence diagrams, API/data flow, MSSP dashboard information architecture, database safety facts, and delivery gates.
 - `AGENT_GATEWAY_MTLS.md` — dedicated reverse-proxy mTLS trust boundary, agent gateway routes, tenant capacity/expiry policy, and verification status.
+- `DETECTION_RULE_LIFECYCLE.md` — custom detection-rule preview, save, publish, disable, and delete lifecycle.
+
+## API contracts
+- `api/DETECTION_RULES.md` — custom rule preview, save, edit, activation, and deletion API contracts.
+
 
 ## Features and product behavior — `features/`
 - `ALERT_SUPPRESSION_GUI.md` — suppression workspace behavior, implementation and acceptance.
@@ -15,6 +20,7 @@ This directory contains the canonical feature guides, test procedures, and opera
 - `SCHEDULED_TASKS_COVERAGE_NEXT.md` — scheduled-task coverage roadmap.
 - `STARTUP_FOLDER_COVERAGE.md` — Startup Folder coverage and limitations.
 - `VIRUSTOTAL_INTEGRATION.md` — VirusTotal integration and fixture behavior.
+- `CUSTOM_DETECTION_RULE_MANAGEMENT.md` — modal rule authoring, Test Rule-before-save, lifecycle controls, and global notifications.
 
 ## Verification and test procedures — `testing/`
 - `ALERT_SUPPRESSION_LIVE_VALIDATION.md` — scoped live/lab validation evidence and limits.
@@ -24,6 +30,7 @@ This directory contains the canonical feature guides, test procedures, and opera
 - `WINDOWS_AGENT_INTEGRATION_TESTING.md` — Windows agent integration test entry points.
 - `WINDOWS_VM_E2E_2026-11-22.md` — dated Windows VM end-to-end evidence.
 - `WINDOWS_VIRUSTOTAL_LIVE_VALIDATION_2026-11-28.md` — dated VirusTotal live-validation record.
+- `DETECTION_RULES_REGRESSION.md` — dashboard and backend custom-rule regression commands and acceptance criteria.
 
 ## Operations, resilience and rollout — `operations/`
 - `DATABASE_LIFECYCLE.md` — database startup, shutdown and lifecycle constraints.
@@ -64,6 +71,7 @@ See `../engineering/README.md` for the engineering-record ownership map, `../eng
 
 ## Product security baseline — `security/`
 - `security/SECURITY_FEATURES.md` — canonical Advanced XDR security features, implementation status, cross-platform security contract and SEC-01–SEC-11 acceptance gates.
+- `security/CUSTOM_DETECTION_RULES.md` — administrator, tenant, revision, test-before-enable, and deletion controls.
 
 ## OS implementation specifications — `platforms/`
 - `platforms/WINDOWS.md` — Windows endpoint security implementation.

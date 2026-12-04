@@ -15,6 +15,10 @@ Status: Initial gate specification. This document does not imply that any gate h
 | PG-QG-08 Integrated candidate | Full isolated stack | Candidate-only DB/API/gateway/dashboard integration evidence | Cross-component readiness or isolation unverified |
 | PG-QG-09 Operational acceptance | Deployment/recovery | Approved controlled drill, recovery and rollback evidence, operator sign-off | Missing authorization or incomplete recovery evidence |
 
+- 2026-12-05 dashboard verification: `npm run typecheck` PASS, `npm run build` PASS, full Playwright suite 146/146 PASS, and focused rule/card suite 11/11 PASS. The full browser run logged one non-failing `/api/notifications` proxy `ECONNRESET`; the isolated GUI19 rerun passed 1/1 without the warning. Treat it as a non-reproduced harness observation, not a product failure.
+- 2026-12-05 backend verification: full suite 162 passed, 99 skipped, 92 subtests passed. Two tenant-expiration fixture failures were traced to local-date/UTC-date mismatch and corrected to use UTC, matching production policy. PostgreSQL-backed rule lifecycle/tenant/audit/cascade integration remains NOT RUN because `PERSISTGUARD_TEST_DATABASE_URL` is not configured; PG-QG-03 is NOT COMPLETE.
+- Ruff lint check PASS for the changed backend files; the new standalone matcher test file passes `ruff format --check`. Existing legacy backend files have unrelated formatter drift; whole-file formatting was not applied to avoid unrelated changes.
+
 ## Enforcement notes
 - The CI workflow enforces backend tests, a disposable PostgreSQL regression identity check, Windows supervisor tests, Linux/Windows Go tests, Windows agent package/upgrade checks, and dashboard typecheck/E2E. Other listed checks remain planned until added and observed passing.
 - Local Windows supervisor verification on 2026-12-01: 246 tests passed, including child ownership after password-transfer failure and structured diagnostic correlation/redaction. Hosted run `46635407863` for commit `549410019cf4c1ef9c4ec905d6dff6823ed489aa` also passed the supervisor job.

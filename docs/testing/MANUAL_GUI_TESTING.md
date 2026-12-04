@@ -413,3 +413,42 @@ protects against effect-replay cleanup revoking a still-active in-memory API con
 11. Verify Users pagination shows five rows per page, moves forward/back, and resets to page one after search, tenant selection, account creation, or refresh. Confirm no-result searches display a clear empty message.
 12. Sign in as Tenant Admin. Confirm Users remains scoped to that tenant and no cross-tenant account can be selected or managed. Analyst and Viewer must not see or directly open Users.
 13. Recheck the workspace at 390px and 1440px widths. Tables may scroll horizontally, but controls must remain reachable and the document must not gain horizontal overflow.
+
+
+## Investigations summary ClassCard density and dropdown alignment — 2026-12-04
+
+- Confirm the four summary ClassCards (Total Investigations, New, In Progress, Resolved) are compact at 56px minimum height on desktop and mobile. Their icons, labels, colors, and counts remain visible and unchanged.
+- Confirm the Tenant, All severities, and case Alert Status dropdown chevrons sit at the far-right inset of their controls. The Super Admin menu remains aligned within its existing trigger.
+- Confirm no unrelated panel, filter, table, search, or page spacing changed.
+
+
+## Investigations ClassCard inset and compact height — 2026-12-05
+
+- Verify the four summary ClassCards are exactly 48px high on desktop and mobile.
+- Verify the ClassCards group has 16px left/right inner padding from the Investigations panel border and retains its 10px inter-card gap.
+- Verify no other Investigations content or table geometry changes.
+
+
+## Active Stage B Candidate UI verification — 2026-12-05
+
+- Open the existing Stage B Candidate dashboard on its configured UI port (3432). Confirm the four Investigations ClassCards are 48px high, have 16px left/right inset from the panel border, and retain the existing icons and labels.
+- Recheck at 390px width: the four cards use the two-column layout, remain 48px high, and retain the same 16px outer inset.
+- This UI-only update does not restart or modify the Candidate API, PostgreSQL, or Candidate Supervisor.
+
+
+## Custom Detection Rule modal, lifecycle, and Investigations panel — 2026-12-05
+
+1. Sign in as Platform Super Admin or Tenant Admin and open Rules and Detection. Confirm **New rule** opens a modal dialog, not an inline editor.
+2. Enter a rule definition. Confirm **Save draft** is disabled until **Test Rule** completes. Run the test and verify each sample is marked Match or No match and the matched count is shown.
+3. Change the rule name, source, match field, pattern, score, or sample inventory after testing. Confirm the previous test result clears and Save draft becomes disabled until the revised rule is tested again.
+4. Save a rule with a matching sample. Confirm the draft appears in the table as tested and the global toast reports success. Save a no-match draft in a separate disposable test and confirm it cannot be enabled.
+5. Open Edit. Confirm the same modal is used. Test an unchanged saved rule and verify its tested state is recorded. Edit the definition, test it, save it, and verify the draft version increments while any currently published version remains active until the new draft is enabled.
+6. Enable the tested draft. Confirm the enable dialog identifies the rule and publishing behavior. Verify the active published version appears in the table and an audit event is recorded.
+7. Disable the rule. Confirm the disable dialog, verify future assessments will no longer apply it, and confirm the global toast appears.
+8. While the rule is enabled, verify Delete is disabled. After disabling it, select Delete and verify the confirmation explicitly warns that published-version history will be permanently removed. Use only a disposable test rule; confirm deletion and verify the row and version history are gone while the audit event remains.
+9. Verify stale revisions return a conflict and another tenant cannot edit, disable, or delete the rule. Analysts and Viewers must see the list/history but no New, Enable, Disable, Edit, or Delete controls.
+10. Verify Test Rule, Save, Enable, Disable, Delete, and rollback feedback all use the shared global toast and the same dialog styling; no native browser confirm or new SweetAlert dependency is introduced.
+11. In Alert Detection, verify each of the four ClassCards is exactly 48px high, the group has 16px left/right inset and 10px inter-card gap, and the outer Investigations panel has a 700px minimum height with pagination near the lower edge. Check 1440px and 390px widths.
+12. Confirm the table columns, search field, severity filter, alert status controls, and page navigation remain functional and unchanged.
+
+No live Candidate UI restart or deployment is part of this source-level verification. Obtain separate explicit authorization before changing a running service.
