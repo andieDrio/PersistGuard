@@ -22,6 +22,7 @@ CANDIDATE_ISSUER = "urn:persistguard:stageb:candidate"
 CANDIDATE_AUDIENCE = "persistguard-stageb-candidate"
 
 CANDIDATE_ORIGIN = "http://127.0.0.1:18000"
+CANDIDATE_DASHBOARD_ORIGIN = "http://127.0.0.1:3432"
 
 
 class CandidateConfigurationError(ValueError):
@@ -264,7 +265,7 @@ def build_candidate_environment(
         "PERSISTGUARD_AUTH_AUDIENCE":
             CANDIDATE_AUDIENCE,
         "PERSISTGUARD_DASHBOARD_ORIGINS":
-            CANDIDATE_ORIGIN,
+            CANDIDATE_DASHBOARD_ORIGIN,
         "PERSISTGUARD_SESSION_INSECURE_LOOPBACK":
             "true",
         "PERSISTGUARD_DB_CONNECT_SECONDS":

@@ -5,7 +5,7 @@ import { useEffect, useRef, useState } from "react";
 import {
   Activity, ArrowDown, ArrowLeft, ArrowRight, Check, ChevronDown, ChevronRight,
   CircleAlert, ClipboardList, Layers3, ListFilter, Monitor, Plug, RefreshCw, Search,
-  Plus, ShieldCheck, TriangleAlert, UserRoundPlus,
+  Plus, ShieldCheck, TriangleAlert, UserRoundPlus, Users,
 } from "lucide-react";
 import { APIError, createAPISession, revokeAPISession, pollWhileVisible, readAPI } from "./api";
 import { useToastNotice } from "./toast";
@@ -21,6 +21,7 @@ import { Authentication } from "./authentication";
 import { VirusTotalButton } from "./virustotal";
 import { InventoryHashes, inventoryHashArtifacts } from "./inventory-hashes";
 import { ProfileSettings, SessionControls } from "./session-controls";
+import { PlatformOverview } from "./platform-overview";
 
 const pageSize = 7;
 const batchSize = 100;
@@ -36,7 +37,7 @@ const serviceOperations = new Map([
   ["open_manager", "Open Service Control Manager"],
   ["enumerate_services", "Enumerate services"],
 ]);
-type View = typeof sections[number]["id"] | "scan-history" | "scan-schedules" | "endpoint-onboarding" | "api-integration" | "profile" | "settings";
+type View = typeof sections[number]["id"] | "alerts" | "scan-history" | "scan-schedules" | "endpoint-onboarding" | "api-integration" | "profile" | "settings" | "platform-overview";
 type Route = { view: View } | { view: "source-scan"; query: string; keepFindings: boolean } |
   { view: "schedule-history"; scheduleId: string | null };
 type ScanFinding = Finding & { source: string };
@@ -239,7 +240,7 @@ function SourceScan({ target, token, endpoints, notice }: {
       {loaded && <p>Last status check <time dateTime={loaded.checkedAt.toISOString()}>{refreshTimeFormat.format(loaded.checkedAt)}</time></p>}</div>
       <div className="heading-actions">
         <a className="button" href={scheduleId ? scanScheduleHistoryHref(scheduleId) : "#alerts"}>
-          <ArrowLeft size={15} />{scheduleId ? "Back to run history" : "Back to Alerts"}</a>
+          <ArrowLeft size={15} />{scheduleId ? "Back to run history" : "Back to Alert Detection"}</a>
         {jobId && token && <button className="button refresh" type="button" onClick={() => setRevision(value => value + 1)}>
           <RefreshCw size={15} />Refresh scan</button>}
       </div></div>
@@ -285,6 +286,9 @@ function WorkspaceApp({ initialToken, loggedOut, switchTenant }: {
   const [lastStatusCheck, setLastStatusCheck] = useState<Date | null>(null);
   const [notice, setNotice] = useToastNotice();
   const [canManage, setCanManage] = useState(false);
+  const [platformAdmin, setPlatformAdmin] = useState(false);
+  const [canManageUsers, setCanManageUsers] = useState(false);
+  const [canManageIntegrations, setCanManageIntegrations] = useState(false);
   const [canOnboard, setCanOnboard] = useState(false);
   const [route, setRoute] = useState<Route>({ view: "dashboard" });
   const [endpoints, setEndpoints] = useState<ScanTarget[]>([]);
@@ -299,7 +303,10 @@ function WorkspaceApp({ initialToken, loggedOut, switchTenant }: {
   const sourceScanOpen = route.view === "source-scan";
   const scheduleHistoryOpen = route.view === "schedule-history";
   const view = sourceScanOpen ? "scan-history" : scheduleHistoryOpen ? "scan-schedules" : route.view;
-  const currentView = view === "endpoint-onboarding" && (!live || !canOnboard) ? "endpoints" : view;
+  const currentView = view === "platform-overview" && !platformAdmin ? "dashboard" :
+    view === "users" && (!live || !canManageUsers) ? "dashboard" :
+    view === "api-integration" && (!live || !canManageIntegrations) ? "access-denied" :
+    view === "endpoint-onboarding" && (!live || !canOnboard) ? "endpoints" : view;
   const findingsOpen = currentView === "alerts";
   const hostnames = new Map(endpoints.map(endpoint => [endpoint.id, endpoint.hostname]));
   const jobs = live ? liveJobs.map(job => ({ ...job, endpointLabel: hostnames.get(job.endpoint_id) })) : previewJobs;
@@ -315,6 +322,15 @@ function WorkspaceApp({ initialToken, loggedOut, switchTenant }: {
   const scanHistoryOpen = currentView === "scan-history" && !sourceScanOpen;
   const activePageIds = items.filter(job => activeStatuses.includes(job.status)).map(job => job.id).join(",");
   const pollIds = live && scanHistoryOpen && !loading && !scanAction ? activePageIds : "";
+
+  useEffect(() => {
+    if (!live) { setPlatformAdmin(false); setCanManageUsers(false); setCanManageIntegrations(false); return; }
+    const request = new AbortController();
+    readAPI<{ platform_admin: boolean; can_manage_users: boolean; can_manage_integrations: boolean }>("session", token, request.signal)
+      .then(data => { if (!request.signal.aborted) { setPlatformAdmin(data.platform_admin); setCanManageUsers(data.can_manage_users); setCanManageIntegrations(data.can_manage_integrations); } })
+      .catch(() => { if (!request.signal.aborted) { setPlatformAdmin(false); setCanManageUsers(false); setCanManageIntegrations(false); } });
+    return () => request.abort();
+  }, [live, token]);
 
   useEffect(() => {
     const sidebarElement = sidebar.current;
@@ -387,7 +403,8 @@ function WorkspaceApp({ initialToken, loggedOut, switchTenant }: {
         setRoute({ view: "schedule-history", scheduleId: new URLSearchParams(query).get("history") });
         return;
       }
-      if (id === "findings") { setRoute({ view: "alerts" }); return; }
+      if (id === "findings" || id === "alerts") { setRoute({ view: "alerts" }); return; }
+      if (id === "platform-overview") { setRoute({ view: "platform-overview" }); return; }
       const target = sections.find(section => section.id === id);
       if (target) setRoute({ view: target.id });
       else if (id === "scan-history" || id === "scan-detail") setRoute({ view: "scan-history" });
@@ -464,30 +481,32 @@ function WorkspaceApp({ initialToken, loggedOut, switchTenant }: {
   return <div className={`shell ${currentView === "cases" ? "cases-shell" : ""}`}>
     <aside className="sidebar" ref={sidebar}>
       <a className="brand" href="#dashboard"><span className="brand-mark"><ShieldCheck size={23} strokeWidth={2} /></span><span>PersistGuard</span></a>
-      <div className="side-body"><p className="nav-label">OPERATIONS</p>
+      <div className="side-body">{live && platformAdmin && <><p className="nav-label">MSSP PLATFORM</p><nav aria-label="Platform administration">
+        <a href="#platform-overview" className={currentView === "platform-overview" ? "nav-current" : ""} aria-current={currentView === "platform-overview" ? "page" : undefined}><ShieldCheck size={18} />Platform overview</a>
+      </nav></>}<p className="nav-label">OPERATIONS</p>
         <nav aria-label="Workspace">
-          {sections.map(({ id, label, icon: Icon }) => <a key={id} href={`#${id}`} className={currentView === id ? "nav-current" : ""}
+          {sections.filter(entry => entry.id !== "users" || live && canManageUsers).map(({ id, label, icon: Icon }) => <a key={id} href={`#${id}`} className={currentView === id ? "nav-current" : ""}
             aria-current={currentView === id ? "page" : undefined}><Icon size={18} />{label}</a>)}
+          {live && canManageIntegrations && <a className={currentView === "api-integration" ? "nav-current" : ""} href="#api-integration"
+            aria-current={currentView === "api-integration" ? "page" : undefined}><Plug size={18} />API Integrations</a>}
           <a className={currentView === "scan-history" || currentView === "scan-schedules" ? "nav-current" : ""}
             href="#scan-history" aria-current={currentView === "scan-history" ? "page" : undefined}>
             <Layers3 size={18} />Scan history</a>
           {live && canOnboard && <a className={currentView === "endpoint-onboarding" ? "nav-current" : ""} href="#endpoint-onboarding"
             aria-current={currentView === "endpoint-onboarding" ? "page" : undefined}><UserRoundPlus size={18} />Endpoint onboarding</a>}
-          <a className={currentView === "api-integration" ? "nav-current" : ""} href="#api-integration"
-            aria-current={currentView === "api-integration" ? "page" : undefined}><Plug size={18} />API Integration</a>
         </nav>
       </div>
       <div className="side-footer"><span className={`side-dot ${live ? "is-live" : ""}`} /><div><strong>{live ? "Signed-in workspace" : "Sign in required"}</strong><small>{live ? "Account access verified" : "PersistGuard"}</small></div></div>
     </aside>
     <div className="workspace">
       <header className="topbar" ref={topbar}>
-        <span className="topbar-label">Operations</span>
+        <span className="topbar-label">{currentView === "platform-overview" ? "MSSP Control Center" : "Operations"}</span>
         <SessionControls token={token} logout={disconnect} switchTenant={switchTenant} refresh={profileRevision} />
       </header>
       {(findingsOpen || (sourceScanOpen && route.keepFindings)) && <div hidden={!findingsOpen}>
         <WorkspaceSection key={`findings-${live}`} section="alerts" token={token} />
       </div>}
-      {findingsOpen ? null : currentView === "api-integration" ?
+      {findingsOpen ? null : currentView === "access-denied" ? <main className="access-denied-page" role="alert"><div className="heading"><div><h1>Access denied</h1><p>API Integrations are available to administrators only.</p></div></div></main> : currentView === "platform-overview" ? <PlatformOverview token={token} onNavigate={view => setRoute({ view })} /> : currentView === "api-integration" ?
         <APIIntegration token={token} /> : currentView === "profile" || currentView === "settings" ?
         <ProfileSettings key={currentView} mode={currentView} token={token} saved={() => setProfileRevision(value => value + 1)} /> : sourceScanOpen ?
         <SourceScan key={`${route.query}-${live}`} target={parseScanLink(route.query)} token={token} endpoints={endpoints} notice={notice}

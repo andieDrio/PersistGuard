@@ -8,6 +8,36 @@ for (const role of ["admin", "analyst", "viewer"] as const) {
     const token = await connect(page, role, "/#tenant");
     await expect(page.getByLabel("Current tenant")).toBeDisabled();
     await expect(page.getByRole("button", { name: "Create tenant", exact: true })).toHaveCount(0);
+    if (role === "admin") {
+      await expect(page.getByRole("link", { name: "Users", exact: true })).toBeVisible();
+      await page.getByRole("link", { name: "Tenant", exact: true }).click();
+      await expect(page.getByRole("columnheader", { name: "Tenant ID", exact: true })).toBeVisible();
+      await expect(page.getByRole("columnheader", { name: "Date Creation", exact: true })).toBeVisible();
+      await expect(page.getByRole("row").filter({ hasText: "Regression tenant" })).toContainText("PG-000001");
+      await expect(page.getByRole("row").filter({ hasText: "Regression tenant" })).toContainText("Jan 1, 2026");
+      await page.getByRole("button", { name: "View tenant Regression tenant (PG-000001)", exact: true }).click();
+      await expect(page.getByRole("dialog", { name: "Tenant details" })).toContainText("PG-000001");
+      await expect(page.getByRole("dialog", { name: "Tenant details" })).toContainText("Date Creation");
+      await page.getByRole("button", { name: "Close", exact: true }).click();
+      await page.getByRole("link", { name: "Users", exact: true }).click();
+      await expect(page.getByRole("link", { name: "Users", exact: true })).toHaveAttribute("aria-current", "page");
+      await expect(page.getByRole("heading", { name: "User accounts", exact: true })).toBeVisible();
+      await expect(page.getByRole("row").filter({ hasText: "analyst-a@example.test" })).toBeVisible();
+      await expect(page.getByRole("row").filter({ hasText: "viewer-a@example.test" })).toBeVisible();
+      await expect(page.getByRole("row").filter({ hasText: "admin-b@example.test" })).toHaveCount(0);
+      await expect(page.getByRole("row").filter({ hasText: "platform@example.test" })).toHaveCount(0);
+      await page.getByLabel("Role for analyst-a@example.test").selectOption("viewer");
+      await expect(page.getByLabel("Role for analyst-a@example.test")).toHaveValue("viewer");
+      page.once("dialog", dialog => dialog.accept());
+      await page.getByLabel("Account status for analyst-a@example.test").selectOption("deactivated");
+      await expect(page.getByLabel("Account status for analyst-a@example.test")).toHaveValue("deactivated");
+      await expect(page.getByRole("row").filter({ hasText: "analyst-a@example.test" })).toContainText("Deactivated");
+      await page.getByLabel("Account status for analyst-a@example.test").selectOption("active");
+      await expect(page.getByLabel("Account status for analyst-a@example.test")).toHaveValue("active");
+    } else {
+      await expect(page.getByRole("link", { name: "Users", exact: true })).toHaveCount(0);
+      await expect(page.getByRole("heading", { name: "User accounts", exact: true })).toHaveCount(0);
+    }
     expect((await page.request.get("/pg-api/workspace?section=endpoints", { headers: { Authorization: `Bearer ${token}`, "X-PersistGuard-Tenant": secondTenant } })).status()).toBe(403);
     const adminHeaders = { Authorization: `Bearer ${token.replace(`-${role}-`, "-admin-")}` };
     if (role === "viewer") expect((await page.request.post("/pg-api/blocklist", { headers: adminHeaders, data: { kind: "domain", value: "blocked.example.test" } })).ok()).toBe(true);
@@ -58,14 +88,33 @@ test("Platform Admin performs tenant CRUD with archive protection and real overv
   await page.getByRole("button", { name: "Create tenant", exact: true }).click();
   await page.getByLabel("Tenant Name", { exact: true }).fill("Example Customer");
   await page.getByRole("combobox", { name: "Category", exact: true }).selectOption("public");
+  await page.getByLabel("Agent Capacity", { exact: true }).fill("250");
+  await page.getByLabel("Expiration Date", { exact: true }).fill("2027-12-31");
+  await expect(page.getByLabel("Tenant ID")).toHaveAttribute("readonly", "");
+  await expect(page.getByLabel("Date Creation")).toHaveAttribute("readonly", "");
   await page.getByRole("dialog", { name: "Create tenant" }).getByRole("button", { name: "Create tenant", exact: true }).click();
   await expect(page.getByRole("dialog", { name: "Create tenant" })).toHaveCount(0);
   const createdToast = page.getByRole("status").filter({ hasText: "Tenant Example Customer created successfully." });
   await expect(createdToast).toBeVisible();
+  await expect(page.getByRole("dialog", { name: "Tenant details", exact: true })).toContainText("PG-000003");
+  await page.getByRole("dialog", { name: "Tenant details", exact: true }).getByRole("button", { name: "Close", exact: true }).click();
   await page.clock.fastForward(5000);
   await expect(createdToast).toHaveCount(0);
+  await page.getByRole("link", { name: "Users", exact: true }).click();
+  await page.getByLabel("Tenant for user management").selectOption(secondTenant);
+  await page.getByLabel("Username", { exact: true }).fill("tenant-b-admin");
+  await page.getByLabel("Email", { exact: true }).fill("tenant-b-admin@example.test");
+  await page.getByLabel("Display name", { exact: true }).fill("Tenant B Admin");
+  await page.locator('form[aria-label="Create tenant user"] select[name="role"]').selectOption("admin");
+  await page.getByLabel("Initial password", { exact: true }).fill("Fixture-Tenant-Admin-2026!");
+  await page.getByRole("button", { name: "Create account", exact: true }).click();
+  await expect(page.getByRole("status").filter({ hasText: "User account created." })).toBeVisible();
+  await expect(page.getByRole("row").filter({ hasText: "tenant-b-admin@example.test" })).toBeVisible();
+  await page.getByRole("link", { name: "Tenant", exact: true }).click();
   let row = page.getByRole("row").filter({ hasText: "Example Customer" });
   await expect(row.getByRole("cell", { name: "Public", exact: true })).toBeVisible();
+  await expect(row.getByRole("cell", { name: "250", exact: true })).toBeVisible();
+  await expect(row.getByRole("cell", { name: "2027-12-31", exact: true })).toBeVisible();
   await expect(row).toBeVisible();
 
   await expect(page.getByLabel("Current tenant").getByRole("option", { name: "Example Customer", exact: true })).toHaveCount(1);
@@ -96,7 +145,7 @@ test("Platform Admin performs tenant CRUD with archive protection and real overv
   await expect(row).toHaveCount(0);
   await page.getByRole("link", { name: "Dashboard", exact: true }).click();
   await expect(page.getByText("Platform overview · All authorized companies", { exact: true })).toBeVisible();
-  await expect(page.getByRole("heading", { name: "Recent activity", exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Recent activity", exact: true })).toHaveCount(0);
   await page.screenshot({ path: test.info().outputPath("platform-dashboard.png"), fullPage: true });
 });
 
@@ -143,13 +192,15 @@ test("switching tenants aborts an old in-flight alert response before it can pop
       done();
     } else await route.continue();
   });
-  await page.getByRole("link", { name: "Alerts", exact: true }).click();
+  await page.getByRole("link", { name: "Alert Detection", exact: true }).click();
+
   await waiting;
   const aborted = page.waitForEvent("requestfailed", request => request.url().includes("alerts?") && !request.headers()["x-persistguard-tenant"]);
   try {
     await page.getByLabel("Current tenant").selectOption(secondTenant);
     await aborted;
-    await page.getByRole("link", { name: "Alerts", exact: true }).click();
+    await page.getByRole("link", { name: "Alert Detection", exact: true }).click();
+
     await expect(page.getByText("No detection alerts yet.", { exact: false })).toBeVisible();
   } finally { release(); }
   await completed;
@@ -185,14 +236,16 @@ test("Admin custom platform keys are write-only and supported VirusTotal names u
 });
 
 for (const role of ["analyst", "viewer"] as const) {
-  test(`${role} can see platform metadata but cannot configure custom API keys`, async ({ page }) => {
+  test(`${role} cannot open the API Integrations settings page but may read authorized metadata`, async ({ page }) => {
     const token = await connect(page, role, "/#api-integration");
     const headers = { Authorization: `Bearer ${token.replace(`-${role}-`, "-admin-")}` };
     await page.request.post("/pg-api/integrations/custom", { headers, data: { platform_name: "Read only platform", api_key: "fixture-custom-api-key" } });
-    await page.getByRole("button", { name: "Refresh API platforms", exact: true }).click();
-    await expect(page.getByText("Read only platform", { exact: true })).toBeVisible();
-    await expect(page.getByRole("button", { name: "Add API integration", exact: true })).toHaveCount(0);
-    await expect(page.getByRole("button", { name: "Edit API platform", exact: true })).toHaveCount(0);
+    await expect(page.getByRole("link", { name: "API Integrations", exact: true })).toHaveCount(0);
+    await expect(page.getByRole("heading", { name: "Access denied", exact: true })).toBeVisible();
+    const metadata = await page.request.get("/pg-api/integrations/custom", { headers: { Authorization: `Bearer ${token}` } });
+    expect(metadata.status()).toBe(200);
+    expect((await metadata.json()).integrations.some((item: { platform_name: string }) => item.platform_name === "Read only platform")).toBe(true);
+    await expect(page.getByRole("heading", { name: "API platforms", exact: true })).toHaveCount(0);
   });
 }
 
@@ -203,7 +256,7 @@ test("tenant list and custom key forms recover from service errors without displ
   await page.unroute("**/pg-api/tenants");
   await page.getByRole("button", { name: "Retry tenants", exact: true }).click();
   await expect(page.getByRole("button", { name: "Create tenant", exact: true })).toBeVisible();
-  await page.getByRole("link", { name: "API Integration", exact: true }).click();
+  await page.getByRole("link", { name: "API Integrations", exact: true }).click();
   const custom = page.getByRole("region", { name: "Custom API integrations", exact: true });
   await custom.getByLabel("Platform name", { exact: true }).fill("Example");
   await custom.getByLabel("Platform API key", { exact: true }).fill("invalid-fixture-key");
@@ -295,15 +348,173 @@ test("endpoint inventory exposes one compact accessible OS filter and applies it
   await expect(page.getByRole("row").filter({ hasText: "WIN-OPS" })).toBeVisible();
 });
 
-test("alerts keep suppression history separate from queue filters and preserve readable responsive controls", async ({ page }) => {
+test("alerts omit the removed aggregate summary and preserve readable responsive controls", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await connect(page, "viewer", "/#alerts");
-  await expect(page.getByLabel("Tenant-wide historical suppression total")).toBeVisible();
+  await expect(page.locator(".suppression-summary")).toHaveCount(0);
+  await expect(page.getByRole("columnheader", { name: "Suppressed observations", exact: true })).toHaveCount(0);
+  await expect(page.locator("tbody tr").first().locator("td")).toHaveCount(13);
   const filters = page.getByRole("group", { name: "Alert filters" });
   await expect(filters).toBeVisible();
-  await expect(filters.getByLabel("Search alerts by endpoint")).toBeVisible();
+  await expect(filters.getByLabel("Search alerts by Alert ID or endpoint")).toBeVisible();
   await expect(filters.getByLabel("Alert severity")).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
   const gap = await filters.evaluate(element => Number.parseFloat(getComputedStyle(element).rowGap));
   expect(gap).toBeGreaterThanOrEqual(8);
+});
+
+
+test("tenant rows expose dedicated tenant identity columns and open a complete tenant detail view", async ({ page }) => {
+  await connect(page, "platform", "/#tenant");
+  const table = page.getByRole("table");
+  await expect(table.getByRole("columnheader", { name: "Tenant ID", exact: true })).toBeVisible();
+  await expect(table.getByRole("columnheader", { name: "Date Creation", exact: true })).toBeVisible();
+  const tenantRow = page.getByRole("row").filter({ hasText: "Regression tenant" });
+  await expect(tenantRow.getByText("PG-000001", { exact: true })).toBeVisible();
+  await expect(tenantRow).toContainText("Jan 1, 2026");
+  const viewTenant = tenantRow.getByRole("button", { name: "View tenant Regression tenant (PG-000001)", exact: true });
+  await viewTenant.click();
+  const details = page.getByRole("dialog", { name: "Tenant details" });
+  await expect(details).toBeVisible();
+  await expect(details.getByText("PG-000001", { exact: true })).toBeVisible();
+  await expect(details.getByText("Regression tenant", { exact: true })).toBeVisible();
+  await expect(details.getByText("Private", { exact: true })).toBeVisible();
+  await expect(details.getByText("100", { exact: true })).toBeVisible();
+  await expect(details.getByText("No expiry", { exact: true })).toBeVisible();
+  await expect(details.getByText("Jan 1, 2026", { exact: false })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(details).toHaveCount(0);
+  await expect(viewTenant).toBeFocused();
+});
+
+for (const role of ["admin", "analyst", "viewer"] as const) {
+  test(`${role} receives only the authorized API Integration experience`, async ({ page }) => {
+    const token = await connect(page, role, "/#api-integration");
+    if (role === "admin") {
+      await expect(page.getByRole("link", { name: "API Integrations", exact: true })).toBeVisible();
+      await expect(page.getByRole("heading", { name: "API Integrations", exact: true })).toBeVisible();
+      await expect(page.getByRole("heading", { name: "API platforms", exact: true })).toBeVisible();
+      await expect(page.getByRole("heading", { name: "VirusTotal", exact: true })).toBeVisible();
+      await expect(page.getByRole("button", { name: "Add API integration", exact: true })).toBeVisible();
+    } else {
+      await expect(page.getByRole("link", { name: "API Integrations", exact: true })).toHaveCount(0);
+      await expect(page.getByRole("heading", { name: "Access denied", exact: true })).toBeVisible();
+      await expect(page.getByRole("heading", { name: "API platforms", exact: true })).toHaveCount(0);
+      const metadata = await page.request.get("/pg-api/integrations/custom", { headers: { Authorization: `Bearer ${token}` } });
+      expect(metadata.status()).toBe(200);
+    }
+  });
+}
+
+for (const role of ["platform", "admin"] as const) {
+  test(`${role} has a dedicated Users sidebar destination`, async ({ page }) => {
+    await connect(page, role, "/#users");
+    await expect(page.getByRole("link", { name: "Users", exact: true })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "User accounts", exact: true })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Tenant", exact: true })).toHaveCount(0);
+  });
+}
+
+for (const role of ["analyst", "viewer"] as const) {
+  test(`${role} cannot open the Users administration view`, async ({ page }) => {
+    await connect(page, role, "/#users");
+    await expect(page.getByRole("link", { name: "Users", exact: true })).toHaveCount(0);
+    await expect(page.getByRole("heading", { name: "User accounts", exact: true })).toHaveCount(0);
+    await expect(page.getByRole("heading", { name: "Dashboard", exact: true })).toBeVisible();
+  });
+}
+
+
+
+test("creating a tenant opens its server-issued ID and creation date in the tenant details view", async ({ page }) => {
+  await connect(page, "platform", "/#tenant");
+  await page.getByRole("button", { name: "Create tenant", exact: true }).click();
+  await page.getByLabel("Tenant Name", { exact: true }).fill("Created tenant details check");
+  await page.getByRole("combobox", { name: "Category", exact: true }).selectOption("private");
+  await page.getByLabel("Agent Capacity", { exact: true }).fill("100");
+  await page.getByLabel("Expiration Date", { exact: true }).fill("2027-12-31");
+  await page.getByRole("dialog", { name: "Create tenant" }).getByRole("button", { name: "Create tenant", exact: true }).click();
+
+  const details = page.getByRole("dialog", { name: "Tenant details", exact: true });
+  await expect(details).toBeVisible();
+  await expect(details).toContainText("Created tenant details check");
+  await expect(details).toContainText("PG-000003");
+  await expect(details.locator(".tenant-details-grid")).toContainText(/\w{3} \d{1,2}, 2026/);
+});
+
+
+test("user account creation is positioned above filters and the account table", async ({ page }) => {
+  await connect(page, "platform", "/#users");
+  const section = page.getByRole("region", { name: "User accounts" });
+  const createForm = section.getByRole("form", { name: "Create tenant user" });
+  await expect(createForm).toBeVisible();
+  await expect(createForm).toHaveCount(1);
+  const formPrecedesFilters = await createForm.evaluate(element => {
+    const filters = element.parentElement?.querySelector(".user-filters");
+    return Boolean(filters && (element.compareDocumentPosition(filters) & Node.DOCUMENT_POSITION_FOLLOWING));
+  });
+  expect(formPrecedesFilters).toBe(true);
+});
+
+test("tenant search is compact and aligned beside Refresh tenants", async ({ page }) => {
+  await connect(page, "platform", "/#tenant");
+  const search = page.getByLabel("Search tenants", { exact: true });
+  const refresh = page.getByRole("button", { name: "Refresh tenants", exact: true });
+  await expect(search).toBeVisible();
+  const searchBox = await search.boundingBox();
+  const refreshBox = await refresh.boundingBox();
+  expect(searchBox).not.toBeNull();
+  expect(refreshBox).not.toBeNull();
+  expect(searchBox!.width).toBeLessThanOrEqual(360);
+  expect(searchBox!.x + searchBox!.width).toBeLessThanOrEqual(refreshBox!.x + 8);
+});
+
+test("Alert Detection replaces the Cases destination and presents the case investigation fields", async ({ page }) => {
+  await connect(page, "analyst", "/#cases");
+  await expect(page.getByRole("link", { name: "Alert Detection", exact: true })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Cases", exact: true })).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: "Alert Detection", exact: true })).toBeVisible();
+  const table = page.locator("table");
+  await expect(table).toHaveCount(1);
+  await expect(table.locator("thead th")).toHaveText(["Alert ID", "HostName", "Alert Description", "Alert Detections", "Alert Status", "Detected (PST)", "Assignee", "Alert Severity", "Case Domain", "Severity", "Resolution SLA", "Creation Date / Time", "Evidence"]);
+  await expect(page.getByRole("button", { name: "Suppression settings", exact: true })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Refresh alerts", exact: true })).toHaveCount(0);
+  await expect(page.getByLabel("Search cases")).toHaveCount(0);
+});
+
+
+test("Users toolbar is compact and right aligned with tenant filtering and paginated account access", async ({ page }) => {
+  await connect(page, "platform", "/#users");
+  const section = page.getByRole("region", { name: "User accounts" });
+  await expect(section.getByText("Create and manage tenant administrators, analysts, and viewers across customer tenants.", { exact: true })).toBeVisible();
+  const search = section.getByLabel("Search users", { exact: true });
+  const tenant = section.getByLabel("Tenant for user management", { exact: true });
+  const refresh = section.getByRole("button", { name: "Refresh users", exact: true });
+  await expect(search).toBeVisible();
+  await expect(tenant).toBeVisible();
+  await expect(refresh).toBeVisible();
+  const searchBox = await search.boundingBox();
+  const tenantBox = await tenant.boundingBox();
+  const refreshBox = await refresh.boundingBox();
+  expect(searchBox).not.toBeNull();
+  expect(tenantBox).not.toBeNull();
+  expect(refreshBox).not.toBeNull();
+  expect(searchBox!.width).toBeLessThanOrEqual(340);
+  expect(searchBox!.x).toBeGreaterThan(tenantBox!.x - 500);
+  await expect(section.getByRole("contentinfo", { name: "User pagination" })).toContainText("1–5 of 7");
+  await section.getByRole("button", { name: "Next users" }).click();
+  await expect(section.getByRole("row").filter({ hasText: "viewer-b@example.test" })).toBeVisible();
+  await expect(section.getByRole("contentinfo", { name: "User pagination" })).toContainText("6–7 of 7");
+  await section.getByRole("button", { name: "Previous users" }).click();
+  await expect(section.getByRole("row").filter({ hasText: "admin-a@example.test" })).toBeVisible();
+  const roleControl = section.getByLabel("Role for admin-a@example.test");
+  const statusControl = section.getByLabel("Account status for admin-a@example.test");
+  const roleBox = await roleControl.boundingBox();
+  const statusBox = await statusControl.boundingBox();
+  expect(roleBox).not.toBeNull();
+  expect(statusBox).not.toBeNull();
+  expect(statusBox!.x - (roleBox!.x + roleBox!.width)).toBeGreaterThanOrEqual(8);
+  await search.fill("no-matching-account");
+  await expect(section.getByText("No users match these filters.", { exact: true })).toBeVisible();
+  await expect(section.getByRole("contentinfo", { name: "User pagination" })).toContainText("0–0 of 0");
 });

@@ -1,7 +1,7 @@
 import json
 from collections.abc import Iterable
 from dataclasses import dataclass, field
-from datetime import date, datetime, timedelta, timezone
+from datetime import UTC, date, datetime, timedelta
 from hashlib import sha256
 from typing import Annotated, Literal
 from uuid import UUID
@@ -16,6 +16,7 @@ from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from sqlalchemy.orm import Session, load_only
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
+from persistguard.agent_gateway import router as agent_gateway_router
 from persistguard.alerts import application_lifespan
 from persistguard.alerts import counts as alert_counts
 from persistguard.alerts import router as alerts_router
@@ -46,7 +47,6 @@ from persistguard.ioc_matching import (
 from persistguard.management import (
     authorize_platform,
     platform_allowed,
-    recent_activity,
     visible_tenants,
 )
 from persistguard.management import router as management_router
@@ -87,13 +87,13 @@ from persistguard.scan_queue import (
     open_scan_job,
 )
 from persistguard.scan_schedules import router as scan_schedules_router
-from persistguard.scan_schedules import scheduler_lifespan
 
 app = FastAPI(title="PersistGuard", lifespan=application_lifespan)
 app.include_router(browser_auth_router)
 app.include_router(readiness_router)
 app.include_router(device_enrollment_router)
 app.include_router(rotation_router)
+app.include_router(agent_gateway_router)
 app.include_router(scan_schedules_router)
 app.include_router(integrations_router)
 app.include_router(management_router)
@@ -238,20 +238,34 @@ def approve_device_certificate(
         if endpoint is None:
             raise HTTPException(status_code=404, detail="Endpoint not found")
 
+        tenant = session.scalar(select(Organization).where(
+            Organization.id == user.organization_id
+        ).with_for_update())
+        today = datetime.now(UTC).date()
+        if tenant is None or tenant.status != "active" or (tenant.expires_at is not None and tenant.expires_at < today):
+            raise HTTPException(status_code=403, detail="Tenant is inactive or expired")
+
         if endpoint.status == "approved":
             credential = session.scalar(select(AgentCredential).where(
                 AgentCredential.endpoint_id == endpoint_id, AgentCredential.revoked_at.is_(None),
                 AgentCredential.superseded_at.is_(None),
-                AgentCredential.expires_at > datetime.now(timezone.utc),
+                AgentCredential.expires_at > datetime.now(UTC),
             ))
             if credential is None:
                 raise HTTPException(status_code=409, detail="Endpoint has no current certificate")
             response.status_code = 200
             return DeviceCertificate(endpoint_id, credential.certificate_pem,
-                                     credential.certificate_serial, credential.expires_at.astimezone(timezone.utc))
+                                     credential.certificate_serial, credential.expires_at.astimezone(UTC))
 
         if endpoint.status != "pending" or endpoint.device_public_key is None:
             raise HTTPException(status_code=409, detail="Endpoint is not awaiting certificate approval")
+        non_revoked_count = session.scalar(
+            select(func.count()).select_from(Endpoint).where(
+                Endpoint.organization_id == tenant.id, Endpoint.status != "revoked"
+            )
+        ) or 0
+        if non_revoked_count > tenant.agent_capacity:
+            raise HTTPException(status_code=409, detail="Tenant agent capacity is exceeded; adjust capacity or revoke pending endpoints")
 
         cert = issue_client_certificate(endpoint_id, endpoint.device_public_key)
         result = DeviceCertificate(endpoint_id, cert.public_bytes(Encoding.PEM).decode("ascii"),
@@ -334,7 +348,7 @@ def list_scan_targets(
     response: Response,
     query: Annotated[str, Query(max_length=253)] = "",
 ) -> ScanTargets:
-    recent = Endpoint.last_seen >= datetime.now(timezone.utc) - ENDPOINT_HEARTBEAT_WINDOW
+    recent = Endpoint.last_seen >= datetime.now(UTC) - ENDPOINT_HEARTBEAT_WINDOW
     statement = select(Endpoint.id, Endpoint.hostname, Endpoint.last_seen, recent.is_(True).label("connected")).where(
         Endpoint.organization_id == user.organization_id, Endpoint.status == "approved", Endpoint.os_family == "windows",
     )
@@ -396,7 +410,7 @@ def workspace_snapshot(
     if organization is None or organization.status != "active":
         raise HTTPException(status_code=403, detail="No active local account")
 
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     recent = (Endpoint.last_seen >= now - ENDPOINT_HEARTBEAT_WINDOW) & Endpoint.organization_id.in_(select(Organization.id).where(Organization.status == "active"))
     approved = Endpoint.status == "approved"
     platform = platform_allowed(user, session)
@@ -431,10 +445,7 @@ def workspace_snapshot(
         result["tenant"]["count"] = len(result["tenant_options"])
     if section == "dashboard":
         result["alert_counts"] = alert_counts(session, True if platform else DetectionAlert.organization_id == organization.id)
-        result["recent_activity"] = recent_activity(user, session)["items"][:10]
         result["overview_scope"] = "platform" if platform else "tenant"
-        account = session.get(User, user.user_id)
-        result["activity_timezone"] = account.activity_timezone if account else "Asia/Manila"
         result["new_tenants"] = session.scalar(select(func.count()).select_from(Organization).where(
             Organization.created_at >= now - timedelta(hours=24), True if platform else Organization.id == organization.id))
     if section in ("dashboard", "endpoints"):
@@ -611,8 +622,50 @@ def workspace_snapshot(
     elif section == "cases":
         rows = session.scalars(select(CaseRecord).where(case_scope)
                                .order_by(CaseRecord.created_at.desc(), CaseRecord.id.desc())
-                               .offset(offset).limit(WORKSPACE_PAGE_SIZE))
-        result["cases"] = [{"id": row.id, "title": row.title, "status": row.status, "created_at": row.created_at} for row in rows]
+                               .offset(offset).limit(WORKSPACE_PAGE_SIZE)).all()
+        case_ids = [row.id for row in rows]
+        case_alert_rows = []
+        if case_ids:
+            case_alert_rows = session.execute(
+                select(
+                    CaseFinding.case_id,
+                    DetectionAlert.id,
+                    DetectionAlert.severity,
+                    DetectionAlert.hostname,
+                    DetectionAlert.score,
+                )
+                .join(
+                    DetectionAlert,
+                    and_(
+                        DetectionAlert.scan_job_id == CaseFinding.scan_job_id,
+                        DetectionAlert.organization_id == CaseFinding.organization_id,
+                    ),
+                )
+                .where(CaseFinding.case_id.in_(case_ids), CaseFinding.organization_id == organization.id)
+            ).all()
+        severity_rank = {"critical": 5, "high": 4, "medium": 3, "low": 2, "info": 1}
+        case_alerts = {}
+        for case_id, alert_id, severity, hostname, score in case_alert_rows:
+            item = case_alerts.setdefault(case_id, {"ids": set(), "severity": None, "hostname": None, "score": 0})
+            item["ids"].add(alert_id)
+            if severity_rank.get(severity, 0) > severity_rank.get(item["severity"], 0):
+                item["severity"] = severity
+            if score >= item["score"]:
+                item["score"] = score
+                item["hostname"] = hostname
+        result["cases"] = [
+            {
+                "id": row.id,
+                "title": row.title,
+                "status": row.status,
+                "created_at": row.created_at,
+                "alert_count": len(case_alerts.get(row.id, {}).get("ids", set())),
+                "alert_severity": case_alerts.get(row.id, {}).get("severity"),
+                "alert_hostname": case_alerts.get(row.id, {}).get("hostname"),
+                "alert_score": case_alerts.get(row.id, {}).get("score") or None,
+            }
+            for row in rows
+        ]
     elif section == "iocs":
         rows = session.scalars(select(Indicator).where(indicator_scope)
                                .order_by(Indicator.created_at.desc(), Indicator.id.desc())
@@ -1059,7 +1112,7 @@ def set_detection_rule_activation(
     if data.enabled and pending_draft:
         definition = RuleDefinition.model_validate(rule, from_attributes=True)
         session.add(PublishedDetectionRule(rule_id=rule.id, version=rule.draft_version,
-                                           published_at=datetime.now(timezone.utc), **definition.model_dump()))
+                                           published_at=datetime.now(UTC), **definition.model_dump()))
         rule.published_version = rule.draft_version
     rule.enabled = data.enabled
     rule.revision += 1

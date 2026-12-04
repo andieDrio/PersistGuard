@@ -6,9 +6,13 @@ for (const role of ["admin", "analyst", "viewer"] as const) {
   test(`${role} receives automatic alerts with grouped evidence and appropriate triage controls`, async ({ page }) => {
     if (role === "viewer") await page.setViewportSize({ width: 390, height: 844 });
     const token = await connect(page, role, "/#alerts");
-    await expect(page.getByRole("link", { name: "Cases", exact: true })).toHaveCount(1);
+    await expect(page.getByRole("link", { name: "Alert Detection", exact: true })).toHaveCount(1);
+    await expect(page.getByRole("heading", { name: "Alert Detection", exact: true })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Automatic alerts", exact: true })).toHaveCount(0);
+    await expect(page.getByRole("link", { name: "Back to Alert Detection", exact: true })).toHaveCount(0);
+
     await expect(page.getByRole("link", { name: "Findings", exact: true })).toHaveCount(0);
-    await expect(page.getByRole("button", { name: "Create case", exact: true })).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Create case", exact: true })).toBeVisible();
     await expect(page.getByRole("button", { name: "View evidence", exact: true })).toHaveCount(1);
     await page.getByRole("button", { name: "View evidence", exact: true }).press("Enter");
     const dialog = page.getByRole("dialog", { name: "Alert evidence", exact: true });
@@ -138,7 +142,7 @@ test("alert endpoint autocomplete returns hostname, IP, and MAC matches", async 
     });
   });
 
-  const search = page.getByRole("searchbox", { name: "Search alerts by endpoint" });
+  const search = page.getByRole("searchbox", { name: "Search alerts by Alert ID or endpoint" });
   const suggestion = page.getByRole("option", { name: /Regression fixture/ });
   for (const term of ["Regression", "192.0.2.44", "AA:BB:CC"]) {
     await search.fill(term);
@@ -147,4 +151,29 @@ test("alert endpoint autocomplete returns hostname, IP, and MAC matches", async 
     await expect(suggestion).toContainText("AA:BB:CC:DD:EE:FF");
     await expect.poll(() => queries).toContain(term);
   }
+});
+
+test("Alert ID search filters by AID and stays compact beside All severities", async ({ page }) => {
+  await connect(page, "admin", "/#alerts");
+  const requestedIds: string[] = [];
+  await page.route("**/pg-api/alerts?*", async route => {
+    const url = new URL(route.request().url());
+    const alertId = url.searchParams.get("alert_id");
+    if (alertId) requestedIds.push(alertId);
+    await route.continue();
+  });
+
+  const search = page.getByRole("searchbox", { name: "Search alerts by Alert ID or endpoint" });
+  await expect(search).toBeVisible();
+  await search.fill("AID-01");
+  await expect.poll(() => requestedIds).toContain("AID-01");
+  await expect(page.getByText("AID-01", { exact: true })).toBeVisible();
+
+  const searchBox = await search.boundingBox();
+  const severityBox = await page.getByLabel("Alert severity").boundingBox();
+  expect(searchBox).not.toBeNull();
+  expect(severityBox).not.toBeNull();
+  expect(searchBox!.width).toBeLessThan(400);
+  expect(severityBox!.x).toBeGreaterThan(searchBox!.x + searchBox!.width - 2);
+  expect(Math.abs(severityBox!.y - searchBox!.y)).toBeLessThan(6);
 });

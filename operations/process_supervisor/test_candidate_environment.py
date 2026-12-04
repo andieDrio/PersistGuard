@@ -250,7 +250,7 @@ class CandidateEnvironmentTests(unittest.TestCase):
 
         self.assertEqual(
             settings["PERSISTGUARD_DASHBOARD_ORIGINS"],
-            "http://127.0.0.1:18000",
+            "http://127.0.0.1:3432",
         )
 
         self.assertEqual(
@@ -342,7 +342,7 @@ class CandidateEnvironmentTests(unittest.TestCase):
                 self.build()
 
     def test_env21_candidate_schema_revision_matches_repository_head(self):
-        self.assertEqual(candidate_launcher.EXPECTED_REVISION, "0026_alert_resolution_audit")
+        self.assertEqual(candidate_launcher.EXPECTED_REVISION, "0027_user_account_lifecycle")
 
 
 if __name__ == "__main__":

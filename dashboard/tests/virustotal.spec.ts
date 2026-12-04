@@ -10,12 +10,12 @@ const reference = { source: "services", artifact_index: 0, sha256 };
 for (const role of ["admin", "analyst", "viewer"] as const) {
   test(`${role} has the correct connector permissions and reputation workflow`, async ({ page }) => {
     if (role === "viewer") await page.setViewportSize({ width: 390, height: 844 });
-    const token = await connect(page, role, "/#api-integration");
+    const token = await connect(page, role, role === "admin" ? "/#api-integration" : "/#cases");
     const headers = { Authorization: `Bearer ${token.replace(`-${role}-`, "-admin-")}` };
-    await expect(page.getByText("Not configured", { exact: true })).toBeVisible();
-    await expect(page.getByLabel("VirusTotal API key", { exact: true })).toHaveCount(role === "admin" ? 1 : 0);
-    await expect(page.getByRole("button", { name: "Save VirusTotal settings", exact: true })).toHaveCount(role === "admin" ? 1 : 0);
     if (role === "admin") {
+      await expect(page.getByText("Not configured", { exact: true })).toBeVisible();
+      await expect(page.getByLabel("VirusTotal API key", { exact: true })).toHaveCount(1);
+      await expect(page.getByRole("button", { name: "Save VirusTotal settings", exact: true })).toHaveCount(1);
       await page.getByLabel("VirusTotal API key", { exact: true }).fill("fixture-virustotal-key");
       await page.getByLabel("Enable manual VirusTotal lookups").check();
       await page.getByRole("button", { name: "Save VirusTotal settings", exact: true }).click();
@@ -23,15 +23,19 @@ for (const role of ["admin", "analyst", "viewer"] as const) {
       await expect(page.getByLabel("VirusTotal API key", { exact: true })).toHaveValue("");
       await page.getByRole("button", { name: "Test connection", exact: true }).click();
       await expect(page.getByText("Connection check: Verified", { exact: false })).toBeVisible();
+      const integrationState = await page.request.get(config, { headers: { Authorization: `Bearer ${token}` } });
+      expect((await integrationState.json()).enabled).toBe(true);
       expect(await page.evaluate(() => JSON.stringify([localStorage, sessionStorage]))).not.toContain("fixture-virustotal-key");
     } else {
       expect((await page.request.put(config, { headers, data: { revision: 0, enabled: true, api_key: "fixture-virustotal-key" } })).ok()).toBe(true);
-      await page.getByRole("button", { name: "Refresh VirusTotal settings", exact: true }).click();
-      await expect(page.getByText("Enabled", { exact: true })).toBeVisible();
+      const metadata = await page.request.get(config, { headers: { Authorization: `Bearer ${token}` } });
+      expect(metadata.status()).toBe(200);
+      expect((await metadata.json()).enabled).toBe(true);
     }
     await page.screenshot({ path: test.info().outputPath(`virustotal-settings-${role}.png`), fullPage: true });
     if (role === "viewer") expect((await page.request.post(lookup, { headers, data: reference })).ok()).toBe(true);
-    await page.getByRole("link", { name: "Alerts", exact: true }).click();
+    if (role === "admin") await page.getByRole("link", { name: "Alert Detection", exact: true }).click();
+
     await page.getByRole("button", { name: "View evidence", exact: true }).click();
     await expect(page.getByRole("button", { name: "VirusTotal report", exact: true })).toHaveCount(1);
     await expect(page.getByRole("article").filter({ hasText: "New persistence entry" }).getByRole("button", { name: "VirusTotal report" })).toHaveCount(0);
@@ -54,7 +58,7 @@ for (const role of ["admin", "analyst", "viewer"] as const) {
     await page.getByRole("link", { name: "Open source scan", exact: false }).first().click();
     await expect(page.getByRole("button", { name: "VirusTotal report", exact: true })).toBeVisible();
     if (role === "admin") {
-      await page.getByRole("link", { name: "API Integration", exact: true }).click();
+      await page.getByRole("link", { name: "API Integrations", exact: true }).click();
       page.once("dialog", dialog => dialog.accept());
       await page.getByRole("button", { name: "Remove VirusTotal key", exact: true }).click();
       await expect(page.getByText("Not configured", { exact: true })).toBeVisible();
@@ -90,8 +94,9 @@ test("quota errors preserve stale context; missing reports and cache errors have
 test("settings errors can be retried and unsaved keys clear on leaving the page", async ({ page }) => {
   await connect(page, "admin", "/#api-integration");
   await page.getByLabel("VirusTotal API key", { exact: true }).fill("fixture-virustotal-key");
-  await page.getByRole("link", { name: "Alerts", exact: true }).click();
-  await page.getByRole("link", { name: "API Integration", exact: true }).click();
+  await page.getByRole("link", { name: "Alert Detection", exact: true }).click();
+
+  await page.getByRole("link", { name: "API Integrations", exact: true }).click();
   await expect(page.getByLabel("VirusTotal API key", { exact: true })).toHaveValue("");
   await page.route("**/pg-api/integrations/virustotal", route => route.fulfill({ status: 503, json: { detail: "Integration storage unavailable. Retry later." } }));
   await page.getByRole("button", { name: "Refresh VirusTotal settings", exact: true }).click();

@@ -10,39 +10,42 @@ test("sign-in protects the workspace and API Integration contains only external 
   await expect(page.getByRole("contentinfo", { name: "PersistGuard footer" })).toBeVisible();
   await connect(page, "platform", "/#api-integration");
   await expect(page.locator(".topbar-label")).toHaveText("Operations");
-  await expect(page.getByRole("heading", { name: "API Integration", exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "API Integrations", exact: true })).toBeVisible();
   await expect(page.getByRole("heading", { name: "PersistGuard API", exact: true })).toHaveCount(0);
   await expect(page.getByRole("heading", { name: "API platforms", exact: true })).toBeVisible();
   await expect(page.getByText("Your PersistGuard account already provides access to your workspace.", { exact: false })).toBeVisible();
-  await expect(page.getByRole("link", { name: "API Integration", exact: true })).toHaveAttribute("aria-current", "page");
+  await expect(page.getByRole("link", { name: "API Integrations", exact: true })).toHaveAttribute("aria-current", "page");
   await page.screenshot({ path: test.info().outputPath("external-integrations.png"), fullPage: true });
 });
 
 for (const role of ["admin", "analyst", "viewer"] as const) {
-  test(`${role} retains its session on refresh and logout removes protected content`, async ({ page }) => {
+  test(`${role} has role-scoped API Integration navigation and direct-link access`, async ({ page }) => {
     if (role === "viewer") await page.setViewportSize({ width: 390, height: 844 });
-    const token = await connect(page, role, "/#api-integration");
-    await expect(page.getByLabel("Access token", { exact: true })).toHaveCount(0);
-    expect(await page.evaluate(value => JSON.stringify([localStorage, sessionStorage]).includes(value), token)).toBe(false);
-    await page.getByRole("link", { name: "Alerts", exact: true }).click();
-    await expect(page.getByRole("button", { name: "Create case", exact: true })).toHaveCount(0);
-    await page.getByRole("link", { name: "API Integration", exact: true }).click();
-    await expect(page.getByRole("heading", { name: "API Integration", exact: true })).toBeVisible();
-    await page.reload();
-    await expect(page.getByText("Signed-in workspace", { exact: true })).toBeVisible();
-    await expect(page.getByRole("heading", { name: "API Integration", exact: true })).toBeVisible();
-    await expect(page.getByRole("button", { name: "Sign in", exact: true })).toHaveCount(0);
-    await page.screenshot({ path: test.info().outputPath(`persistent-${role}.png`), fullPage: true });
-    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(role === "viewer" ? 390 : 1280);
-    await page.getByRole("button", { name: "User menu", exact: true }).click();
-    await page.getByRole("button", { name: "Log out", exact: true }).click();
-    await expect(page.getByRole("heading", { name: "Sign in to PersistGuard", exact: true })).toBeVisible();
-    await expect(page.locator(".sidebar")).toHaveCount(0);
-    await page.reload();
-    await expect(page.getByRole("heading", { name: "Sign in to PersistGuard", exact: true })).toBeVisible();
-    await expect(page.getByRole("button", { name: "View evidence", exact: true })).toHaveCount(0);
+    await connect(page, role, "/#api-integration");
+    if (role === "admin") {
+      await expect(page.getByRole("link", { name: "API Integrations", exact: true })).toBeVisible();
+      await expect(page.getByRole("heading", { name: "API Integrations", exact: true })).toBeVisible();
+    } else {
+      await expect(page.getByRole("link", { name: "API Integrations", exact: true })).toHaveCount(0);
+      await expect(page.getByRole("heading", { name: "Access denied", exact: true })).toBeVisible();
+      await expect(page.getByText("API Integrations are available to administrators only.", { exact: true })).toBeVisible();
+      await expect(page.getByRole("heading", { name: "API platforms", exact: true })).toHaveCount(0);
+      await expect(page.getByRole("heading", { name: "VirusTotal", exact: true })).toHaveCount(0);
+    }
   });
 }
+
+test("API Integrations remain hidden for Analyst and Viewer even after direct hash navigation", async ({ page }) => {
+  for (const role of ["analyst", "viewer"] as const) {
+    await connect(page, role, "/#cases");
+    await page.evaluate(() => { window.location.hash = "#api-integration"; });
+    await expect(page.getByRole("heading", { name: "Access denied", exact: true })).toBeVisible();
+    await expect(page.getByRole("link", { name: "API Integrations", exact: true })).toHaveCount(0);
+    await expect(page.getByRole("heading", { name: "API platforms", exact: true })).toHaveCount(0);
+    await page.getByRole("button", { name: "User menu", exact: true }).click();
+    await page.getByRole("button", { name: "Log out", exact: true }).click();
+  }
+});
 
 test("wrong credentials show a generic error and repeated submits produce one login", async ({ page }) => {
   await page.goto("/");

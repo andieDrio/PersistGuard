@@ -6,9 +6,18 @@ export function createManagementFixtures(endpoint, caseSnapshot, detectionSnapsh
   const timestamp = () => new Date().toISOString();
   function state(scope) {
     if (!scopes.has(scope)) scopes.set(scope, {
-      tenants: [{ id: homeTenant, name: "Regression tenant", category: "private", status: "active", revision: 1, created_at: "2026-01-01T00:00:00Z", protected: true },
-        { id: secondTenant, name: "Second company", category: "public", status: "active", revision: 1, created_at: "2026-01-02T00:00:00Z", protected: false }],
-      profiles: new Map(), blocklists: new Map(), integrations: new Map(), groups: new Map(), events: [],
+      tenants: [{ id: homeTenant, tenant_code: "PG-000001", name: "Regression tenant", category: "private", agent_capacity: 100, expires_at: null, status: "active", revision: 1, created_at: "2026-01-01T00:00:00Z", protected: true },
+        { id: secondTenant, tenant_code: "PG-000002", name: "Second company", category: "public", agent_capacity: 50, expires_at: null, status: "active", revision: 1, created_at: "2026-01-02T00:00:00Z", protected: false }],
+      profiles: new Map(), blocklists: new Map(), integrations: new Map(), virustotal: new Map(), groups: new Map(), events: [],
+      users: [
+        { id: "fixture-platform-admin", tenant_id: homeTenant, tenant_name: "Regression tenant", email: "platform@example.test", display_name: "Platform Owner", role: "admin", platform_admin: true, is_active: true, revision: 1, created_at: "2026-01-01T00:00:00Z" },
+        { id: "fixture-tenant-admin-a", tenant_id: homeTenant, tenant_name: "Regression tenant", email: "admin-a@example.test", display_name: "Tenant A Admin", role: "admin", platform_admin: false, is_active: true, revision: 1, created_at: "2026-01-01T00:00:00Z" },
+        { id: "fixture-analyst-a", tenant_id: homeTenant, tenant_name: "Regression tenant", email: "analyst-a@example.test", display_name: "Tenant A Analyst", role: "analyst", platform_admin: false, is_active: true, revision: 1, created_at: "2026-01-01T00:00:00Z" },
+        { id: "fixture-viewer-a", tenant_id: homeTenant, tenant_name: "Regression tenant", email: "viewer-a@example.test", display_name: "Tenant A Viewer", role: "viewer", platform_admin: false, is_active: true, revision: 1, created_at: "2026-01-01T00:00:00Z" },
+        { id: "fixture-tenant-admin-b", tenant_id: secondTenant, tenant_name: "Second company", email: "admin-b@example.test", display_name: "Tenant B Admin", role: "admin", platform_admin: false, is_active: true, revision: 1, created_at: "2026-01-02T00:00:00Z" },
+        { id: "fixture-analyst-b", tenant_id: secondTenant, tenant_name: "Second company", email: "analyst-b@example.test", display_name: "Tenant B Analyst", role: "analyst", platform_admin: false, is_active: true, revision: 1, created_at: "2026-01-02T00:00:00Z" },
+        { id: "fixture-viewer-b", tenant_id: secondTenant, tenant_name: "Second company", email: "viewer-b@example.test", display_name: "Tenant B Viewer", role: "viewer", platform_admin: false, is_active: true, revision: 1, created_at: "2026-01-02T00:00:00Z" },
+      ],
     });
     return scopes.get(scope);
   }
@@ -31,10 +40,30 @@ export function createManagementFixtures(endpoint, caseSnapshot, detectionSnapsh
     const respond = (code, body) => { send(code, body); return true; };
     const canWrite = role !== "viewer";
     const tenantMatch = /^\/api\/tenants\/([^/]+)$/.exec(pathname);
+    const userMatch = /^\/api\/managed-users\/([^/]+)$/.exec(pathname);
     const groupMatch = /^\/api\/tenants\/([^/]+)\/groups(?:\/([^/]+)(?:\/endpoints)?)?$/.exec(pathname);
     const customMatch = /^\/api\/integrations\/custom\/([^/]+)$/.exec(pathname);
     const blockMatch = /^\/api\/blocklist\/([^/]+)$/.exec(pathname);
-    if (pathname === "/api/session") return respond(200, { profile, platform_admin: platform, tenant, home_tenant_id: homeTenant,
+    if (pathname === "/api/platform/overview") {
+      if (!platform) return respond(403, { detail: "Platform Admin access required" });
+      return respond(200, {
+        scope: "platform", generated_at: timestamp(),
+        freshness: { connected_threshold_seconds: 120, new_install_window_hours: 24, note: "Synthetic fixture data for browser verification." },
+        tenants: { total: value.tenants.length, active: value.tenants.filter(row => row.status === "active").length, suspended: value.tenants.filter(row => row.status === "suspended").length },
+        endpoints: { total: 2, approved: 2, pending: 0, revoked: 0, connected: 1, offline: 1, new_24h: 1 },
+        alerts: { total: 3, open: 2, by_severity: { critical: 1, high: 1, medium: 1, low: 0, info: 0 } },
+        iocs: { total: 4, blocklisted: 2 },
+        trends: {
+          period_days: 7, timezone: "UTC",
+          tenants_created: Array.from({ length: 7 }, (_, index) => ({ date: new Date(Date.now() - (6 - index) * 86400000).toISOString().slice(0, 10), count: index === 6 ? 1 : 0 })),
+          endpoints_enrolled: Array.from({ length: 7 }, (_, index) => ({ date: new Date(Date.now() - (6 - index) * 86400000).toISOString().slice(0, 10), count: index === 5 ? 2 : 0 })),
+          alerts_created: Array.from({ length: 7 }, (_, index) => ({ date: new Date(Date.now() - (6 - index) * 86400000).toISOString().slice(0, 10), count: index === 4 ? 3 : 0 })),
+          iocs_added: Array.from({ length: 7 }, (_, index) => ({ date: new Date(Date.now() - (6 - index) * 86400000).toISOString().slice(0, 10), count: index === 3 ? 4 : 0 })),
+        },
+        recent_activity: [{ id: "fixture-audit-1", tenant_name: "Regression tenant", actor_id: "fixture-platform-admin", action: "tenants.create", status_code: 201, occurred_at: timestamp() }],
+      });
+    }
+    if (pathname === "/api/session") return respond(200, { profile, platform_admin: platform, can_manage_users: platform || role === "admin", can_manage_integrations: platform || role === "admin", tenant, home_tenant_id: homeTenant,
       tenants: platform ? value.tenants.filter(row => row.status === "active") : [tenant] });
     if (pathname === "/api/profile" && request.method === "PATCH") {
       const body = await readJSON(request);
@@ -43,12 +72,43 @@ export function createManagementFixtures(endpoint, caseSnapshot, detectionSnapsh
         notifications_enabled: body.notifications_enabled, revision: profile.revision + 1 });
       return respond(200, profile);
     }
+    if (pathname === "/api/managed-users" && request.method === "GET") {
+      if (role !== "admin") return respond(403, { detail: "Tenant Admin access required" });
+      const users = platform ? value.users : value.users.filter(row => row.tenant_id === tenant.id && ["analyst", "viewer"].includes(row.role));
+      return respond(200, { users, can_manage: true, manageable_roles: platform ? ["admin", "analyst", "viewer"] : ["analyst", "viewer"], tenant_id: platform ? null : tenant.id });
+    }
+    if (pathname === "/api/managed-users" && request.method === "POST") {
+      if (role !== "admin") return respond(403, { detail: "Tenant Admin access required" });
+      const body = await readJSON(request);
+      const targetTenant = platform ? body?.tenant_id : tenant.id;
+      if (!targetTenant || (!platform && body?.tenant_id && body.tenant_id !== tenant.id)) return respond(403, { detail: "User management is limited to your tenant" });
+      const target = value.tenants.find(row => row.id === targetTenant && row.status === "active");
+      if (!target) return respond(409, { detail: "Target tenant is not active" });
+      const roles = platform ? ["admin", "analyst", "viewer"] : ["analyst", "viewer"];
+      if (!roles.includes(body?.role)) return respond(403, { detail: "You cannot assign that account role" });
+      if (value.users.some(row => row.email.toLowerCase() === String(body?.email ?? "").toLowerCase())) return respond(409, { detail: "Account already exists" });
+      const row = { id: crypto.randomUUID(), tenant_id: target.id, tenant_name: target.name, email: String(body.email), display_name: String(body.display_name), role: body.role, platform_admin: false, is_active: true, revision: 1, created_at: timestamp() };
+      value.users.push(row);
+      return respond(201, row);
+    }
+    if (userMatch && request.method === "PATCH") {
+      if (role !== "admin") return respond(403, { detail: "Tenant Admin access required" });
+      const row = value.users.find(item => item.id === userMatch[1]);
+      if (!row) return respond(404, { detail: "User not found" });
+      if (row.platform_admin || (!platform && (row.tenant_id !== tenant.id || !["analyst", "viewer"].includes(row.role)))) return respond(403, { detail: "Account is outside the permitted management scope" });
+      const body = await readJSON(request);
+      const roles = platform ? ["admin", "analyst", "viewer"] : ["analyst", "viewer"];
+      if (!roles.includes(body?.role)) return respond(403, { detail: "You cannot assign that account role" });
+      if (body?.revision !== row.revision) return respond(409, { detail: "Account changed. Refresh before trying again." });
+      row.role = body.role; row.is_active = body.is_active ?? row.is_active; row.revision += 1;
+      return respond(200, row);
+    }
     if (pathname === "/api/tenants" && request.method === "GET") return respond(200, { tenants: platform ? value.tenants : [tenant], can_manage: platform, can_manage_groups: role === "admin", can_view_groups: true, current_tenant_id: tenant.id, home_tenant_id: homeTenant });
     if (pathname === "/api/tenants" || tenantMatch) {
       if (!platform) return respond(403, { detail: "Platform Admin access required" });
       const body = await readJSON(request);
       if (!tenantMatch && request.method === "POST") {
-        const row = { id: crypto.randomUUID(), name: String(body?.name ?? "").trim(), category: body?.category === "public" ? "public" : "private", status: "active", revision: 1, created_at: timestamp() };
+        const row = { id: crypto.randomUUID(), tenant_code: `PG-${String(value.tenants.length + 1).padStart(6, "0")}`, name: String(body?.name ?? "").trim(), category: body?.category === "public" ? "public" : "private", agent_capacity: Number(body?.agent_capacity ?? 100), expires_at: body?.expires_at ?? null, status: "active", revision: 1, created_at: timestamp() };
         if (!row.name) return respond(422, { detail: "Enter a company name" });
         value.tenants.push(row);
         value.events.push({ id: `tenant:${row.id}`, title: "Tenant created", kind: "tenant", tenant: row.name, occurred_at: row.created_at, href: "#tenant", severity: "info" });
@@ -62,7 +122,7 @@ export function createManagementFixtures(endpoint, caseSnapshot, detectionSnapsh
         if ([homeTenant, secondTenant].includes(row.id)) return respond(409, { detail: "Tenant contains records. Archive it to preserve evidence." });
         value.tenants.splice(value.tenants.indexOf(row), 1); return respond(200, { deleted: true });
       }
-      Object.assign(row, { name: body.name, category: body.category ?? row.category, status: body.status, revision: row.revision + 1 });
+      Object.assign(row, { name: body.name, category: body.category ?? row.category, agent_capacity: body.agent_capacity ?? row.agent_capacity, expires_at: Object.hasOwn(body, "expires_at") ? body.expires_at : row.expires_at, status: body.status, revision: row.revision + 1 });
       return respond(200, row);
     }
     if (groupMatch) {
@@ -120,6 +180,30 @@ export function createManagementFixtures(endpoint, caseSnapshot, detectionSnapsh
       if (!row) return respond(404, { detail: "Blocklist entry not found" });
       if (body.revision !== row.revision) return respond(409, { detail: "Blocklist entry changed. Refresh before trying again." });
       entries.splice(entries.indexOf(row), 1); return respond(200, { removed: true, ioc_retained: true });
+    }
+    if (pathname === "/api/integrations/virustotal/test" && request.method === "POST") {
+      if (role !== "admin") return respond(403, { detail: "Access denied" });
+      const config = value.virustotal.get(tenant.id) ?? { revision: 1, configured: true, enabled: true };
+      config.last_test_status = "connected"; config.last_test_at = timestamp();
+      value.virustotal.set(tenant.id, config);
+      return respond(200, { ...config, can_manage: true, can_lookup: true, secret_storage_ready: true });
+    }
+    if (pathname === "/api/integrations/virustotal") {
+      const config = value.virustotal.get(tenant.id) ?? { configured: false, enabled: false, revision: 0, last_test_at: null, last_test_status: null };
+      if (request.method === "GET") return respond(200, { ...config, can_manage: role === "admin", can_lookup: role === "admin" || role === "analyst", secret_storage_ready: true });
+      if (role !== "admin") return respond(403, { detail: "Access denied" });
+      const body = await readJSON(request);
+      if (request.method === "PUT") {
+        if (body.revision !== config.revision) return respond(409, { detail: "Integration settings changed." });
+        const updated = { ...config, configured: true, enabled: Boolean(body.enabled), revision: config.revision + 1 };
+        value.virustotal.set(tenant.id, updated);
+        return respond(200, { ...updated, can_manage: true, can_lookup: true, secret_storage_ready: true });
+      }
+      if (request.method === "DELETE") {
+        const removed = { configured: false, enabled: false, revision: config.revision + 1, last_test_at: null, last_test_status: null };
+        value.virustotal.set(tenant.id, removed);
+        return respond(200, { ...removed, can_manage: true, can_lookup: true, secret_storage_ready: true });
+      }
     }
     if (pathname === "/api/integrations/custom" || customMatch) {
       const entries = records(value.integrations, tenant.id);

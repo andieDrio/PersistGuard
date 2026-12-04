@@ -35,6 +35,12 @@ class BrowserSessionStoreTests(unittest.TestCase):
         self.store.provision(self.username,uuid4(),"https://issuer.example.test/","existing",PASSWORD)
         self.credential = self.store.credential(self.username)
 
+    def test_store00_duplicate_provision_cannot_replace_existing_account_credential(self):
+        original = self.store.credential(self.username)
+        with self.assertRaises(ValueError):
+            self.store.provision(self.username.upper(), uuid4(), "https://other.example.test/", "other", PASSWORD + "different")
+        self.assertEqual(self.store.credential(self.username), original)
+
     def test_store01_survives_store_recreation_without_exposing_credentials(self):
         token,record = self.store.create(self.credential)
         restored = BrowserSessions(self.store.directory,self.key).load(token)

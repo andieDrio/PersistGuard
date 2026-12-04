@@ -41,7 +41,7 @@ class CandidateLauncherTests(unittest.TestCase):
     def test_launch00_expected_schema_revision_matches_stage_b_migration_head(self):
         self.assertEqual(
             launcher.EXPECTED_REVISION,
-            "0026_alert_resolution_audit",
+            "0027_user_account_lifecycle",
         )
 
 

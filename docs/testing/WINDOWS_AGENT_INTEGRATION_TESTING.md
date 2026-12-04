@@ -92,3 +92,17 @@ Acceptance criteria:
 - Dashboard layout remains unchanged.
 
 Automated gateway integration tests may skip database-dependent cases when `PERSISTGUARD_GATEWAY_TEST_DATABASE_URL` is absent. A skipped test is **not** a pass for end-to-end integration.
+
+
+## Stage 4: mTLS gateway deployment verification (isolated environment only)
+
+1. Configure a dedicated agent-gateway hostname and virtual host using the Nginx example in docs/operations/nginx-agent-mtls.conf.example. Do not enable client-certificate requirements on the browser/dashboard hostname.
+2. Configure TLS 1.3, the trusted agent-client CA, and certificate verification at the reverse proxy. The proxy must overwrite all PersistGuard agent identity headers, including the escaped client certificate.
+3. Generate a random 64-character lowercase hexadecimal proxy secret and configure the same value as PERSISTGUARD_AGENT_PROXY_SECRET in the backend environment and the proxy-auth header. Use the approved secret manager; never paste the value into a chat, test log, or committed file.
+4. Bind the FastAPI upstream to loopback or a protected Unix socket and firewall it so remote agents cannot bypass the proxy. A proxy secret alone is not a network boundary.
+5. Verify an approved certificate can call identity and heartbeat. Verify a missing certificate, untrusted CA certificate, altered certificate, wrong proxy secret, revoked certificate, superseded certificate, expired certificate, unapproved endpoint, and expired tenant are rejected.
+6. Queue a scan for the authenticated endpoint. Verify poll claims only that endpoint's queued job; a different tenant/endpoint cannot retrieve it. Submit a valid report, repeat the exact report to verify idempotency, and submit a different terminal report to confirm it is rejected.
+7. Exercise certificate renewal and confirmation with a disposable endpoint. Verify the successor certificate works and the prior credential is retired.
+8. Repeat the job flow with a second tenant. Confirm no cross-tenant job or evidence disclosure.
+
+The checked-in Nginx file is an example only. It has not been installed, enabled, or tested against a live proxy. Do not use a production agent or production CA for this stage.

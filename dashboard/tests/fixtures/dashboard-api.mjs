@@ -145,9 +145,9 @@ createServer(async (request, response) => {
   // remain isolated, enabling repeatable manual role and isolation checks.
   const caseScope = context.tenantScope;
   if (await detectionFixtures.handle(request, pathname, searchParams, caseScope, role, context.tenant.id === homeTenant, send, readJSON)) return;
+  if (await virusTotalFixtures.handle(request, pathname, searchParams, caseScope, role, send, readJSON)) return;
   if (await managementFixtures.handle(request, pathname, searchParams, credentials[2], role, platform, context, send, readJSON)) return;
   if (context.tenant.id !== homeTenant && /^\/api\/scan-jobs\/[^/]+/.test(pathname)) return send(404, { detail: "Scan result not found" });
-  if (await virusTotalFixtures.handle(request, pathname, searchParams, caseScope, role, send, readJSON)) return;
   if (await caseFixtures.handle(request, pathname, searchParams, caseScope, role, send, readJSON)) return;
 
   if (request.method === "GET") {

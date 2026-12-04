@@ -55,7 +55,7 @@ export async function readAPI<T>(path: string, token: string, signal: AbortSigna
       throw apiError("Your session has ended. Sign in to continue.");
     }
     if (response.status === 403) throw apiError("Access denied. Your account does not have permission for this action.");
-    if (path.startsWith("integrations/") || /^(session|profile|tenants|blocklist|notifications|iocs|alerts)(\/|\?|$)/.test(path) || /^scan-jobs\/[^/]+\/virustotal/.test(path)) {
+    if (path.startsWith("integrations/") || /^(session|profile|tenants|managed-users|users|blocklist|notifications|iocs|alerts|platform)(\/|\?|$)/.test(path) || /^scan-jobs\/[^/]+\/virustotal/.test(path)) {
       const info = await response.json().catch(() => null);
       throw apiError(typeof info?.detail === "string" ? info.detail : "The integration request failed. Refresh and try again.");
     }

@@ -1,0 +1,32 @@
+# Dedicated agent-gateway virtual host. Do not put ssl_verify_client on the
+# browser/dashboard virtual host: this hostname is exclusively for enrolled agents.
+# Keep the FastAPI listener bound to loopback or a protected Unix socket.
+server {
+    listen 443 ssl;
+    server_name agent-gateway.example.test;
+
+    ssl_certificate /etc/persistguard/tls/agent-gateway.crt;
+    ssl_certificate_key /etc/persistguard/tls/agent-gateway.key;
+    ssl_protocols TLSv1.3;
+    ssl_client_certificate /etc/persistguard/agent-client-ca.pem;
+    ssl_verify_client on;
+    ssl_verify_depth 2;
+
+    location ^~ /api/agent/ {
+        client_max_body_size 10m;
+        proxy_pass http://127.0.0.1:8000;
+        proxy_http_version 1.1;
+
+        # Nginx overwrites these headers. Configure the same random 64-hex secret
+        # in PERSISTGUARD_AGENT_PROXY_SECRET on the backend; never commit the real value.
+        proxy_set_header X-PersistGuard-Client-Cert-Verify $ssl_client_verify;
+        proxy_set_header X-PersistGuard-Client-Cert-Serial $ssl_client_serial;
+        proxy_set_header X-PersistGuard-Client-Cert $ssl_client_escaped_cert;
+        proxy_set_header X-PersistGuard-Proxy-Auth "REPLACE_WITH_64_LOWERCASE_HEX_SECRET";
+
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto https;
+    }
+}

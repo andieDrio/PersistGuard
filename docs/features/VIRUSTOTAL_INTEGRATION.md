@@ -162,3 +162,8 @@ hash-comparison step; its raw output was not separately retained. Unscored
 inventory initially lacked a GUI report entry point. The new Executable hashes
 view now exposes that report without changing its score; verification is recorded
 in the live validation handoff.
+
+
+## API Integrations navigation visibility
+
+The API Integrations settings page is available only to active Tenant Admins and Platform Super Admins. The sidebar link is omitted for Analyst and Viewer roles, and direct hash navigation renders an Access denied state without exposing provider configuration content. The server supplies the can_manage_integrations capability through the authenticated session response. Existing read-only integration metadata and cached reputation access remain governed by the role matrix in PROJECT_ARCHITECTURE.md; this UI restriction does not grant additional API privileges.

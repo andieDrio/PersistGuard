@@ -198,7 +198,10 @@ access to PersistGuard tenant data. API Integration manages external providers.
 Email remains contact/recovery/communications metadata, not the login identifier.
 
 Configure/provision browser authentication using [the authentication setup and
-manual tests](docs/features/BROWSER_AUTHENTICATION.md). Existing bearer API clients remain
+manual tests](docs/features/BROWSER_AUTHENTICATION.md). The administrator hierarchy is
+specified in [the multi-tenant workspace and account-management contract](docs/features/MULTITENANT_WORKSPACE.md):
+Platform Super Admin manages all tenants; each Tenant Admin manages only its own
+Analyst/Viewer users. A Tenant Admin is not a Platform Super Admin. Existing bearer API clients remain
 supported. Set the dashboard server's `PERSISTGUARD_API_URL` before starting it
 if the backend uses a different address than `http://127.0.0.1:8000`.
 
@@ -781,7 +784,7 @@ predecessors and keeps the latest credential available.
 
 The administrator workspace adds company CRUD, tenant endpoint filters,
 notifications/profile controls, Blocklist, and encrypted custom API credentials.
-Apply all migrations through `0023_ph_time_endpoint_network` before running the new dashboard.
+Apply all migrations through the current Alembic head (`0027_user_account_lifecycle`) before running the new dashboard.
 Existing Admin accounts remain Tenant Admin until an operator explicitly grants
 Platform Admin. See [setup, permissions, and manual browser checks](docs/features/MULTITENANT_WORKSPACE.md).
 

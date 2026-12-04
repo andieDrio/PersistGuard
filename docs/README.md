@@ -2,6 +2,10 @@
 
 This directory contains the canonical feature guides, test procedures, and operational runbooks. Use the folder that matches the document's purpose; do not create parallel copies of an existing baseline.
 
+## Architecture and control-plane flows — `architecture/`
+- `PLATFORM_SUPER_ADMIN_SEQUENCE_AND_DATA_FLOW.md` — end-to-end sequence diagrams, API/data flow, MSSP dashboard information architecture, database safety facts, and delivery gates.
+- `AGENT_GATEWAY_MTLS.md` — dedicated reverse-proxy mTLS trust boundary, agent gateway routes, tenant capacity/expiry policy, and verification status.
+
 ## Features and product behavior — `features/`
 - `ALERT_SUPPRESSION_GUI.md` — suppression workspace behavior, implementation and acceptance.
 - `AUTOMATIC_ALERTS_IOCS.md` — alert presentation and IOC/blocklist workflows.

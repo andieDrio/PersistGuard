@@ -1,11 +1,12 @@
 import os
+import time
+import unittest
 from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from hashlib import sha256
 from pathlib import Path
 from tempfile import TemporaryDirectory
-import unittest
 from unittest.mock import patch
 from uuid import uuid4
 
@@ -20,8 +21,15 @@ from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
 from persistguard.api import app
-from persistguard.models import AgentCredential, AuditEvent, Endpoint, EnrollmentToken, Organization, ScanJob, User
-
+from persistguard.models import (
+    AgentCredential,
+    AuditEvent,
+    Endpoint,
+    EnrollmentToken,
+    Organization,
+    ScanJob,
+    User,
+)
 
 TEST_DATABASE_URL = os.getenv("PERSISTGUARD_TEST_DATABASE_URL")
 
@@ -54,7 +62,8 @@ class AuthenticationTests(unittest.TestCase):
             "iss": self.issuer,
             "aud": self.audience,
             "sub": "test-subject",
-            "exp": datetime.now(timezone.utc) + timedelta(minutes=5),
+            "iat": int(datetime.now(UTC).timestamp()),
+            "exp": datetime.now(UTC) + timedelta(minutes=5),
         }
         claims.update(overrides)
         return jwt.encode(claims, signing_key or self.signing_key, algorithm="RS256")
@@ -99,6 +108,47 @@ class AuthenticationTests(unittest.TestCase):
                 token = self.token(sub=unlinked_subject)
                 response = self.client.get("/api/me", headers={"Authorization": f"Bearer {token}"})
                 self.assertEqual(response.status_code, 403)
+
+    @unittest.skipUnless(TEST_DATABASE_URL, "Requires a migrated PostgreSQL test database")
+    def test_deactivation_revokes_existing_bearer_identity_and_reactivation_requires_fresh_token(self):
+        engine = create_engine(TEST_DATABASE_URL)
+        self.addCleanup(engine.dispose)
+        self.enterContext(patch.dict(os.environ, {"PERSISTGUARD_DATABASE_URL": TEST_DATABASE_URL}))
+        organization_id = uuid4()
+        subject = "lifecycle-" + str(uuid4())
+
+        def remove_test_account():
+            with engine.begin() as connection:
+                connection.execute(delete(User).where(User.organization_id == organization_id))
+                connection.execute(delete(Organization).where(Organization.id == organization_id))
+
+        self.addCleanup(remove_test_account)
+        with Session(engine) as session, session.begin():
+            organization = Organization(id=organization_id, name="Account lifecycle test")
+            user = User(organization=organization, email="lifecycle@example.test", role="analyst",
+                        identity_issuer=self.issuer, identity_subject=subject)
+            session.add(user)
+            session.flush()
+            user_id = user.id
+            self.assertTrue(user.is_active)
+            self.assertIsNotNone(user.auth_changed_at)
+
+        old_token = self.token(sub=subject)
+        headers = {"Authorization": f"Bearer {old_token}"}
+        self.assertEqual(self.client.get("/api/me", headers=headers).status_code, 200)
+        revoked_at = datetime.now(UTC).replace(microsecond=0) + timedelta(seconds=1)
+        with Session(engine) as session, session.begin():
+            session.execute(update(User).where(User.id == user_id).values(is_active=False, auth_changed_at=revoked_at))
+        self.assertEqual(self.client.get("/api/me", headers=headers).status_code, 403)
+
+        with Session(engine) as session, session.begin():
+            session.execute(update(User).where(User.id == user_id).values(is_active=True))
+        self.assertEqual(self.client.get("/api/me", headers=headers).status_code, 403)
+        wait = revoked_at.timestamp() - time.time() + 0.05
+        if wait > 0:
+            time.sleep(wait)
+        fresh = self.token(sub=subject)
+        self.assertEqual(self.client.get("/api/me", headers={"Authorization": f"Bearer {fresh}"}).status_code, 200)
 
     def test_valid_token_without_database_configuration(self):
         with patch.dict(os.environ, {"PERSISTGUARD_DATABASE_URL": ""}):
@@ -291,7 +341,7 @@ class AuthenticationTests(unittest.TestCase):
 
         ca_key = ec.generate_private_key(ec.SECP256R1())
         ca_name = x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, "PersistGuard test CA")])
-        now = datetime.now(timezone.utc).replace(microsecond=0)
+        now = datetime.now(UTC).replace(microsecond=0)
         ca = (x509.CertificateBuilder().subject_name(ca_name).issuer_name(ca_name).public_key(ca_key.public_key())
               .serial_number(x509.random_serial_number())
               .not_valid_before(now - timedelta(minutes=1)).not_valid_after(now + timedelta(hours=1))
@@ -398,7 +448,7 @@ class AuthenticationTests(unittest.TestCase):
         self.addCleanup(engine.dispose)
         self.enterContext(patch.dict(os.environ, {"PERSISTGUARD_DATABASE_URL": TEST_DATABASE_URL}))
         org_id, other_org_id, endpoint_id, foreign_id, pending_id = [uuid4() for _ in range(5)]
-        recent_heartbeat = datetime.now(timezone.utc)
+        recent_heartbeat = datetime.now(UTC)
         stale_heartbeat = recent_heartbeat - timedelta(minutes=3)
 
         def cleanup():
@@ -471,7 +521,7 @@ class AuthenticationTests(unittest.TestCase):
             event = session.scalars(select(AuditEvent).where(AuditEvent.target_id == stored.id)).one()
             self.assertEqual((event.action, event.actor_id, event.status_code), ("scan_jobs.queue", stored.requested_by, 201))
             stored.status = "partial"
-            stored.finished_at = datetime.now(timezone.utc)
+            stored.finished_at = datetime.now(UTC)
             stored.result = {"schema_version": 1, "status": "partial", "collectors": {
                 "registry": {"status": "collected", "report": {"os_family": "windows", "entries": [], "coverage": []}},
                 "scheduled_tasks": {"status": "error", "error": "task fixture unavailable"},
@@ -583,7 +633,7 @@ class AuthenticationTests(unittest.TestCase):
             "wrong signature": self.token(signing_key=self.other_key),
             "wrong issuer": self.token(iss="https://other.example.test/"),
             "wrong audience": self.token(aud="other-api"),
-            "expired": self.token(exp=datetime.now(timezone.utc) - timedelta(minutes=1)),
+            "expired": self.token(exp=datetime.now(UTC) - timedelta(minutes=1)),
             "missing expiration": self.token(exp=None),
             "invalid expiration type": self.token(exp={}),
             "empty subject": self.token(sub=" "),

@@ -20,7 +20,7 @@ test("Philippine timestamps and locked type fields stay consistent in a foreign 
   const page = await context.newPage();
   try {
     await connect(page, "admin", "/#alerts");
-    await expect(page.getByRole("cell", { name: /Dec 1, 2025, 8:00 AM PST/i })).toBeVisible();
+    await expect(page.getByRole("cell", { name: /Dec 1, 2025, 8:00 AM PST/i }).first()).toBeVisible();
     await expect(page.getByText(/SGT|PHT/)).toHaveCount(0);
     await page.getByRole("link", { name: "Blocklist", exact: true }).click();
     await page.getByRole("button", { name: "Add Blocklist entry", exact: true }).click();

@@ -6,7 +6,6 @@ import { homeTenant, secondTenant } from "./fixtures/management.mjs";
 const settingsPath = "/pg-api/alerts/suppression-settings";
 const historyPath = `/pg-api/alerts/${alertID}/suppressed`;
 const modal = (page: Page) => page.getByRole("dialog", { name: "Suppression settings", exact: true });
-const total = (page: Page) => page.getByRole("status", { name: "Tenant-wide historical suppression total" });
 async function openSettings(page: Page) {
   await page.getByRole("button", { name: "Suppression settings", exact: true }).click();
   await expect(modal(page).getByLabel("Cooldown (hours)")).toBeVisible();
@@ -91,13 +90,15 @@ for (const [id, role] of [["GUI05", "analyst"], ["GUI06", "viewer"]] as const) {
   });
 }
 
-test("GUI07 revision conflict retains draft until explicit reload; polling preserves edits", async ({ page }) => {
+test("GUI07 revision conflict retains draft until explicit reload; 15-minute polling preserves edits", async ({ page }) => {
+  await page.clock.install();
   const token = await connect(page, "admin", "/#alerts");
-  await expect(total(page)).toContainText("26");
   await openSettings(page);
   await modal(page).getByLabel("Cooldown (hours)").fill("12");
-  // A real queue poll happens while the dialog is open.
-  await page.waitForResponse(response => /\/pg-api\/alerts\?/.test(response.url()));
+  // Advance the browser clock to the configured 15-minute alert refresh.
+  const poll = page.waitForResponse(response => /\/pg-api\/alerts\?/.test(response.url()));
+  await page.clock.fastForward(15 * 60 * 1000);
+  await poll;
   await expect(modal(page).getByLabel("Cooldown (hours)")).toHaveValue("12");
   expect((await page.request.patch(settingsPath, { headers: { Authorization: `Bearer ${token}` }, data: { enabled: false, cooldown_hours: 48, revision: 1 } })).ok()).toBe(true);
   await modal(page).getByRole("button", { name: "Save suppression settings" }).click();
@@ -131,35 +132,35 @@ test("GUI08 repeated submissions produce one pending PATCH", async ({ page }) =>
   expect(patches).toBe(1);
 });
 
-test("GUI09 tenant historical total survives queue filters and disabled policy", async ({ page }) => {
+test("GUI09 alert filters and disabled suppression policy preserve per-alert history", async ({ page }) => {
   await connect(page, "admin", "/#alerts");
-  await expect(total(page)).toContainText("26");
   await page.getByLabel("Alert severity").selectOption("critical");
   await expect(page.getByText("No alerts match these filters.", { exact: true })).toBeVisible();
-  await expect(total(page)).toContainText("26");
-  await page.getByLabel("Search alerts by endpoint").fill("no match");
-  await expect(total(page)).toContainText("26");
+  await page.getByLabel("Search alerts by Alert ID or endpoint").fill("no match");
   await openSettings(page);
   await modal(page).getByLabel("Enable suppression").uncheck();
   await modal(page).getByRole("button", { name: "Save suppression settings" }).click();
   await expect(page.getByRole("status").filter({ hasText: "Suppression settings saved." }).last()).toBeVisible();
   await page.keyboard.press("Escape");
   await page.getByRole("button", { name: "Refresh alerts", exact: true }).click();
-  await expect(total(page)).toContainText("26");
-  await expect(total(page)).toContainText("historical");
+  await page.getByLabel("Alert severity").selectOption("");
+  await page.getByLabel("Search alerts by Alert ID or endpoint").fill("");
+  const history = await openHistory(page);
+  await expect(history).toContainText("of 26 observations");
 });
 
 test("GUI10 per-alert historical counts survive resolution", async ({ page }) => {
   await connect(page, "analyst", "/#alerts");
-  const count = page.getByRole("cell", { name: "Suppressed observations for Regression fixture", exact: true });
-  await expect(count).toHaveText("26");
+  let history = await openHistory(page);
+  await expect(history).toContainText("of 26 observations");
+  await page.getByRole("button", { name: "Close alert evidence", exact: true }).click();
   await page.getByLabel("Alert status for Regression fixture", { exact: true }).selectOption("resolved");
   const resolution = page.getByRole("dialog", { name: "Resolve alert" });
   await resolution.getByLabel("Resolution comment").fill("Resolved after analyst verification.");
   await resolution.getByRole("button", { name: "Confirm resolution" }).click();
   await expect(page.getByRole("status").filter({ hasText: "Alert resolved. Resolution comment and analyst recorded." })).toBeVisible();
-  await expect(count).toHaveText("26");
-  await expect(total(page)).toContainText("26");
+  history = await openHistory(page);
+  await expect(history).toContainText("of 26 observations");
 });
 
 test("GUI11 history expands separate evidence with loading, error, retry and empty states", async ({ page }) => {
@@ -229,8 +230,10 @@ test("GUI14 tenant switch and logout isolate pending settings and history", asyn
   await page.keyboard.press("Escape");
   await historyAborted;
   await page.getByLabel("Current tenant").selectOption(secondTenant);
-  await page.getByRole("link", { name: "Alerts", exact: true }).click();
-  await expect(total(page)).toContainText("0");
+  await page.getByRole("link", { name: "Alert Detection", exact: true }).click();
+  await page.goto("/#alerts");
+
+  await expect(page.locator(".suppression-summary")).toHaveCount(0);
   stale.release();
   await expect(page.getByRole("button", { name: "View evidence", exact: true })).toHaveCount(0);
   await expect(page.getByRole("region", { name: "Suppressed observations", exact: true })).toHaveCount(0);
@@ -249,7 +252,9 @@ test("GUI14 tenant switch and logout isolate pending settings and history", asyn
   await page.keyboard.press("Escape");
   await patchAborted;
   await page.getByLabel("Current tenant").selectOption(homeTenant);
-  await page.getByRole("link", { name: "Alerts", exact: true }).click();
+  await page.getByRole("link", { name: "Alert Detection", exact: true }).click();
+  await page.goto("/#alerts");
+
   patch.release();
   await openSettings(page);
   await expect(modal(page).getByLabel("Cooldown (hours)")).toHaveValue("24");
@@ -266,7 +271,7 @@ test("GUI14 tenant switch and logout isolate pending settings and history", asyn
   logout.release();
   await expect(page.getByRole("heading", { name: "Sign in to PersistGuard", exact: true })).toBeVisible();
   await expect(modal(page)).toHaveCount(0);
-  await expect(total(page)).toHaveCount(0);
+  await expect(page.locator(".suppression-summary")).toHaveCount(0);
 });
 
 test("GUI15 native settings dialog traps keyboard focus and restores its trigger", async ({ page }) => {
@@ -316,7 +321,7 @@ test("GUI16 triage and source navigation retain original and observation scan id
   await finding.getByRole("link", { name: "Open source scan" }).click();
   await expect(page).toHaveURL(new RegExp(`scan=${suppressedScanID}`));
   await expect(page.getByRole("complementary", { name: "Scan details" }).getByText("Fixture service finding", { exact: true })).toBeVisible();
-  await page.getByRole("link", { name: "Back to Alerts" }).click();
+  await page.getByRole("link", { name: "Back to Alert Detection" }).click();
   await page.getByRole("button", { name: "View evidence", exact: true }).click();
   await expect(page.getByRole("link", { name: "Open source scan" }).first()).toHaveAttribute("href", /scan=9d0be757-f8b9-4cbe-856e-dff4ba0c4e95/);
 });
@@ -342,7 +347,7 @@ test("GUI17 resolving an alert requires a comment and records the signed-in anal
 
 test("GUI18 endpoint autocomplete matches partial IP and MAC addresses", async ({ page }) => {
   await connect(page, "viewer", "/#alerts");
-  const search = page.getByLabel("Search alerts by endpoint");
+  const search = page.getByLabel("Search alerts by Alert ID or endpoint");
   await search.fill("192.0.2");
   const suggestions = page.getByRole("listbox", { name: "Matching endpoints" });
   await expect(suggestions.getByRole("option")).toHaveCount(1);

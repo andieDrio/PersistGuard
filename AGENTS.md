@@ -1,5 +1,7 @@
 # PersistGuard project baselines
 
+- Before every new implementation task or checkpoint, reread the canonical baseline docs: `AGENTS.md`, `CONSTRAINTS.md`, `DEVELOPMENT_WORKFLOW.md`, `PROJECT_ARCHITECTURE.md`, `PROJECT_STATUS.md`, and `README.md`; then read `docs/README.md` and every affected feature/security/testing/operations/UI document. Do not rely on memory or previous summaries when deciding implementation behavior.
+
 - Follow the project update loop for architecture, tenant boundaries, role permissions, and implementation priorities. [PROJECT_ARCHITECTURE.md](PROJECT_ARCHITECTURE.md)
 - Use the capability catalog to select detection work and validate it with observable evidence. [XDRCapabilities.md](XDRCapabilities.md)
 - Read the UI standards before changing the dashboard and apply the relevant verification checks. [Standard_UIUX.md](Standard_UIUX.md)

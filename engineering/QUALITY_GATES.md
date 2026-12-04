@@ -87,3 +87,12 @@ Canonical requirements and evidence classifications are in `docs/security/SECURI
 - PG-QG-08: PARTIAL. Isolated Stage B database is at `0026_alert_resolution_audit`; guarded API is running on `127.0.0.1:18000`, and `/healthz` plus `/readyz` returned HTTP 200. The tested dashboard fixture is synthetic-only and is not connected to Stage B. Authenticated candidate evidence-view integration remains pending until the candidate user has a linked login identity.
 - PG-QG-09: NOT VERIFIED. No representative non-synthetic restore, operational drill, or rollback drill was performed. No production resources were touched.
 - GitHub Actions run `46811806706` for the initial push identified two stale alert-suppression integration fixtures that omitted the required resolution comment. Both tests now submit and assert the persisted comment; the complete local backend suite passed 206/206 against a disposable PostgreSQL 16 non-superuser database. A follow-up mainline push will trigger the hosted rerun.
+
+
+## 2026-12-04 Alert ID and dashboard release verification
+
+- PG-QG-03: PARTIAL. Backend unittest suite ran 229 tests (133 passed, 96 skipped). Database-backed alert ID sequencing and tenant-isolation integration test is present but skipped because PERSISTGUARD_TEST_DATABASE_URL is not configured. Do not treat this as PostgreSQL integration acceptance.
+- PG-QG-05: Go agent and gateway test suites passed. This does not establish live Nginx mTLS, certificate-chain, network-isolation, or real-agent acceptance; PG-AG-01 remains PARTIAL.
+- PG-QG-06: PASS for the local dashboard source: TypeScript typecheck, Next.js production build, and Playwright 137/137 passed with two workers. Alert ID display/search and compact filter alignment are covered by regression tests.
+- PG-QG-07: High-confidence scan of changed and new files found no private keys, token-shaped credentials, or credential-bearing PostgreSQL URLs; the only URL match is a README example with USER/PASSWORD/DBHOST placeholders. Ruff was unavailable and dependency/static-analysis review was not performed in this checkpoint.
+- PG-QG-08 and PG-QG-09 remain NOT VERIFIED/PARTIAL as already recorded; no live candidate integration or operational drill was performed.

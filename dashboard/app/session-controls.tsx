@@ -6,7 +6,7 @@ import { Bell, ChevronDown, UserRound } from "lucide-react";
 import { readAPI } from "./api";
 import { useToastNotice } from "./toast";
 
-export type Tenant = { id: string; name: string; category: "public" | "private"; status: string; revision: number; created_at: string; protected?: boolean };
+export type Tenant = { id: string; tenant_code: string; name: string; category: "public" | "private"; status: string; revision: number; agent_capacity: number; expires_at: string | null; created_at: string; protected?: boolean };
 type Profile = { id: string; email: string; display_name: string; role: string; revision: number; activity_timezone: string; notifications_enabled: boolean };
 export type SessionInfo = { profile: Profile; tenant: Tenant; home_tenant_id: string; platform_admin: boolean; tenants: Tenant[] };
 export type Activity = { id: string; kind: string; title: string; tenant: string; occurred_at: string; href: string; severity: string };

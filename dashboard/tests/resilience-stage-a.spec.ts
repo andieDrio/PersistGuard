@@ -5,8 +5,6 @@ const temporary = "Database temporarily unavailable. Retry the request.";
 
 test("RESA_GUI01 transient queue failure preserves login and recovers on explicit refresh", async ({ page }) => {
   await connect(page, "viewer", "/#alerts");
-  const total = page.getByRole("status", { name: "Tenant-wide historical suppression total" });
-  await expect(total).toContainText("26");
   await page.route("**/pg-api/alerts?*", route => route.fulfill({ status: 503,
     headers: { "Retry-After": "5", "Cache-Control": "no-store" }, json: { detail: temporary } }), { times: 1 });
   await page.getByRole("button", { name: "Refresh alerts", exact: true }).click();
@@ -15,7 +13,9 @@ test("RESA_GUI01 transient queue failure preserves login and recovers on explici
   await expect(page.getByLabel("Current tenant")).toBeDisabled();
   await page.getByRole("button", { name: "Refresh alerts", exact: true }).click();
   await expect(page.getByRole("main").getByRole("alert")).toHaveCount(0);
-  await expect(total).toContainText("26");
+  await page.getByRole("button", { name: "View evidence", exact: true }).click();
+  await page.getByText("Suppressed evidence history", { exact: true }).click();
+  await expect(page.getByRole("region", { name: "Suppressed observations", exact: true })).toContainText("of 26 observations");
   await expect(page.getByRole("button", { name: "View evidence", exact: true })).toBeVisible();
 });
 

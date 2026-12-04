@@ -1,6 +1,7 @@
 import os
 from collections.abc import Iterator
 from dataclasses import dataclass
+from datetime import UTC
 from pathlib import Path
 from typing import Annotated
 from uuid import UUID
@@ -12,12 +13,12 @@ from cryptography.hazmat.primitives.serialization import load_pem_public_key
 from fastapi import Depends, Header, HTTPException, Request
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlalchemy import select
-from sqlalchemy.exc import ArgumentError, OperationalError, InterfaceError, TimeoutError as PoolTimeoutError
+from sqlalchemy.exc import ArgumentError, InterfaceError, OperationalError
+from sqlalchemy.exc import TimeoutError as PoolTimeoutError
 from sqlalchemy.orm import Session
 
-from persistguard.database import identity_engine, DatabaseConfigurationError
+from persistguard.database import DatabaseConfigurationError, identity_engine
 from persistguard.models import Organization, User
-
 
 bearer = HTTPBearer(auto_error=False)
 
@@ -27,6 +28,7 @@ class VerifiedIdentity:
     issuer: str
     subject: str
     local_user_id: UUID | None = None
+    issued_at: int | float | None = None
 
 
 @dataclass(frozen=True)
@@ -54,8 +56,14 @@ def verified_identity(
         headers={"WWW-Authenticate": "Bearer"},
     )
     if credentials is None:
-        from persistguard.browser_sessions import BrowserSessions, COOKIE_NAME, StoreUnavailable, allowed_origin
         import hmac
+
+        from persistguard.browser_sessions import (
+            COOKIE_NAME,
+            BrowserSessions,
+            StoreUnavailable,
+            allowed_origin,
+        )
         # An explicitly supplied malformed Authorization header cannot silently
         # fall back to a cookie identity.
         if request.headers.get("authorization") or not request.cookies.get(COOKIE_NAME):
@@ -69,7 +77,7 @@ def verified_identity(
                 or not hmac.compare_digest(request.headers.get("x-csrf-token", "").encode("utf-8"), record["csrf"].encode("utf-8"))
             ):
                 raise HTTPException(403,"Invalid browser request. Reload and try again.")
-            return VerifiedIdentity(record["issuer"],record["subject"],UUID(record["user_id"]))
+            return VerifiedIdentity(record["issuer"],record["subject"],UUID(record["user_id"]),record["created_at"])
         except (StoreUnavailable, KeyError, ValueError) as error:
             raise HTTPException(503,"Authentication unavailable") from error
 
@@ -94,7 +102,7 @@ def verified_identity(
             algorithms=["RS256"],
             issuer=issuer,
             audience=audience,
-            options={"require": ["exp", "iss", "aud", "sub"]},
+            options={"require": ["exp", "iat", "iss", "aud", "sub"]},
         )
     except (jwt.InvalidTokenError, TypeError, OverflowError) as error:
         raise unauthorized from error
@@ -106,7 +114,7 @@ def verified_identity(
         subject.encode("utf-8")
     except UnicodeError as error:
         raise unauthorized from error
-    return VerifiedIdentity(issuer=issuer, subject=subject)
+    return VerifiedIdentity(issuer=issuer, subject=subject, issued_at=claims["iat"])
 
 
 def database_session() -> Iterator[Session]:
@@ -129,7 +137,8 @@ def linked_account(
     selected_tenant: Annotated[UUID | None, Header(alias="X-PersistGuard-Tenant")] = None,
 ) -> AuthenticatedUser:
     statement = (
-        select(User.id, User.organization_id, User.role, User.platform_admin, Organization.status)
+        select(User.id, User.organization_id, User.role, User.platform_admin, User.is_active,
+               User.auth_changed_at, Organization.status)
         .join(User.organization)
         .where(
             User.identity_issuer == identity.issuer,
@@ -138,6 +147,11 @@ def linked_account(
     )
     account = session.execute(statement).one_or_none()
     if account is None or (identity.local_user_id is not None and account.id != identity.local_user_id):
+        raise HTTPException(status_code=403, detail="No active local account")
+    changed_at = account.auth_changed_at
+    if changed_at.tzinfo is None:
+        changed_at = changed_at.replace(tzinfo=UTC)
+    if not account.is_active or identity.issued_at is None or identity.issued_at < int(changed_at.timestamp()):
         raise HTTPException(status_code=403, detail="No active local account")
     organization_id, active = account.organization_id, account.status == "active"
     if selected_tenant is not None and selected_tenant != organization_id:

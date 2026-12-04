@@ -390,14 +390,22 @@ evidence remain unchanged. Label zero-score entries as having no scored signals,
 without implying safety. An empty Findings view links to the hash browser when
 hash-bearing inventory exists. The shell/navigation/footer layout stays fixed.
 
-### Multi-tenant administrator workspace (2026-11-28)
+### Multi-tenant administrator workspace and account hierarchy (2026-12-02)
 
-The owner approved Platform Admin company management plus customer Tenant Admin
-isolation, endpoint company filters, platform dashboard/activity, IOC Blocklist,
-custom encrypted API entries, and account/notification controls in the top bar.
-The access/data-flow decisions and verification requirements are defined in
-[the multi-tenant workspace design](docs/features/MULTITENANT_WORKSPACE.md). This explicitly
-supersedes the Operations-only top-bar restriction while preserving the footer.
+The authorization hierarchy is explicit: Platform Super Admin (`role=admin` plus
+`platform_admin=true`) manages all tenants; Tenant Admin (`role=admin` without the
+platform grant) manages only Analyst/Viewer accounts and permitted operations in
+its assigned tenant; Analyst and Viewer remain tenant-scoped. Tenant Admin cannot
+manage another Tenant Admin, another tenant, or a platform principal. Platform
+privilege is granted only by the local operator, never by a customer API or profile
+edit. Platform Super Admin provisions tenant companies and Tenant Admin accounts.
+The authoritative role matrix, bootstrap/recovery policy, API contract and tests are
+in [the multi-tenant workspace design](docs/features/MULTITENANT_WORKSPACE.md). Account
+lifecycle uses `users.is_active` and `users.auth_changed_at`: deactivation denies all
+subsequent authenticated requests, role/status changes invalidate older identities,
+and reactivation requires a fresh authentication. Deactivation preserves evidence;
+hard deletion is not exposed. Migration `0027_user_account_lifecycle` is the current
+schema/readiness head.
 
 ### **Example SQL Schema**
 
@@ -1033,3 +1041,12 @@ A successful cross-compile is not a support claim. Each platform requires native
 ## Advanced XDR platform parity and product security baseline (2026-12-01)
 
 PersistGuard is one centrally managed Advanced XDR product. Windows, macOS, Linux/Ubuntu, Android and iOS endpoint implementations must feed authenticated, normalized telemetry and capability/health status to the same control plane and Super Administrator Dashboard. The goal is equivalent security outcomes and detection coverage where each OS exposes the required signals—not identical low-level APIs or unsupported desktop privileges on mobile. Each OS has a dedicated implementation specification under `docs/platforms/`; all inherit the canonical [Product Security Features and Hardening Baseline](docs/security/SECURITY_FEATURES.md). Capability gaps must be explicit and must affect detection confidence/coverage rather than silently presenting empty data as complete visibility.
+
+
+## MSSP Platform Super Admin dashboard priority (2026-12-03)
+
+The next product increment is the MSSP Platform Super Admin Dashboard, before agent deployment validation and tenant onboarding. The canonical end-to-end flows, sequence diagrams, existing API inventory, proposed platform overview contract, information architecture, database target facts, and delivery gates are documented in [Platform Super Admin Sequence Diagrams and API/Data Flow](docs/architecture/PLATFORM_SUPER_ADMIN_SEQUENCE_AND_DATA_FLOW.md).
+
+The dashboard must use server-derived identity and authorization. Platform authority remains `role='admin' AND platform_admin=true` with an active home organization. Tenant Admin remains tenant-scoped. A proposed `GET /api/platform/overview` is a design gap, not an existing endpoint. The UI must not fabricate platform KPIs from fixture data or N+1 cross-tenant requests.
+
+The selected PostgreSQL target is `persistguard` at `127.0.0.1:5432`; read-only inspection on 2026-12-03 found Alembic revision `0018_scan_schedule_runs` and zero rows in `public.users`. The endpoint at `127.0.0.1:25489` was unreachable during this review. No schema migration, data seed, user creation, role change, password reset, or account promotion was performed. Verify target provenance, all table counts, a restorable backup, migration path, and authoritative owner identity before writes.

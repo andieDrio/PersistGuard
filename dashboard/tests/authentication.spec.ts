@@ -1,6 +1,13 @@
 import { expect, test } from "@playwright/test";
 import { connect } from "./fixtures/connect";
 
+test("THEME01 workspace enforces the original light theme and exposes no theme switcher", async ({ page }) => {
+  await page.addInitScript(() => window.localStorage.setItem("persistguard.theme", "dark"));
+  await page.goto("/");
+  await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
+  await expect(page.getByRole("button", { name: /mode/i })).toHaveCount(0);
+});
+
 test("AUTHGUI01 Super Admin opens tenant data with no external API keys", async ({ page }) => {
   await connect(page,"platform","/#tenant");
   await expect(page.getByRole("button",{name:"Create tenant",exact:true})).toBeVisible();
@@ -8,7 +15,7 @@ test("AUTHGUI01 Super Admin opens tenant data with no external API keys", async 
   await expect(page.getByText("Super Admin",{exact:true})).toBeVisible();
   await page.getByRole("link",{name:"Dashboard",exact:true}).click();
   await expect(page.getByText("Platform overview · All authorized companies",{exact:true})).toBeVisible();
-  await page.getByRole("link",{name:"API Integration",exact:true}).click();
+  await page.getByRole("link",{name:"API Integrations",exact:true}).click();
   await expect(page.getByText("Not configured",{exact:true})).toBeVisible();
   await expect(page.getByRole("button",{name:"Connect API",exact:true})).toHaveCount(0);
 });
@@ -65,7 +72,10 @@ test("AUTHGUI06 late old-session reads cannot populate a newly signed-in account
   await expect(page.getByRole("heading",{name:"Sign in to PersistGuard",exact:true})).toBeVisible();
   release();
   await connect(page,"viewer","/#alerts");
-  await expect(page.getByRole("status",{name:"Tenant-wide historical suppression total"})).toContainText("26");
+  await expect(page.locator(".suppression-summary")).toHaveCount(0);
+  await page.getByRole("button", { name: "View evidence", exact: true }).click();
+  await page.getByText("Suppressed evidence history", { exact: true }).click();
+  await expect(page.getByRole("region", { name: "Suppressed observations", exact: true })).toContainText("of 26 observations");
   await expect(page.getByText("999",{exact:true})).toHaveCount(0);
   await expect(page.getByLabel("Current tenant")).toBeDisabled();
 });

@@ -3,10 +3,12 @@ from uuid import UUID, uuid4
 
 from sqlalchemy import (
     CheckConstraint,
+    Date,
     DateTime,
     ForeignKey,
     ForeignKeyConstraint,
     Index,
+    Integer,
     LargeBinary,
     SmallInteger,
     Text,
@@ -14,7 +16,24 @@ from sqlalchemy import (
     func,
 )
 from sqlalchemy.dialects.postgresql import JSONB
+from sqlalchemy.ext.compiler import compiles
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
+from sqlalchemy.sql.expression import ColumnElement
+
+
+class TenantCodeExpression(ColumnElement[str]):
+    type = Text()
+    inherit_cache = True
+
+
+@compiles(TenantCodeExpression, "postgresql")
+def _compile_tenant_code_postgresql(element, compiler, **kwargs):
+    return "('PG-' || lpad(nextval('persistguard_tenant_code_seq')::text, 6, '0'))"
+
+
+@compiles(TenantCodeExpression, "sqlite")
+def _compile_tenant_code_sqlite(element, compiler, **kwargs):
+    return "'PG-000001'"
 
 
 class Base(DeclarativeBase):
@@ -26,12 +45,19 @@ class Organization(Base):
 
     id: Mapped[UUID] = mapped_column(primary_key=True, default=uuid4)
     name: Mapped[str] = mapped_column(Text)
+    tenant_code: Mapped[str] = mapped_column(Text, server_default=TenantCodeExpression())
+    agent_capacity: Mapped[int] = mapped_column(Integer, server_default="100")
+    expires_at: Mapped[date | None] = mapped_column(Date)
     category: Mapped[str] = mapped_column(Text, server_default="private")
     status: Mapped[str] = mapped_column(Text, server_default="active")
     suppression_enabled: Mapped[bool] = mapped_column(server_default="true")
     suppression_hours: Mapped[int] = mapped_column(server_default="24")
     suppression_revision: Mapped[int] = mapped_column(server_default="1")
-    __table_args__ = (CheckConstraint("suppression_hours BETWEEN 1 AND 72 AND suppression_revision > 0", name="ck_org_suppression"),)
+    __table_args__ = (
+        CheckConstraint("suppression_hours BETWEEN 1 AND 72 AND suppression_revision > 0", name="ck_org_suppression"),
+        CheckConstraint("agent_capacity BETWEEN 1 AND 100000", name="ck_org_agent_capacity"),
+        UniqueConstraint("tenant_code", name="uq_organizations_tenant_code"),
+    )
     revision: Mapped[int] = mapped_column(server_default="1")
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
@@ -44,6 +70,8 @@ class User(Base):
     email: Mapped[str] = mapped_column(Text)
     role: Mapped[str] = mapped_column(Text)
     platform_admin: Mapped[bool] = mapped_column(server_default="false")
+    is_active: Mapped[bool] = mapped_column(server_default="true")
+    auth_changed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     display_name: Mapped[str | None] = mapped_column(Text)
     activity_timezone: Mapped[str] = mapped_column(Text, server_default="Asia/Manila")
     notifications_enabled: Mapped[bool] = mapped_column(server_default="true")

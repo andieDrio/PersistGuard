@@ -1,3 +1,4 @@
+from datetime import UTC, datetime
 from typing import Annotated, Literal
 from uuid import UUID
 
@@ -8,13 +9,13 @@ from cryptography.hazmat.primitives.serialization import Encoding, PublicFormat
 from fastapi import APIRouter, Depends, HTTPException, Response
 from fastapi.security import HTTPAuthorizationCredentials
 from pydantic import BaseModel, ConfigDict, StringConstraints
+from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from sqlalchemy.orm import Session
 
 from persistguard.auth import bearer, database_session
 from persistguard.enrollment import consume_enrollment_token
-from persistguard.models import Endpoint
-
+from persistguard.models import Endpoint, Organization
 
 router = APIRouter(tags=["Enrollment"])
 
@@ -66,6 +67,17 @@ def enroll_device(
         raise unauthorized
 
     try:
+        tenant = session.scalar(select(Organization).where(Organization.id == request.organization_id).with_for_update())
+        today = datetime.now(UTC).date()
+        if tenant is None or tenant.status != "active" or (tenant.expires_at is not None and tenant.expires_at < today):
+            raise HTTPException(status_code=403, detail="Tenant is inactive or expired")
+        enrolled_count = session.scalar(
+            select(func.count()).select_from(Endpoint).where(
+                Endpoint.organization_id == tenant.id, Endpoint.status != "revoked"
+            )
+        ) or 0
+        if enrolled_count >= tenant.agent_capacity:
+            raise HTTPException(status_code=409, detail="Tenant agent capacity has been reached")
         if not consume_enrollment_token(session, request.organization_id, credentials.credentials):
             raise unauthorized
         endpoint = Endpoint(

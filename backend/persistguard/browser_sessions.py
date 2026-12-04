@@ -3,15 +3,15 @@
 The store contains identity bindings only. Application roles and active state are
 always resolved from the existing PostgreSQL account on every protected request.
 """
-from contextlib import contextmanager
 import hashlib
 import hmac
 import json
 import os
-from pathlib import Path
 import re
 import secrets
 import time
+from contextlib import contextmanager
+from pathlib import Path
 from urllib.parse import urlsplit
 
 from cryptography.fernet import Fernet, InvalidToken
@@ -93,15 +93,38 @@ class BrowserSessions:
     def credential(self, login):
         return self.read(self.directory / "credentials" / (login_key(login) + ".enc"))
 
+    def write_new(self, path, value):
+        """Create a credential exactly once; never overwrite a concurrent account."""
+        temporary = path.with_name(path.name + "." + secrets.token_hex(8) + ".tmp")
+        try:
+            payload = self.cipher.encrypt(json.dumps(value, ensure_ascii=True).encode())
+            with os.fdopen(os.open(temporary, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "wb") as target:
+                target.write(payload)
+                target.flush()
+                os.fsync(target.fileno())
+            try:
+                os.link(temporary, path)
+            except FileExistsError as error:
+                raise ValueError("Login already exists; use explicit replacement to reset it") from error
+        except OSError as error:
+            raise StoreUnavailable from error
+        finally:
+            try:
+                temporary.unlink(missing_ok=True)
+            except OSError:
+                pass
+
     def provision(self, login, user_id, issuer, subject, password, *, replace=False):
         path = self.directory / "credentials" / (login_key(login) + ".enc")
-        if path.exists() and not replace:
-            raise ValueError("Login already exists; use explicit replacement to reset it")
         if len(password) < 12 or len(password) > 128:
             raise ValueError("Use a password of 12–128 characters")
         salt = secrets.token_hex(16)
-        self.write(path, {"login":normalized_login(login), "user_id":str(user_id), "issuer":issuer, "subject":subject,
-                          "salt":salt, "password_hash":password_hash(password,salt), "revision":secrets.token_hex(16)})
+        record = {"login":normalized_login(login), "user_id":str(user_id), "issuer":issuer, "subject":subject,
+                  "salt":salt, "password_hash":password_hash(password,salt), "revision":secrets.token_hex(16)}
+        if replace:
+            self.write(path, record)
+        else:
+            self.write_new(path, record)
 
     def create(self, credential):
         now = int(time.time())

@@ -1,3 +1,7 @@
+## Mandatory documentation reread
+
+At the start of every new implementation task and every meaningful checkpoint, reread `AGENTS.md`, `CONSTRAINTS.md`, `DEVELOPMENT_WORKFLOW.md`, `PROJECT_ARCHITECTURE.md`, `PROJECT_STATUS.md`, and `README.md`. Read `docs/README.md` and the affected feature, security, API, testing, operations, and UI documents before changing behavior. Prior chat summaries are navigation aids only; the repository Markdown is the source of truth. If documentation conflicts, stop and reconcile the canonical docs in the same change as the implementation.
+
 # PersistGuard Development Workflow
 
 ## 1. Establish context

@@ -158,3 +158,54 @@ tenant/session checks are verified. Otherwise mark the relevant step **not
 verified** and retain the reason. This establishes behavior only for the tested
 candidate and supervisor; it is not a production rollout, an RTO/RPO promise,
 or a Stage C restore exercise.
+
+## 2026-12-02 evidence-view improvement — local verification
+
+The Cases workspace evidence detail was changed from a raw JSON-only display to a structured, read-only snapshot panel. It displays evidence source, artifact index, scan job ID, attachment time in Philippine Time, and each attribute present in the stored snapshot. Nested objects and arrays are rendered recursively. A JSON null value is labeled **Missing in original snapshot**; fields absent from the snapshot are explicitly described as unavailable and are not inferred. The UI does not re-collect, mutate, or reattach evidence.
+
+Verification performed against the isolated Stage B candidate and local dashboard:
+
+- Candidate API /readyz: **ready**.
+- Unauthenticated request to the candidate case-findings endpoint: **401**, as required before protected evidence can be disclosed.
+- New structured evidence-view Playwright regression and existing Cases workspace navigation test: **2/2 passed**.
+- Dashboard TypeScript typecheck: **passed**.
+- Full dashboard Playwright suite at the initial checkpoint: **115 passed, 2 failed** (GUI17 and GUI18). These were subsequently diagnosed and resolved; see the 2026-12-02 follow-up verification below.
+- Backend test_case_findings.py: **skipped** because PERSISTGUARD_TEST_DATABASE_URL is not configured. Its existing integration assertions cover cross-tenant case access (404), foreign scan-job access (404), and viewer write denial (403), but those database-backed assertions were not executed in this run.
+
+Decision: **evidence-view implementation locally verified; Stage B acceptance NOT GRANTED**. Tenant-isolation integration evidence is incomplete until the backend test is run against a separately provisioned disposable PostgreSQL test database. No Stage C or production environment was changed.
+
+## 2026-12-02 dashboard regression follow-up — fresh isolated verification
+
+The earlier GUI17/GUI18 failures were retested using fresh Playwright web-server ports to avoid reusing the previously running fixture server and its in-memory state. GUI17 resolution audit details and GUI18 partial IP/MAC endpoint autocomplete both passed (**2/2**). GUI18 required an explicit `/pg-api/alerts/endpoints` rewrite placed before the dynamic `/pg-api/alerts/:id` route in `dashboard/next.config.ts`.
+
+The complete dashboard Playwright suite then passed **117/117** using a fresh isolated fixture API and dashboard server. The dashboard TypeScript typecheck passed. `git diff --check` still needs a final clean run after normalizing the pre-existing end-of-file whitespace. These results validate dashboard regressions only; they do not complete backend tenant-isolation integration or Stage B acceptance.
+
+
+## 2026-12-02 account-lifecycle readiness checkpoint
+
+- Candidate DB `persistguard_stageb_20261201` at `127.0.0.1:55432` was verified
+  before migration as `persistguard_stageb_app`, PostgreSQL 18.6, revision
+  `0026_alert_resolution_audit`. It contained exactly one account:
+  `stageb-analyst` (`e520a576-9e44-4d81-a000-9f41f35f04aa`, role `analyst`,
+  `platform_admin=false`); there were no Platform Super Admin accounts.
+- Explicit operator authorization was received on 2026-12-02 to migrate only this
+  isolated Stage B database to `0027_user_account_lifecycle`. A custom-format
+  pre-migration dump was created at
+  `%LOCALAPPDATA%\\PersistGuard\\StageB-Candidate-20261201-0922\\database\\backups\\persistguard_stageb_20261201_pre_0027_20261202.dump`.
+  `pg_restore --list` validated its archive table of contents. SHA-256:
+  `4647DD1056C14279B0086423D1D8A53B00AB4BAFCB469634F8B30E7FAEA43A7C`.
+- Migration completed successfully. The database now reports revision
+  `0027_user_account_lifecycle`; `users.is_active` is `BOOLEAN NOT NULL DEFAULT
+  true` and `users.auth_changed_at` is `TIMESTAMPTZ NOT NULL DEFAULT now()`.
+  Post-migration verification confirms one existing active analyst account and
+  zero Platform Super Admin accounts. No account was promoted or reset.
+- Candidate launcher and its schema-head tests were updated from expected revision
+  `0026_alert_resolution_audit` to `0027_user_account_lifecycle`; focused candidate
+  supervisor tests passed (66 tests, 10 subtests).
+- Guarded candidate storage ACL preflight passes. Candidate API port 18000 and
+  dashboard port 3432 remain stopped. Do not start the API until original owner
+  identity/recovery is resolved. The legacy GUI fixture on port 3426 is not the
+  Stage B application.
+- Stage C restore evidence remains synthetic-only and is not a valid source for
+  the original Platform Super Admin identity. No user promotion or password reset
+  was performed.

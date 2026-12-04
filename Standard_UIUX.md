@@ -204,6 +204,11 @@ For every GUI change, confirm:
 | 1.7 | 2026-11-28 | System-wide Philippine PST display/scheduling, hostname/IP/MAC search, polished IOC detail/delete cards, locked type textbox, contextual Blocklist form | User-directed |
 | 1.8 | 2026-11-29 | Normal username/password sign-in, persistent sessions, external-only API Integration; preserve server role/tenant authority | User-directed |
 | 1.9 | 2026-12-01 | Global enterprise design system, KPI priority, compact accessible OS filters, endpoint/artifact evidence detail, responsive Alerts controls, and consistent tenant forms/dialogs | User-directed |
+| 1.10 | 2026-12-04 | Integrate automatic alerts into Alert Detection; add alert and Users pagination, compact role-scoped user filters, and consistent access-control spacing | User-directed |
+| 1.11 | 2026-12-04 | Remove standalone Automatic alerts module heading; make the seven-field alert table primary in Alert Detection while retaining investigations below | User-directed |
+| 1.12 | 2026-12-04 | Merge alert and investigation fields into one 17-column Investigations table; distinguish alert and case statuses; retain record-specific evidence and case actions | User-directed |
+| 1.13 | 2026-12-04 | Simplify Investigations to one ordered 13-column alert/case table; remove investigations count/search toolbar and embedded suppression/refresh buttons; retain clickable evidence and automatic refresh | User-directed |
+| 1.14 | 2026-12-04 | Assign tenant-scoped sequential AID-NN display identifiers, support server-side Alert ID search, and align compact search beside All severities | User-directed |
 
 
 ## Locked Global Footer

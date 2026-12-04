@@ -108,14 +108,14 @@ API Integration contains external providers only. No external key is needed to v
 The top bar contains tenant, notifications, and user controls.
 Platform Admin: Tenant -> create/edit/archive/restore a company; delete only empty tenants.
 Endpoints -> Filter endpoints by tenant -> All tenants or Second company.
-Tenant Admin/Analyst/Viewer stay in their own company; tenant CRUD requires Platform Admin.
+Tenant Admin manages only Analyst/Viewer accounts in its own company; Platform Admin manages all tenants and provisions Tenant Admins. Analyst/Viewer cannot manage accounts.
 Blocklist -> add blocked.example.test (Admin/Analyst); Viewer reads only.
 User menu -> Settings -> edit your own display name/timezone/badges, then Notifications.
 Custom API platforms: use only fixture-custom-api-key; unknown adapters are unavailable.
-After signing in, open Alerts -> View evidence -> Open source scan without reloading.
+After signing in, open Alert Detection -> View evidence -> Open source scan without reloading.
 VirusTotal synthetic test: use only fixture-virustotal-key in API Integration.
 Admin: enable manual lookups -> Save VirusTotal settings -> Test connection.
-Alerts -> View evidence -> Fixture service finding -> VirusTotal report -> Look up hash.
+Alert Detection -> View evidence -> Fixture service finding -> VirusTotal report -> Look up hash.
 Scan details: Executable hashes -> search FixtureUnscoredService -> VirusTotal report.
 Expected: the unscored artifact shows 0 points and still has a report action.
 Viewer can read the cached report with the matching username suffix, without a lookup button.

@@ -18,6 +18,7 @@ for (const role of ["admin", "analyst", "viewer"] as const) {
     const headers = { Authorization: `Bearer ${token.replace(`-${role}-`, "-admin-")}` };
     expect((await page.request.put("/pg-api/integrations/virustotal", { headers,
       data: { revision: 0, enabled: true, api_key: "fixture-virustotal-key" } })).ok()).toBe(true);
+
     if (role === "viewer") expect((await page.request.post(lookupURL, { headers,
       data: { source: "services", artifact_index: 1, sha256: digest } })).ok()).toBe(true);
     const posts: Record<string, unknown>[] = [];

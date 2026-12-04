@@ -113,7 +113,8 @@ for (const kind of ["environment", "network"] as const) {
       alert.evidence.findings=[{source:"startup_folders",artifact_index:0,severity:"info",score:10,reasons:["Fixture path rule"],path:"C:\\Fixture\\environment.lnk",shortcut}];
       await route.fulfill({json:alert});
     });
-    await page.getByRole("link", { name: "Alerts", exact: true }).click();
+    await page.getByRole("link", { name: "Alert Detection", exact: true }).click();
+
     await page.getByRole("button", { name: "View evidence", exact: true }).click();
     const saved = page.getByRole("dialog", { name: "Alert evidence" });
     await expect(saved.getByText(storedText, { exact: true })).toBeVisible();

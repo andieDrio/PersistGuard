@@ -1,7 +1,94 @@
 # PersistGuard Project Status
 
-Last updated: 2026-12-02
+Last updated: 2026-12-04
 Source of truth: GitHub `main`.
+
+## 2026-12-04 Alert ID and filter refinement
+
+- Added tenant-scoped sequential display identifiers to the alert list: AID-01, AID-02, and onward, ordered by immutable alert created_at with UUID tie-break. The original UUID remains the internal alert/evidence resource key.
+- Added server-side Alert ID filtering through the alert_id query parameter. The existing search field recognizes AID-NN input and retains hostname/IP/MAC search and endpoint autocomplete for other input.
+- Shortened the search control to 320px and right-aligned it beside All severities; narrow screens retain the stacked responsive layout.
+- No database schema or migration was added; identifiers are calculated with a tenant-scoped row_number query. Existing database-backed integration test is added but remains unexecuted while PERSISTGUARD_TEST_DATABASE_URL is unavailable.
+- Verification completed: backend unittest suite ran 229 tests (133 passed, 96 skipped); the PostgreSQL-backed alert sequence/tenant-scope test is among the skipped tests because PERSISTGUARD_TEST_DATABASE_URL is not configured. Alert ID parser/formatter unit tests passed 2/2. Backend compileall passed.
+- Dashboard typecheck and production build passed; Playwright passed 137/137 with two workers. Go agent and gateway tests passed. Git diff --check passed. Ruff is unavailable in the backend virtual environment.
+- Fast-forward-only pull from origin/main completed with "Already up to date"; branch remains main and was 0 commits ahead/behind origin/main before local commit. High-confidence credential scan found only the documented placeholder URL postgresql://USER:PASSWORD@DBHOST, not a credential.
+- No live database migration, database write, production service lifecycle action, or Stage C deployment was performed. PG-SA-05/06 remain PARTIAL, PG-AG-01 remains PARTIAL, and PG-TN-01 remains pending.
+
+
+## 2026-12-04 Tenant creation refinement and architecture-gate checkpoint
+
+- Tenant creation now uses the actual tenant object returned by the API and automatically opens Tenant Details after a successful create. The details view displays the server-generated immutable Tenant ID and actual Date Creation; no client-side ID or timestamp is fabricated.
+- Added a test-first Playwright regression: it failed before the change because Tenant Details did not open, then passed after the fix. The existing Platform Admin tenant CRUD test now also verifies the returned Tenant ID and closes the details dialog before continuing.
+- Corrected the synthetic dashboard API fixture routing so VirusTotal configuration and reputation requests are handled by the same fixture state. This fixed the full-suite VirusTotal workflow failures without changing production API behavior.
+- Dashboard verification: TypeScript typecheck passed; Next.js production build passed; full Playwright suite passed **135/135** with two workers.
+- Backend verification: full pytest suite **154 passed, 95 skipped, 87 subtests passed**. Focused tenant/user, integration-capability, agent-gateway, and tenant-lifecycle tests passed **39 tests plus 4 subtests**. Python compileall passed.
+- Agent verification: `go test ./...` passed in both `agent` and `gateway`.
+- `PG-SA-05` remains **PARTIAL**: tenant/user flows and permission logic pass browser/unit coverage, but PostgreSQL-backed management/audit/revision tests remain skipped until `PERSISTGUARD_TEST_DATABASE_URL` is configured.
+- `PG-SA-06` remains **PARTIAL**: all 135 browser tests pass, including role-scoped Users/API Integrations navigation and direct hash denial. PostgreSQL-backed direct API authorization tests remain unverified because the database-dependent management test class was skipped.
+- `PG-AG-01` remains **PARTIAL**: gateway unit coverage includes certificate identity, heartbeat, job dispatch, result ingestion, and revocation; Go agent/gateway tests pass. PostgreSQL-backed enrollment/rotation tests and a live Nginx mTLS/certificate-chain/network-isolation/real-agent flow remain unverified.
+- `PG-TN-01` remains pending until the database and owner-identity gates pass. No real tenant or Tenant Admin was provisioned.
+- The local PostgreSQL 18 service is running, but the read-only inventory attempt could not authenticate because no password was supplied. `PERSISTGUARD_TEST_DATABASE_URL` is not configured. No database migration or database write was attempted. Ruff is not installed in the backend virtual environment and was not run.
+- Synthetic manual GUI is running at `http://127.0.0.1:3426` for operator acceptance. It uses isolated fixture data and does not contact a production database or make real VirusTotal requests.
+- Existing worktree changes were preserved. No commit, pull, push, reset, clean, or deployment was performed; release remains gated on manual GUI acceptance and completion/explicit disposition of the remaining database/live-environment gates.
+
+
+- Manual GUI sign-in outage corrected: the synthetic dashboard on 3426 had been left running without its required fixture API on 3425, and its built-time rewrite target was stale. Restarted the documented manual GUI launcher, which rebuilt Next.js with the fixture API URL and started both services. Verified 3425 /healthz and 3426 return HTTP 200; the analyst Alert Detection Playwright sign-in/triage test passed against these running services.
+## 2026-12-04 Investigations table refinement
+
+- Removed the visible investigations count/search toolbar and embedded Suppression settings / Refresh alerts controls shown in the user's screenshot. Automatic alert refresh remains at 15 minutes; endpoint search and severity filters remain available.
+- Replaced the 17-column table with the requested 13-column order: Alert ID, HostName, Alert Description, Alert Detections, Alert Status, Detected (PST), Assignee, Alert Severity, Case Domain, Severity, Resolution SLA, Creation Date / Time, Evidence.
+- Alert rows retain alert status/severity, timestamps, finding count, and clickable View Evidence. Case rows remain in the same table; View Evidence opens case Issues. Fields absent from the case API remain explicitly unavailable rather than inferred. The supplied “Remote Code Execution - Example Only” is an example, not a real alert name; the current alerts list API exposes finding_count but no per-alert detection title, so the table does not fabricate that value.
+- Alert IDs are displayed in full. The Alert Detections column displays the actual finding count returned by the current API; “Remote Code Execution - Example Only” remains an illustrative sample and is not inserted as fabricated alert data.
+- Added regression assertions for exact header order, 13 cells per alert/case row, removed controls, and evidence actions. TypeScript typecheck passed; production build passed; full Playwright suite **136/136 passed**; focused case/alert/management suite **58/58 passed**; authentication/resilience suite **13/13 passed**; manual GUI suite **4/4 passed** against ports 3426/3425; `git diff --check` passed.
+
+## 2026-12-04 Alert Detection consolidation follow-up
+
+- Removed the standalone "Automatic alerts" heading/description and its separate navigation identity. The complete alert queue and all seven requested fields now live inside the single Investigations panel.
+- The Investigations panel retains case metrics, search, case creation, case details, and evidence workflows. Alert and case fields are now combined into one 17-column HTML table; no separate case table remains.
+- Alert filtering, triage, suppression settings/history, evidence viewer, source-scan navigation, and server-side alert pagination remain available inside the unified panel.
+- Regression tests verify the single-panel layout, all seven alert columns, the absence of the removed alert summary cards and aggregate suppression banner, retained investigation workflows, and 15-minute automatic refresh.
+- Verification: focused cases/alerts/suppression suites passed **31/31**; TypeScript typecheck passed; `git diff --check` passed.
+- Runtime correction: the existing fixture UI process on port 3426 was still serving the pre-change production bundle even after source edits/build. Stopped that stale process and restarted Next.js against the rebuilt bundle; port 3426 now returns HTTP 200. Opened the canonical Alert Detection route. Regression assertions now explicitly reject the old "Automatic alerts" heading and "Back to Alert Detection" action on the unified page.
+- No backend schema, authorization, tenant isolation, database, migration, or credential behavior changed. No commit, pull, push, or deployment performed.
+- Alert Detection layout refinement: moved the complete alert queue into the Investigations panel, then consolidated all alert and case fields into one 17-column table. Removed the standalone alert section, New/In Progress/Resolved alert summary cards, tenant-wide historical suppression banner, and separate case table; retained case metrics, search, and case workflows.
+- Changed automatic alert polling from 5 seconds to 15 minutes (900,000 ms); manual Refresh alerts remains available. Updated regression coverage to verify placement, removed summaries, all alert fields, and the 15-minute interval; updated suppression regression tests to assert per-alert history instead of the removed aggregate banner.
+- Verification: TypeScript typecheck passed; focused cases/alerts/suppression Playwright suites passed 31/31. No database, backend API, schema, tenant isolation, or credential behavior changed. No commit or deployment performed.
+- Full dashboard verification after the layout and polling changes: TypeScript typecheck passed and Playwright passed **136/136** tests with two workers. Manual GUI was rebuilt/restarted on 3426 with fixture API 3425; runtime-focused unified-table, case-detail, and 15-minute refresh checks passed **4/4** against the running manual GUI. `git diff --check` passed.
+- Unified table correction: removed the separate case table. Alert and case fields now share exactly one 17-column HTML table inside Investigations. Alert rows populate alert fields; case rows populate case fields; non-applicable cells display an em dash. Alert Status and Case Status are distinct column names. Case names still open the existing case-detail dialog. No alert-to-case relationship is inferred from hostname because the current case API does not return a stable alert ID link.
+- Regression tests first failed against the previous two-table implementation, then passed after the unified table was implemented. Tests assert exactly one table, all 17 column headers, alert rows, and case rows after case creation.
+- Verification: TypeScript typecheck passed; production build passed; full Playwright suite 136/136 passed with two workers; focused case/management suite 31/31 passed; manual GUI runtime case-workspace suite 4/4 passed against ports 3426/3425; git diff check passed.
+
+
+
+## 2026-12-04 Unified Alert Detection and Users pagination refinement
+
+- Integrated the alert queue into the single Investigations panel, above the retained investigation-case table. Removed the separate Automatic alerts navigation action, alert status-summary cards, and aggregate tenant-wide historical suppression banner. Alert endpoint hostname/IP/MAC search, severity filter, alert triage, suppression settings/history, evidence viewer, and source-scan navigation remain available.
+- Added a persistent alert queue pagination footer showing the server-provided range and page count with Previous/Next controls. Controls remain visible on the final/only page and are disabled when no further page exists.
+- Refined Users: improved User accounts heading/description spacing, compact right-aligned Search + Tenant + Refresh controls, All Tenants default for Platform Super Admin, tenant-scoped results for Tenant Admin, inline Role/Account Status selectors with a fixed gap, and five-row pagination with a clear no-results state.
+- Search, tenant changes, account creation, and refresh reset Users pagination to the first page. User pagination is client-side over the already-authorized managed-user result set; alert pagination remains server-side.
+- Regression-first browser tests verified the previous separate Alerts button and oversized Users search as failures before the implementation. Focused tests passed; final dashboard Playwright suite: **135/135 passed** using two workers. TypeScript typecheck and Next.js production build passed.
+- The implementation follows the existing `Standard_UIUX.md` light analyst workspace, shared CSS tokens, spacing scale, accessible controls, and responsive table/filter rules. No backend schema, API authorization, tenant isolation, database, migration, or credential behavior was changed.
+- No commit, pull, push, deployment, or database write was performed. Manual fixture GUI remains available at `http://127.0.0.1:3426` for operator acceptance.
+
+
+## 2026-12-04 User, Tenant, and Alert Detection GUI refinement
+
+- Moved the single Create user account form to the top of the User accounts panel, before the search/filter row and account table. Kept tenant selection, role permissions, password validation, and existing create-user API behavior unchanged.
+- Reduced Tenant search to a compact 340px maximum field, right-aligned directly beside Refresh tenants; it expands responsively on narrow screens.
+- Renamed the Cases sidebar destination and primary investigation view to Alert Detection. The investigation table retains Case ID, Case Name / Description, Alert Detections, HostName, Status, Assignee, Case Domain, Severity, Resolution SLA, and Creation Date / Time.
+- Integrated the alert queue into the primary Alert Detection workspace; removed the separate Automatic alerts heading/action. The seven alert fields render in the main alert table, with investigation cases retained below. Retained status counters/triage, tenant-wide historical suppression total, endpoint search, severity filtering, suppression settings/history, evidence viewer, and source-scan navigation. Added server-side alert pagination with visible range/page information and boundary-aware Previous/Next controls.
+- Unified the updated forms, tables, surfaces, borders, and responsive breakpoints with the existing light/dark theme tokens. Updated the manual GUI test procedure and role-navigation tests.
+- Test-first regressions reproduced all three layout/navigation issues before implementation. Final dashboard verification: TypeScript typecheck PASS, Next.js production build PASS, Playwright **135/135 PASS** (2 workers), and `git diff --check` PASS (line-ending warnings only).
+- No backend schema, authorization, tenant isolation, database, migration, or credential behavior was changed in this UI refinement. No commit, pull, or push performed.
+
+
+## 2026-12-03 MSSP dashboard realignment and sequence-flow baseline
+
+- Reviewed 55 repository Markdown files outside generated/dependency/cache trees, including canonical baselines, architecture, status, UI/UX, security, feature, operations, platform, testing, engineering, and project skill documents.
+- Added `docs/architecture/PLATFORM_SUPER_ADMIN_SEQUENCE_AND_DATA_FLOW.md` with current human authentication, platform authorization, tenant provisioning, agent enrollment, mTLS heartbeat/job/result flows, API inventory, proposed platform overview contract, dashboard information architecture, database safety facts, and staged acceptance gates.
+- Selected next product priority: MSSP Platform Super Admin Dashboard, followed by Agent Deployment testing, then tenant onboarding.
+- Read-only verification: `persistguard` on PostgreSQL 18 / `127.0.0.1:5432` is at `0018_scan_schedule_runs` and has zero `public.users` rows. `127.0.0.1:25489` was unreachable during this review. No DB write, migration, seed, account or role change, or runtime startup was performed.
+- Existing worktree modifications were preserved; no commit, reset, clean, or push performed.
 
 ## Current engineering integration
 - Repository-wide agent instructions, constraints, development workflow, quality gates, and failure register are in place.
@@ -127,3 +214,165 @@ Created the canonical [Product Security Features and Hardening Baseline](docs/se
 - Verification: Windows process supervisor suite 258 passed / 104 subtests passed; backend full suite 206 passed against a disposable PostgreSQL 16 non-superuser regression database (alert-suppression integration module 24/24 passed); dashboard TypeScript typecheck passed; Playwright GUI E2E 115/115 passed using one worker. Manual fixture GUI smoke test passed synthetic Admin sign-in and navigation across Dashboard, Alerts, Cases, Endpoints, Scan history, and API Integration with no post-login API errors or page errors.
 - The manual GUI and Playwright fixture APIs use synthetic data only and are not connected to the Stage B candidate API. Authenticated dashboard-to-candidate evidence-view integration remains pending because the seeded candidate user has no linked login identity. No endpoint heartbeat/upload, operational drill, or rollback drill was performed.
 - No Stage C or production resources were touched.
+
+
+## 2026-12-02 dashboard regression follow-up
+
+- Diagnosed GUI18 endpoint autocomplete failure: the Next.js proxy lacked a specific `/pg-api/alerts/endpoints` rewrite, so the dynamic alert-ID rewrite could capture the request. Added the endpoint route before `/pg-api/alerts/:id` in `dashboard/next.config.ts`.
+- Re-ran GUI17 resolution audit evidence and GUI18 endpoint autocomplete on fresh isolated Playwright server ports: **2/2 passed**. Fresh fixture state also resolved the prior GUI17 mismatch; no UI rendering workaround was needed.
+- Full dashboard Playwright suite on fresh isolated fixture/dashboard servers: **117/117 passed**. `npm run typecheck` passed. `git diff --check` passed after removing trailing blank lines from modified files.
+- Backend `tests.test_case_findings.CaseFindingTests`: **skipped (1)** because `PERSISTGUARD_TEST_DATABASE_URL` is not configured. No local test database URL is configured in the current shell; PostgreSQL service is running, but no disposable regression database was provisioned during this verification. Do not use the Stage B candidate database for this test.
+- Stage B remains **NOT ACCEPTED**. Authenticated candidate evidence-view validation, backend tenant-isolation integration, and controlled resilience/rollback drills remain outstanding. No Stage C or production resources were touched.
+
+## 2026-12-02 isolated PostgreSQL regression verification
+
+- Provisioning was not required: the existing `persistguard_regression` database and dedicated `persistguard_regression` non-superuser role were inspected before use. Authentication confirmed `current_database() = persistguard_regression` and `current_user = persistguard_regression` on `127.0.0.1:5432`.
+- Database revision before upgrade: `0024_alert_suppression`. Applied migrations to `0026_alert_resolution_audit` (head). `alembic check` returned `No new upgrade operations detected`.
+- `tests.test_case_findings`: **1/1 passed**, including tenant and role boundaries.
+- Full backend discovery with both `PERSISTGUARD_DATABASE_URL` and `PERSISTGUARD_TEST_DATABASE_URL` pointed to the isolated regression database: **206 tests passed, 0 failures, 0 errors, 34.506 seconds**. This supersedes the earlier note in this status file that case-findings integration was skipped.
+- The first full-suite attempt exposed missing environment configuration only; after setting both documented database URLs, AUTH20/AUTH21, Stage A database-failure tests, and Stage B database-interruption tests all passed. No application code changes were needed for this correction.
+- Database was migrated in place; it was not dropped or reset. Stage B candidate databases, Stage C, and production were not modified by this regression verification. Stage B acceptance remains **NOT ACCEPTED** pending its separate authenticated evidence-view and controlled operational/rollback drills.
+
+
+## 2026-12-02 administrator hierarchy correction — implementation in progress
+
+The canonical access model is Platform Super Admin (global) -> Tenant Admin (one
+tenant only) -> Analyst/Viewer (same tenant). `role=admin` without the separate
+database-backed `platform_admin=true` grant is Tenant Admin only. The grant remains
+operator-only; no customer endpoint may assign it.
+
+- Corrected the multi-tenant feature specification and architecture wording to make
+  the role matrix, owner bootstrap/recovery, tenant boundary, and account API contract
+  explicit. Added mandatory Markdown reread requirements to `AGENTS.md` and
+  `DEVELOPMENT_WORKFLOW.md`.
+- Added backend authorization helpers and regression tests for tenant isolation,
+  Tenant Admin role restrictions, and protected platform grants. Combined focused
+  browser-session and account-management suite: 18 passed, 21 skipped, 2 subtests passed.
+  New SQLite-backed API tests exercise tenant account creation, Tenant Admin role
+  restrictions, Platform Super Admin tenant-admin provisioning, and cross-tenant
+  listing denial without touching the Stage B or regression databases.
+- Added `GET/POST /api/users` and `PATCH /api/users/{user_id}` with tenant/platform
+  authorization, credential-store provisioning, role restrictions, and audit events;
+  added dashboard account listing/create/role-update controls. Python compile and
+  dashboard TypeScript typecheck passed.
+- Verification: backend account/browser-session suite 18 passed, 21 skipped, 2
+  subtests passed; SQLite-backed account API tests passed. Dashboard TypeScript
+  typecheck passed and `dashboard/tests/management.spec.ts` passed 14/14 using an
+  isolated synthetic fixture server. Ruff checks and `git diff --check` passed.
+- Not yet accepted: PostgreSQL integration tests could not run because
+  `PERSISTGUARD_TEST_DATABASE_URL` is not configured in this shell. Account create
+  and update have not been exercised against PostgreSQL. Account deactivation/deletion is
+  intentionally not implemented until evidence-retention lifecycle semantics are
+  specified. No database migration, live account grant, production/Stage C change,
+  commit, or push was performed.
+- Original owner identity recovery and Stage B authenticated dashboard startup remain
+  separate unresolved operational tasks; synthetic fixture accounts are not owner
+  credentials.
+
+
+## 2026-12-02 account lifecycle and PostgreSQL integration gate
+
+- Added migration `0027_user_account_lifecycle` with `users.is_active`
+  (`NOT NULL DEFAULT true`) and `users.auth_changed_at`
+  (`NOT NULL DEFAULT now()`). Existing accounts remain active on upgrade.
+- Authentication now requires JWT `iat`; local browser-session issue time is
+  checked against the same account timestamp. Inactive accounts are denied at
+  login and on every authenticated request. Role/status changes advance
+  `auth_changed_at`; old identities remain invalid after reactivation. A fresh
+  identity is required. Self-deactivation and platform-account lifecycle changes
+  are blocked; deactivation retains user rows and evidence.
+- Account-management endpoints are `GET/POST /api/managed-users` and
+  `PATCH /api/managed-users/{user_id}`. The pre-existing `GET /api/users` identity
+  listing contract remains unchanged. Dashboard supports account status display,
+  activation and deactivation, with tenant-scoped role controls.
+- PostgreSQL 18.6 isolated temporary regression cluster verified on loopback,
+  database `persistguard_regression`, role flags `(rolsuper=false,
+  rolcreatedb=false, rolcreaterole=false)`. Alembic migrated to
+  `0027_user_account_lifecycle`; `alembic check` reported no new operations.
+- Full backend pytest suite with the dedicated PostgreSQL lifecycle test: 223
+  passed, 93 subtests passed. `unittest discover -s tests -q`: 223 tests, `OK`,
+  exit code 0. Focused auth/management/resilience/account suite: 58 passed, 36
+  subtests passed. Dashboard TypeScript typecheck passed and management Playwright
+  suite passed 14/14 including explicit deactivation confirmation and reactivation.
+- `alembic check`: no new upgrade operations detected. Ruff checks passed.
+  Stage B candidate DB remains untouched and must be migrated separately under its
+  own authorization. The temporary PostgreSQL cluster will be stopped and removed
+  after final DB-state verification.
+- Original Platform Super Admin identity recovery remains blocked by missing
+  authoritative identity data. A read-only inspection of the Stage B candidate
+  database on `127.0.0.1:55432` confirmed revision `0026_alert_resolution_audit`,
+  exactly one account (`stageb-analyst`, UUID
+  `e520a576-9e44-4d81-a000-9f41f35f04aa`, role `analyst`,
+  `platform_admin=false`), and zero Platform Super Admin accounts. The Stage C
+  restore is documented as a synthetic-only Stage B backup, not a source for the
+  original owner identity. The local PersistGuard backup directory contains code
+  snapshots but no PostgreSQL dump/backup artifact. No original account UUID,
+  issuer/subject, or authoritative database source has been recovered. The
+  `%LOCALAPPDATA%\PersistGuard\backups` tree contains source-code snapshots only;
+  no PostgreSQL dump/backup was found. Stage C restore evidence explicitly describes
+  a synthetic-only Stage B backup.
+- Rechecked the Stage B candidate ACL after the owner metadata changed: the guarded
+  `verify_storage_permissions()` preflight now passes. This was a read-only check;
+  no ACL changes were made during this checkpoint. API port `18000` and dashboard
+  port `3432` are still not listening.
+- Stage B was inspected read-only only; it was not migrated from `0026` to `0027`,
+  no account was promoted, and no password/credential was reset. Existing local
+  PostgreSQL service on `5432` was not modified. No production/Stage C change,
+  commit, or push was performed.
+
+
+## 2026-12-02 Stage B account-lifecycle migration
+
+- With explicit authorization, migrated only the isolated candidate database `persistguard_stageb_20261201` at `127.0.0.1:55432` from `0026_alert_resolution_audit` to `0027_user_account_lifecycle`.
+- Captured and validated a pre-migration custom-format PostgreSQL dump. SHA-256: `4647DD1056C14279B0086423D1D8A53B00AB4BAFCB469634F8B30E7FAEA43A7C`.
+- Verified `users.is_active BOOLEAN NOT NULL DEFAULT true` and `users.auth_changed_at TIMESTAMPTZ NOT NULL DEFAULT now()`; the existing analyst account remains active and no Platform Super Admin exists.
+- Updated the guarded candidate launcher schema expectation and tests to revision 0027; focused candidate supervisor suite: 66 passed, 10 subtests passed.
+- Candidate API/dashboard remain stopped pending authoritative original Platform Super Admin identity recovery. No promotion, password reset, Stage C change, or production change.
+- Follow-up target inventory confirmed 16 public base tables in persistguard; exact counts for users, organizations, endpoints, and scan_jobs are all zero. The current schema has no public.alerts relation; detection_alerts is introduced at migration 0022. This confirms the selected database is an empty revision-0018 core schema, not a populated live MSSP fleet. See the new sequence/data-flow document for the full table inventory and migration safety requirements.
+## 2026-12-03 MSSP Platform Overview implementation progress
+
+- User-authorized pre-migration backup created and validated: `%LOCALAPPDATA%\PersistGuard\Backups\persistguard-pg18-5432-20261203-142952.dump`; custom-format archive, 39,912 bytes, 93 TOC entries, SHA-256 recorded in the adjacent manifest.
+- User ran the authorized Alembic migration against PostgreSQL 18 `127.0.0.1:5432/persistguard`: starting revision `0018_scan_schedule_runs`, final revision `0027_user_account_lifecycle (head)`, and `alembic check` reported no new upgrade operations.
+- Added `GET /api/platform/overview`, protected by `authorize_platform`, with database-side aggregate counts for tenants, endpoint lifecycle/heartbeat/new installs, detection alerts by severity, IOCs/blocklist, and a bounded latest-10 audit feed. Empty datasets are explicitly not presented as healthy agent telemetry.
+- Enhanced the existing dashboard shell rather than replacing it: added a session-derived Platform Admin navigation entry and dedicated responsive Platform Overview page, retaining the existing Dashboard landing page and existing tenant/user flows.
+- Added a synthetic-only Playwright fixture and platform overview UI/authorization test; focused test passed. Dashboard typecheck and production build passed after the final navigation adjustment; the full Playwright suite passed 119/119 tests, including the new Platform Overview UI and role-denial test.
+- Backend focused tests: 15 passed, 9 skipped. The DB-backed `ManagementTests`, including the new aggregate authorization/count test, were skipped because `PERSISTGUARD_TEST_DATABASE_URL` was not configured in the MCP environment. RUFF checks passed for the changed backend files.
+- Full dashboard Playwright suite initially reported 115 passed / 3 failed because the first implementation redirected the existing Platform Admin Dashboard landing route. The implementation was adjusted to preserve the existing landing page and expose Platform Overview as a separate guarded navigation destination; the subsequent full suite passed 119/119.
+- No account was created, promoted, or reset. No Super Admin recovery was performed. No agent deployment, tenant onboarding, Git commit, reset, clean, or push was performed.
+
+
+## 2026-12-03 MSSP trend and drill-down pass
+
+- Extended `GET /api/platform/overview` with bounded seven-day UTC daily series for tenant creation, endpoint enrollment, alert creation, and IOC additions. Each series returns exactly seven date/count points, including explicit zero-count days.
+- Added four compact responsive trend visualizations to Platform Overview.
+- Added KPI drill-down actions to the existing Tenant, Endpoints, Alerts, and IOCs workspace sections; no parallel or duplicated tenant data views were introduced.
+- Added synthetic Playwright coverage for all four trend series and the endpoint fleet drill-down. The focused platform overview tests passed 2/2; the full dashboard suite passed 119/119; TypeScript, production build, Ruff, Python compile, and diff checks were run. The backend trend integration assertion was added but could not be executed through the MCP console because the secure password prompt triggered Win32 console error 0x57; rerun `tests/test_management.py` from the user's normal PowerShell terminal to validate the new SQL aggregation against PostgreSQL.
+- The initial Platform Overview database aggregate test passed 9/9 before the trend extension. The new trend-specific database assertion remains pending.
+- Account bootstrap remains pending: current user model requires an immutable issuer/subject pair; `provision_login.py` only provisions credentials for an existing identity-linked user; `provision_platform_admin.py` only grants the platform flag to an existing Admin. No replacement owner account or privilege grant has been created.
+## 2026-12-03 PG-SA-03 and security verification update
+
+- PostgreSQL-backed `tests/test_management.py` was rerun by the user after the UTC date grouping fix; the pasted output showed nine progress dots and `[100%]`. The full pytest summary line was not included. The architecture gate table now records PG-SA-03 as VERIFIED based on this successful run.
+- `backend/tests/test_tenant_user_permissions.py`: 15 passed, 2 subtests passed.
+- Targeted Playwright suite (`management.spec.ts`, `authentication.spec.ts`, `platform-overview.spec.ts`): 27 passed.
+- Enrollment and rotation tests were subsequently executed by the user against the migrated `persistguard` database at Alembic head `0027_user_account_lifecycle`; result: `7 passed in 1.50s`. This validates the current PostgreSQL-backed enrollment-token, CSR validation/atomic registration, and credential-rotation retry/confirmation coverage. Earlier seven skips occurred only when the database URL was absent.
+- PG-SA-05 remains in verification; PG-SA-06 remains in progress pending the complete API-role matrix. PG-AG-01 has partial validation: seven PostgreSQL-backed enrollment/rotation tests passed, while explicit mTLS gateway, heartbeat, job dispatch, result ingestion, and revocation lifecycle coverage remains to be verified. No agent deployment or release was performed.
+
+
+## 2026-12-03 Agent enrollment and rotation test result
+
+- User executed `backend/tests/test_enrollment.py` and `backend/tests/test_rotation.py` against the migrated local `persistguard` database using a secure temporary PostgreSQL password environment; result: `7 passed in 1.50s` with no skips or failures.
+- This is test coverage evidence for token hashing/scoping/single-use, expiry, rollback, inactive-organization handling, concurrent claim exclusivity, CSR validation and atomic registration, and credential-rotation retry/confirmation behavior.
+- PG-AG-01 remains partial: mTLS gateway identity, heartbeat, job polling/dispatch, result ingestion, and revocation still require explicit verification. No agent deployment, production change, Stage C change, or release was performed.
+
+
+
+## 2026-12-03 Agent gateway and tenant lifecycle implementation pass
+
+- Added a dedicated agent gateway router for identity, heartbeat, queued scan-job polling, bounded result ingestion, and certificate renewal/confirmation. Agent identity is derived from a proxy-verified client certificate and bound to the stored credential serial/fingerprint, endpoint CN/URI SAN, enrolled public key, endpoint approval state, and active tenant state.
+- Added a TLS 1.3 Nginx dedicated-host example. It deliberately separates the agent mTLS hostname from the browser/dashboard hostname and requires the FastAPI upstream to remain private with a shared proxy secret configured outside source control.
+- Added endpoint capacity/expiry enforcement at enrollment and certificate approval. Tenant capacity changes cannot reduce the configured limit below the current non-revoked endpoint count. Expired/inactive tenants cannot enroll, approve, or authenticate an agent.
+- Added tenant schema/API support for immutable sequence-generated PG-###### IDs, agent capacity, and expiration date. Migration 0028_tenant_lifecycle is the new Alembic head; it has not been applied to the local persistguard database or any Stage B/Stage C database.
+- Removed the Recent Activity dashboard panel and its now-unused workspace response payload. Consolidated Alerts into the Cases workspace, retaining the alert queue as an in-workspace view and showing linked alert count, highest severity, and hostname in each case row through the existing tenant-scoped CaseFinding-to-DetectionAlert relationship.
+- Focused backend unit tests: 19 passed across agent gateway and tenant lifecycle modules. Final backend regression: 149 passed, 95 skipped, and 85 subtests passed. Ruff, Python compileall, and offline Alembic SQL generation passed; Alembic head is 0028_tenant_lifecycle.
+- Final dashboard verification: npm typecheck passed, Next.js production build passed, and Playwright passed 121/121. Go agent tests passed. Git diff --check passed with only existing LF-to-CRLF warnings.
+- DB-backed ManagementTests and the new PostgreSQL case-to-alert aggregate assertion were not executed because PERSISTGUARD_TEST_DATABASE_URL is not configured. The live Nginx mTLS handshake, certificate-chain deployment, network isolation, real Windows agent heartbeat/job/result flow, and end-to-end revocation acceptance have not been exercised. PG-AG-01 remains PARTIAL; no production/Stage C deployment, live DB migration, real agent execution, commit, or push was performed.

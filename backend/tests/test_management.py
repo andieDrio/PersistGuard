@@ -1,17 +1,24 @@
 import json
 import os
 import unittest
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from unittest.mock import patch
 from uuid import UUID
 
 from cryptography.fernet import Fernet
 from fastapi.testclient import TestClient
+from sqlalchemy import create_engine, select
+from sqlalchemy.orm import Session
+from test_startup_folders import SHORTCUT, entry, report
+from test_virustotal import SecretFixture
+
 from persistguard.api import app
 from persistguard.auth import VerifiedIdentity, database_session, verified_identity
 from persistguard.models import (
+    CaseFinding,
     CaseRecord,
     CustomAPIIntegration,
+    DetectionAlert,
     Endpoint,
     Indicator,
     Organization,
@@ -19,10 +26,6 @@ from persistguard.models import (
     User,
 )
 from persistguard.virustotal import master_key
-from sqlalchemy import create_engine, select
-from sqlalchemy.orm import Session
-from test_startup_folders import SHORTCUT, entry, report
-from test_virustotal import SecretFixture
 
 
 @unittest.skipUnless(os.environ.get("PERSISTGUARD_TEST_DATABASE_URL"), "Requires migrated PostgreSQL")
@@ -100,6 +103,7 @@ class ManagementTests(SecretFixture):
         self.subject = "root"
         with self.db() as session:
             self.baseline_org_ids = set(session.scalars(select(Organization.id)))
+            self.baseline_active_org_count = sum(status == "active" for status in session.scalars(select(Organization.status)))
             self.baseline_endpoints = dict(session.execute(select(Endpoint.id, Organization.name).join(Organization, Organization.id == Endpoint.organization_id)).all())
             orgs = [Organization(name=name) for name in ("Operator", "Company A", "Company B")]
             users = [User(organization=orgs[org], email=f"{subject}@example.test", role=role,
@@ -107,10 +111,10 @@ class ManagementTests(SecretFixture):
                      for org, subject, role in ((0,"root","admin"), (1,"admin-a","admin"), (1,"analyst-a","analyst"),
                                                 (1,"viewer-a","viewer"), (2,"admin-b","admin"))]
             endpoints = [Endpoint(organization=orgs[index], hostname=f"Device {index}", os_family="windows", status="approved",
-                                  last_seen=datetime.now(timezone.utc)) for index in (1, 2)]
+                                  last_seen=datetime.now(UTC)) for index in (1, 2)]
             session.add_all(users + endpoints)
             session.flush()
-            now = datetime.now(timezone.utc)
+            now = datetime.now(UTC)
             job = ScanJob(organization_id=orgs[1].id, endpoint_id=endpoints[0].id, requested_by=users[1].id,
                           scan_type="persistence_full_scan", status="completed", finished_at=now,
                           result=report([entry(shortcut=SHORTCUT)]))
@@ -124,7 +128,7 @@ class ManagementTests(SecretFixture):
         previous = app.dependency_overrides.copy()
         self.addCleanup(lambda: (app.dependency_overrides.clear(), app.dependency_overrides.update(previous)))
         app.dependency_overrides.update({database_session: database,
-            verified_identity: lambda: VerifiedIdentity("https://management.example.test", self.subject)})
+            verified_identity: lambda: VerifiedIdentity("https://management.example.test", self.subject, issued_at=int(datetime.now(UTC).timestamp()))})
         self.client = TestClient(app)
         self.addCleanup(self.client.close)
 
@@ -262,3 +266,65 @@ class ManagementTests(SecretFixture):
         self.assertEqual(client.request("DELETE", f"/api/integrations/custom/{custom['id']}", json={"revision":1}).status_code, 404)
         self.subject = "root"
         self.assertEqual(client.get("/api/notifications").json()["scope"], "platform")
+    def test_platform_overview_is_platform_only_and_reports_database_aggregates(self):
+        with self.db() as session:
+            session.add_all([
+                Indicator(organization_id=self.orgs[1], kind="domain", value="a.example.test", severity="high"),
+                Indicator(organization_id=self.orgs[2], kind="ip", value="192.0.2.10", severity="critical", is_blocklisted=True),
+            ])
+            session.commit()
+
+        response = self.client.get("/api/platform/overview")
+        self.assertEqual(response.status_code, 200, response.text)
+        payload = response.json()
+        self.assertEqual(payload["tenants"]["total"], len(self.baseline_org_ids) + 3)
+        self.assertEqual(payload["tenants"]["active"], self.baseline_active_org_count + 3)
+        self.assertEqual(payload["endpoints"]["total"], len(self.baseline_endpoints) + 2)
+        self.assertEqual(payload["iocs"]["total"], 2)
+        self.assertEqual(payload["iocs"]["blocklisted"], 1)
+        self.assertEqual(payload["scope"], "platform")
+        self.assertIsNotNone(payload["generated_at"])
+        trends = payload["trends"]
+        self.assertEqual(trends["period_days"], 7)
+        for series in ("tenants_created", "endpoints_enrolled", "alerts_created", "iocs_added"):
+            self.assertEqual(len(trends[series]), 7)
+            self.assertTrue(all(set(point) == {"date", "count"} for point in trends[series]))
+        self.assertGreaterEqual(sum(point["count"] for point in trends["iocs_added"]), 2)
+
+        self.subject = "admin-a"
+        denied = self.client.get("/api/platform/overview")
+        self.assertEqual(denied.status_code, 403, denied.text)
+        self.subject = "viewer-a"
+        denied = self.client.get("/api/platform/overview")
+        self.assertEqual(denied.status_code, 403, denied.text)
+
+
+    def test_case_rows_include_linked_alert_detection_summary(self):
+        with self.db() as session:
+            endpoint = session.scalar(select(Endpoint).where(Endpoint.organization_id == self.orgs[1]))
+            job = session.scalar(select(ScanJob).where(ScanJob.organization_id == self.orgs[1]))
+            case = CaseRecord(organization_id=self.orgs[1], title="Correlated alert investigation")
+            session.add(case)
+            session.flush()
+            session.add_all([
+                DetectionAlert(
+                    organization_id=self.orgs[1], scan_job_id=job.id, endpoint_id=endpoint.id,
+                    hostname=endpoint.hostname, severity="high", score=87, finding_count=1,
+                    evidence={"source": "services"}, detected_at=datetime.now(UTC),
+                ),
+                CaseFinding(
+                    organization_id=self.orgs[1], case_id=case.id, scan_job_id=job.id,
+                    source="services", artifact_index=0, evidence={"service_name": "Updater"},
+                ),
+            ])
+            session.commit()
+            case_id = case.id
+
+        self.subject = "admin-a"
+        result = self.client.get("/api/workspace", params={"section": "cases"})
+        self.assertEqual(result.status_code, 200, result.text)
+        row = next(item for item in result.json()["cases"] if item["id"] == str(case_id))
+        self.assertEqual(row["alert_count"], 1)
+        self.assertEqual(row["alert_severity"], "high")
+        self.assertEqual(row["alert_hostname"], endpoint.hostname)
+        self.assertEqual(row["alert_score"], 87)

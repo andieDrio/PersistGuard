@@ -1,20 +1,29 @@
 """Normal browser sign-in and persistent, revocable sessions."""
-from datetime import datetime, timezone
 import hmac
 import json
 import re
+from datetime import UTC, datetime
 from typing import Annotated
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import JSONResponse
-from starlette.concurrency import run_in_threadpool
 from sqlalchemy import select
 from sqlalchemy.orm import Session
+from starlette.concurrency import run_in_threadpool
 
-from persistguard.auth import AuthenticatedUser, database_session, local_identity
 from persistguard.audit import commit_audit_event
-from persistguard.browser_sessions import BrowserSessions, COOKIE_NAME, SESSION_SECONDS, StoreUnavailable, allowed_origin, insecure_loopback, normalized_login, verify_password
+from persistguard.auth import AuthenticatedUser, database_session, local_identity
+from persistguard.browser_sessions import (
+    COOKIE_NAME,
+    SESSION_SECONDS,
+    BrowserSessions,
+    StoreUnavailable,
+    allowed_origin,
+    insecure_loopback,
+    normalized_login,
+    verify_password,
+)
 from persistguard.models import Organization, User
 
 router = APIRouter(tags=["Browser authentication"])
@@ -43,7 +52,7 @@ def configured_store():
 
 def session_response(record):
     return response({"authenticated":True,"csrf_token":record["csrf"],
-                     "expires_at":datetime.fromtimestamp(record["expires_at"],timezone.utc).isoformat()})
+                     "expires_at":datetime.fromtimestamp(record["expires_at"],UTC).isoformat()})
 
 
 @router.post("/api/auth/login")
@@ -84,7 +93,7 @@ def authenticate(request, session, store, username, password):
             User.id == UUID(credential["user_id"]) if credential else User.id == UUID(int=0)
         )).one_or_none()
         linked = bool(row and credential and row.User.identity_issuer == credential["issuer"] and row.User.identity_subject == credential["subject"])
-        if not valid or not linked or row.status != "active":
+        if not valid or not linked or row.status != "active" or not row.User.is_active:
             if linked:
                 actor = AuthenticatedUser(credential["subject"],row.User.id,row.User.organization_id,row.User.role,row.status=="active",row.User.platform_admin,row.User.organization_id)
                 commit_audit_event(session,actor,"auth.login",401)

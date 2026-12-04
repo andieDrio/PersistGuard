@@ -24,14 +24,14 @@ test("admin can reach the last sidebar link on a short desktop", async ({ page }
   await connect(page, "admin");
   const sidebar = page.locator(".sidebar");
   const links = sidebar.locator(".side-body");
-  const integration = page.getByRole("link", { name: "API Integration", exact: true });
+  const integration = page.getByRole("link", { name: "API Integrations", exact: true });
   await expect(integration).toBeAttached();
   await links.hover();
   await page.mouse.wheel(0, 500);
   await expect.poll(() => links.evaluate(el => el.scrollTop)).toBeGreaterThan(0);
   await expect(integration).toBeInViewport({ ratio: 1 });
   await integration.click();
-  await expect(page.getByRole("heading", { name: "API Integration", exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "API Integrations", exact: true })).toBeVisible();
   await expect(page.locator(".topbar-label")).toHaveText(/^Operations$/);
   await expect(page.locator(".topbar").getByRole("button", { name: "Connect API", exact: true })).toHaveCount(0);
   expect((await sidebar.boundingBox())?.y).toBeCloseTo(0, 0);

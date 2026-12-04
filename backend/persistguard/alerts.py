@@ -2,6 +2,7 @@
 import asyncio
 import logging
 import os
+import re
 from contextlib import asynccontextmanager
 from typing import Annotated, Literal
 from uuid import UUID
@@ -48,6 +49,25 @@ router = APIRouter(tags=['Alerts'])
 DB = Annotated[Session, Depends(database_session)]
 Reader = Annotated[AuthenticatedUser, Depends(local_identity)]
 Actor = Annotated[AuthenticatedUser, Depends(linked_account)]
+
+
+def format_alert_id(sequence: int) -> str:
+    if sequence < 1:
+        raise ValueError("Alert sequence must be positive.")
+    return f"AID-{sequence:02d}"
+
+
+def parse_alert_id_sequence(value: str | None) -> int | None:
+    if value is None:
+        return None
+    match = re.fullmatch(r"AID-(\d{2,})", value.strip(), re.IGNORECASE)
+    if match is None:
+        raise ValueError("Alert ID must use the AID-01 format.")
+    sequence = int(match.group(1))
+    if sequence < 1:
+        raise ValueError("Alert ID sequence must be positive.")
+    return sequence
+
 AlertStatus = Literal['new','in_progress','resolved']
 Severity = Literal['critical','high','medium','low','info']
 
@@ -192,9 +212,25 @@ def counts(session, scope):
 @router.get('/api/alerts')
 def list_alerts(user:Reader,session:DB,response:Response,
     query:Annotated[str,Query(max_length=250)]='',status:AlertStatus|None=None,severity:Severity|None=None,
+    alert_id:Annotated[str|None,Query(max_length=20)]=None,
     offset:Annotated[int,Query(ge=0,le=2_147_483_600)]=0):
     scope = DetectionAlert.organization_id == user.organization_id
     filtered = scope
+    try:
+        alert_sequence_filter = parse_alert_id_sequence(alert_id)
+    except ValueError as error:
+        raise HTTPException(status_code=422, detail=str(error)) from error
+    # Human-readable IDs are stable, chronological, and scoped to the authenticated tenant.
+    # Detection alerts are immutable; ordering by created_at + UUID gives a deterministic tie-break.
+    alert_sequence = select(
+        DetectionAlert.id.label("alert_uuid"),
+        func.row_number().over(
+            partition_by=DetectionAlert.organization_id,
+            order_by=(DetectionAlert.created_at.asc(), DetectionAlert.id.asc()),
+        ).label("sequence"),
+    ).where(DetectionAlert.organization_id == user.organization_id).subquery()
+    if alert_sequence_filter is not None:
+        filtered &= alert_sequence.c.sequence == alert_sequence_filter
     if query.strip():
         term = query.strip()
         filtered &= or_(
@@ -207,7 +243,8 @@ def list_alerts(user:Reader,session:DB,response:Response,
     if severity is not None:
         filtered &= DetectionAlert.severity == severity
     response.headers['Cache-Control']='no-store'
-    rows = session.execute(select(DetectionAlert, TenantGroup.name.label("group_name"))
+    rows = session.execute(select(DetectionAlert, TenantGroup.name.label("group_name"), alert_sequence.c.sequence)
+        .join(alert_sequence, alert_sequence.c.alert_uuid == DetectionAlert.id)
         .outerjoin(Endpoint, and_(Endpoint.id == DetectionAlert.endpoint_id,
                                   Endpoint.organization_id == DetectionAlert.organization_id))
         .outerjoin(TenantGroup, and_(TenantGroup.id == Endpoint.group_id,
@@ -220,9 +257,18 @@ def list_alerts(user:Reader,session:DB,response:Response,
     suppression_scope = (AlertEvaluation.organization_id == user.organization_id) & (AlertEvaluation.suppressed_alert_id.is_not(None))
     suppressed_total = session.scalar(select(func.count()).select_from(AlertEvaluation).where(suppression_scope))
     per_alert = dict(session.execute(select(AlertEvaluation.suppressed_alert_id, func.count())
-        .where(suppression_scope, AlertEvaluation.suppressed_alert_id.in_([row.id for row, _ in rows]))
+        .where(suppression_scope, AlertEvaluation.suppressed_alert_id.in_([row.id for row, _, _ in rows]))
         .group_by(AlertEvaluation.suppressed_alert_id)).all())
-    return {'suppressed_total':suppressed_total,'alerts':[{**summary(row),'group_name':group_name,'suppressed_count':per_alert.get(row.id,0)} for row, group_name in rows],'counts':counts(session,scope),'total':session.scalar(select(func.count()).select_from(DetectionAlert).outerjoin(Endpoint, and_(Endpoint.id == DetectionAlert.endpoint_id, Endpoint.organization_id == DetectionAlert.organization_id)).where(filtered)),
+    total = session.scalar(select(func.count()).select_from(DetectionAlert)
+        .join(alert_sequence, alert_sequence.c.alert_uuid == DetectionAlert.id)
+        .outerjoin(Endpoint, and_(Endpoint.id == DetectionAlert.endpoint_id,
+                                  Endpoint.organization_id == DetectionAlert.organization_id))
+        .where(filtered))
+    return {'suppressed_total':suppressed_total,'alerts':[
+                {**summary(row),'alert_id':format_alert_id(sequence),'group_name':group_name,
+                 'suppressed_count':per_alert.get(row.id,0)}
+                for row, group_name, sequence in rows
+            ],'counts':counts(session,scope),'total':total,
             'page_size':25,'can_manage':user.role in ('admin','analyst'),'last_evaluated_at':last}
 
 

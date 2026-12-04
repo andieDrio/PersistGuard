@@ -10,7 +10,7 @@ export function createDetectionFixtures(endpoint, findings, sourceScan) {
       scan_job_id: index === 0 ? suppressedScanID : `00000000-0000-4000-8000-${String(index).padStart(12,'0')}`,
       evaluated_at: new Date(Date.parse('2026-11-28T18:30:00Z') - index * 60000).toISOString(), finding_count: findings.length,
       evidence: {findings:structuredClone(findings),scan_status:'partial',rules:[{id:'f82ee004-ea52-4b49-8e77-badfdbbeb6be',version:7,name:'Suppressed fixture rule'}]},
-    })) : [], alerts: home ? [{ id: alertID, scan_job_id: sourceScan.id, endpoint_id: endpoint.id,
+    })) : [], alerts: home ? [{ id: alertID, alert_id: 'AID-01', scan_job_id: sourceScan.id, endpoint_id: endpoint.id,
       hostname: endpoint.hostname, severity: 'high', score: 70, finding_count: findings.length, status: 'new', revision: 1,
       detected_at: sourceScan.created_at, created_at: sourceScan.created_at,
       evidence: { findings, rules: [{id:'f82ee004-ea52-4b49-8e77-badfdbbeb6be',version:2,name:'Fixture published rule'}], scan_status:'partial' } }] : [] });
@@ -53,7 +53,7 @@ export function createDetectionFixtures(endpoint, findings, sourceScan) {
       return respond(200,{total:value.observations.length,page_size:25,observations:value.observations.slice(offset,offset+25)});
     }
     if(pathname==='/api/alerts') {
-      const rows=value.alerts.filter(row=>(!params.get('status')||row.status===params.get('status'))&&(!params.get('severity')||row.severity===params.get('severity'))&&row.hostname.toLowerCase().includes((params.get('query')||'').toLowerCase()));
+      const rows=value.alerts.filter(row=>(!params.get('alert_id')||row.alert_id===params.get('alert_id'))&&(!params.get('status')||row.status===params.get('status'))&&(!params.get('severity')||row.severity===params.get('severity'))&&row.hostname.toLowerCase().includes((params.get('query')||'').toLowerCase()));
       const offset=Number(params.get('offset')||0);
       return respond(200,{suppressed_total:value.observations.length,alerts:rows.slice(offset,offset+25).map(({evidence,...row})=>({...row,suppressed_count:value.observations.length})),counts:counts(value.alerts),total:rows.length,page_size:25,can_manage,last_evaluated_at:sourceScan.created_at});
     }

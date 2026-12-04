@@ -1,7 +1,7 @@
 import os
 import unittest
 from concurrent.futures import ThreadPoolExecutor
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from uuid import UUID
 
 from fastapi.testclient import TestClient
@@ -141,6 +141,36 @@ class AlertCatalogTests(unittest.TestCase):
         self.assertEqual(len(suggestions.json()['endpoints']),1)
         self.assertEqual(suggestions.json()['endpoints'][0]['hostname'],'Alert device 0')
         self.assertEqual(self.client.get('/api/alerts/endpoints',params={'query':'Alert device 1'}).json()['endpoints'],[])
+
+    def test_alert_ids_are_sequential_filterable_and_tenant_scoped(self):
+        process_alerts(self.engine)
+        with Session(self.engine) as session:
+            source = session.get(ScanJob, self.jobs[0])
+            later = ScanJob(
+                organization_id=self.orgs[0],
+                endpoint_id=source.endpoint_id,
+                requested_by=self.users[0],
+                scan_type='persistence_full_scan',
+                status='completed',
+                finished_at=source.finished_at + timedelta(seconds=1),
+                result=report([entry(shortcut=SHORTCUT)]),
+            )
+            session.add(later)
+            session.commit()
+        process_alerts(self.engine)
+
+        listing = self.client.get('/api/alerts').json()
+        self.assertEqual(listing['total'], 2)
+        self.assertEqual([row['alert_id'] for row in listing['alerts']], ['AID-02', 'AID-01'])
+        first = self.client.get('/api/alerts', params={'alert_id': 'AID-01'}).json()
+        self.assertEqual(first['total'], 1)
+        self.assertEqual(first['alerts'][0]['alert_id'], 'AID-01')
+
+        self.actor = AuthenticatedUser('test', self.users[1], self.orgs[1], 'admin', True)
+        other_tenant = self.client.get('/api/alerts', params={'alert_id': 'AID-01'}).json()
+        self.assertEqual(other_tenant['total'], 1)
+        self.assertEqual(other_tenant['alerts'][0]['hostname'], 'Alert device 1')
+
 
     def test_alert_triage_permissions_tenant_ownership_and_revisions(self):
         process_alerts(self.engine)

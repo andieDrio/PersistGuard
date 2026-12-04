@@ -41,9 +41,7 @@ superseded by username/password sign-in; they remain as past verification record
 ## Checks and expected results
 
 Follow [the automatic Alerts and modal IOC/Blocklist checklist](../features/AUTOMATIC_ALERTS_IOCS.md#manual-browser-test).
-Alerts appear without creating a case. View evidence groups supporting findings;
-there is no separate Cases or Findings menu. Admin/Analyst triage and manage
-indicators; Viewer opens details only. Old case records remain in the backend.
+Open Alert Detection to review alert and case records in one 17-column Investigations table. Alert and case records occupy distinct rows; non-applicable cells display an em dash. Admin/Analyst triage and manage indicators; Viewer opens details only.
 
 For company CRUD, tenant filters, notifications and profile/logout, follow the
 [administrator checklist](../features/MULTITENANT_WORKSPACE.md#manual-browser-test), using the
@@ -166,7 +164,7 @@ All 54 browser tests passed with this navigation, including all three roles,
 connect/disconnect/reload, failed and cancelled connections, navigation during a
 pending connection, direct source links, footer/scroll boundaries, and existing
 case/rule/scan workflows. The final focused checks additionally verified empty
-picker guidance from the Findings-list attachment button, creation in Cases,
+picker guidance from the Findings-list attachment button, creation in Alert Detection,
 clearing an unmatched search, and successful attachment. Typecheck passed.
 Desktop/mobile navigation, connection, and picker screenshots were reviewed.
 Tests used an isolated copy to preserve the user's active manual server.
@@ -357,3 +355,54 @@ for contact/recovery/communications. No mail is sent by this increment. Reload
 preserves a valid eight-hour server session, while logout clears it across tabs.
 Core tenant access uses the existing server role/platform grant and needs no
 external provider key. The locked footer remains on sign-in and protected views.
+
+
+## MSSP Platform Overview verification
+
+1. Sign in as a verified Platform Super Admin. Confirm the `MSSP PLATFORM` navigation group and `Platform overview` link are visible.
+2. Open `Platform overview`. Confirm KPI order: Tenants, Endpoints, New installs, Alerts, IOCs. Verify values load from `GET /api/platform/overview`; do not use fixture values in a live environment.
+3. Confirm endpoint lifecycle counts, the two-minute heartbeat definition, alert severity breakdown, IOC/blocklist counts, and latest 10 platform audit events.
+4. Confirm loading, API error/retry, and no-activity empty states. A zero endpoint count must not be described as a healthy fleet.
+5. Sign in as Tenant Admin, Analyst, and Viewer. Confirm Platform Overview navigation is absent, direct navigation falls back to the tenant Dashboard, and direct `GET /api/platform/overview` returns 403.
+6. Confirm the original Dashboard landing page, tenant switching, endpoint inventory, tenant administration, and existing operational sections remain functional.
+
+
+## MSSP trend and drill-down verification
+
+1. Platform Overview renders exactly seven UTC date buckets for each series: New tenants, Endpoint enrollments, Alerts created, and IOCs added.
+2. Missing days render as zero-count bars; zero is not conflated with unavailable telemetry.
+3. KPI drill-downs navigate to the existing Tenant, Endpoints, Alerts, and IOCs sections without duplicating their data views.
+4. Tenant Admin, Analyst, and Viewer cannot see or directly open Platform Overview; the platform overview API continues to return 403 for non-platform accounts.
+
+
+## Tenant, Users, and API Integrations verification — 2026-12-04
+
+1. Open Tenant as Platform Super Admin. Confirm separate Tenant ID and Date Creation columns. Create a tenant and save it; the create dialog must close and Tenant Details must open automatically with the actual server-issued Tenant ID and Date Creation. Then click an existing tenant name and verify the complete details dialog shows name, ID, category, capacity, expiry, status, creation timestamp, and revision.
+2. Confirm the Tenant search field is compact and right-aligned beside Refresh tenants. Confirm group viewing and editing actions appear only for roles authorized by the backend. Close the details dialog with its Close button and Escape; keyboard focus should return to the tenant name control.
+3. Open Users as Platform Super Admin and Tenant Admin. Confirm the single Create user account form is positioned above search/filters and the account table. Tenant Admin sees only accounts in the current tenant and can manage only Analyst/Viewer accounts.
+4. Sign in as Analyst and Viewer. Confirm Users is absent from the sidebar and direct #users navigation falls back to Dashboard. Confirm Alert Detection displays exactly one 17-column table containing both alert and case fields; there is no separate alert table or case table.
+5. Sign in as Platform Super Admin and Tenant Admin. Confirm API Integrations is visible and opens. Only these administrator roles can access the integration settings page.
+6. Sign in as Analyst and Viewer. Confirm API Integrations is absent from the sidebar; direct #api-integration navigation must show Access denied and no provider configuration content. Their permitted cached reputation and Analyst lookup workflows remain available through case/evidence views, not the settings page.
+7. Confirm direct API authorization remains enforced; hiding controls in the browser is not an authorization boundary.
+
+
+
+## Role-based navigation checks
+
+- Sign in as Platform Super Admin and Tenant Admin: verify Users and API Integrations are present in the sidebar.
+- Sign in as Analyst and Viewer: verify Users and API Integrations are absent. Navigate directly to #api-integration; the page must show Access denied and no provider configuration content.
+- In Tenant management, verify Tenant ID and Date Creation columns show actual values. Click both the tenant name and Tenant ID; each must open the tenant details dialog with the complete tenant profile.
+
+
+## Unified Alert Detection and Users pagination verification — 2026-12-04
+
+1. Open Alert Detection and confirm there is exactly one Investigations table; no separate alert table or case table.
+2. Verify the 13 columns appear in this exact order: Alert ID, HostName, Alert Description, Alert Detections, Alert Status, Detected (PST), Assignee, Alert Severity, Case Domain, Severity, Resolution SLA, Creation Date / Time, Evidence.
+3. Confirm alert IDs use tenant-scoped chronological numbering (AID-01, AID-02, ...), remain unchanged when filtering or paging, and are searchable using the compact Alert ID/endpoint search field.
+4. Confirm the search field is compact and right-aligned immediately beside All severities; it remains responsive on narrow screens. Endpoint hostname/IP/MAC autocomplete continues to work.
+5. Confirm alert rows have 13 cells, case rows have 13 cells, and both alert and case View Evidence actions are clickable. Case evidence opens the case Issues view; alert evidence opens the immutable alert evidence viewer.
+6. Confirm the investigations count/search toolbar, Suppression settings button, and Refresh alerts button are absent. Alert status triage, evidence, and automatic 15-minute polling remain functional.
+7. Open Users as Platform Super Admin. Confirm the Create user account form appears once at the top of the User Accounts panel. Search, Tenant (All tenants by default), and Refresh users are compact and right-aligned. Verify the Access role and account-status dropdowns remain inline with visible spacing.
+8. Verify Users pagination shows five rows per page, moves forward/back, and resets to page one after search, tenant selection, account creation, or refresh. Confirm no-result searches display a clear empty message.
+9. Sign in as Tenant Admin. Confirm Users remains scoped to that tenant and no cross-tenant account can be selected or managed. Analyst and Viewer must not see or directly open Users.
+10. Recheck the workspace at 390px and 1440px widths. Tables may scroll horizontally, but controls must remain reachable and the document must not gain horizontal overflow.

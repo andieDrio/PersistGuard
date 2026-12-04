@@ -1,15 +1,59 @@
 import { expect, test } from "@playwright/test";
 import { connect } from "./fixtures/connect";
 
+test("linked case evidence opens a structured immutable snapshot detail", async ({ page }) => {
+  const finding = {
+    id: "finding-structured-01",
+    scan_job_id: "scan-job-1234567890",
+    source: "services",
+    artifact_index: 2,
+    attached_at: "2026-12-02T07:30:00Z",
+    evidence: {
+      attack_technique: "T1543.003",
+      service_name: "Updater",
+      command: "powershell.exe -EncodedCommand FIXTURE",
+      missing_value: null,
+      nested: { state: "stopped" },
+    },
+  };
+  await page.route("**/pg-api/workspace/cases/*/findings", async route => {
+    await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify([finding]) });
+  });
+  await connect(page, "analyst", "/#alerts");
+  await page.getByRole("link", { name: "Alert Detection", exact: true }).click();
+  await page.getByRole("button", { name: "Create case", exact: true }).click();
+  const create = page.getByRole("dialog");
+  await create.getByLabel("Case Name").fill("Evidence detail rendering fixture");
+  await create.getByRole("button", { name: "Create case", exact: true }).click();
+  await page.locator(".case-open-link").click();
+  const detail = page.getByRole("dialog", { name: /Evidence detail rendering fixture/ });
+  await detail.getByRole("button", { name: /Issues & Insights/ }).click();
+  await detail.getByRole("button", { name: /services.*Artifact #2/ }).click();
+  const panel = detail.getByRole("region", { name: "Evidence snapshot details" });
+  await expect(panel.getByText("Evidence source", { exact: true })).toBeVisible();
+  await expect(panel.getByText("services", { exact: true })).toBeVisible();
+  await expect(panel.getByText("Artifact index", { exact: true })).toBeVisible();
+  await expect(panel.getByText("scan-job-1234567890", { exact: true })).toBeVisible();
+  await expect(panel.getByText("Dec 2, 2026", { exact: false })).toBeVisible();
+  await expect(panel.getByText("T1543.003", { exact: true })).toBeVisible();
+  await expect(panel.getByText("Missing in original snapshot", { exact: true })).toBeVisible();
+  await expect(panel.getByText(/Raw JSON|\{/)).toHaveCount(0);
+});
+
 test("analyst can create a case, open its details, and navigate Issues and Executions", async ({ page }) => {
   await connect(page, "analyst", "/#alerts");
-  await page.getByRole("link", { name: "Cases", exact: true }).click();
-  await expect(page.getByRole("heading", { name: "Cases", exact: true })).toBeVisible();
+  await page.getByRole("link", { name: "Alert Detection", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Alert Detection", exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Create case", exact: true }).click();
   const create = page.getByRole("dialog");
   await create.getByLabel("Case Name").fill("IOC investigation 185.199.108.153");
   await create.getByRole("button", { name: "Create case", exact: true }).click();
+  await expect(page.locator("table")).toHaveCount(1);
+  await expect(page.locator("table tbody tr[data-record-type=\"case\"]")).toHaveCount(1);
+  await expect(page.locator("table tbody tr[data-record-type='case'] td")).toHaveCount(13);
+  await expect(page.locator("table tbody tr[data-record-type='case']").getByRole("button", { name: "View case evidence", exact: true })).toBeVisible();
   const caseLink = page.locator(".case-open-link");
+  await expect(page.getByRole("columnheader", { name: "Alert Detections", exact: true })).toBeVisible();
   await expect(caseLink).toBeVisible();
   await caseLink.click();
   const detail = page.getByRole("dialog", { name: /IOC investigation 185\.199\.108\.153/ });
@@ -20,4 +64,48 @@ test("analyst can create a case, open its details, and navigate Issues and Execu
   await detail.getByRole("button", { name: /Executions/ }).click();
   await expect(detail.getByRole("heading", { name: "Executions", exact: true })).toBeVisible();
   await expect(detail.getByText("No scan executions are linked through case evidence.", { exact: true })).toBeVisible();
+});
+
+test("Alert Detection keeps alert fields inside Investigations and removes the separate alert summary", async ({ page }) => {
+  await connect(page, "analyst", "/#cases");
+  await expect(page.getByRole("heading", { name: "Alert Detection", exact: true })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Alerts", exact: true })).toHaveCount(0);
+  await expect(page.getByRole("link", { name: "Alert Detection", exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Automatic alerts", exact: true })).toHaveCount(0);
+  await expect(page.getByRole("link", { name: "Back to Alert Detection", exact: true })).toHaveCount(0);
+  const investigations = page.getByRole("region", { name: "Investigation cases" });
+  await expect(investigations.getByRole("heading", { name: "Investigations", exact: true })).toBeVisible();
+  await expect(investigations.getByRole("button", { name: "Create case", exact: true })).toBeVisible();
+  await expect(investigations.getByRole("button", { name: "Suppression settings", exact: true })).toHaveCount(0);
+  await expect(investigations.getByRole("button", { name: "Refresh alerts", exact: true })).toHaveCount(0);
+  await expect(investigations.getByLabel("Search cases")).toHaveCount(0);
+  await expect(investigations.getByText(/\d+ investigations/, { exact: true })).toHaveCount(0);
+  const unifiedTable = investigations.locator("table");
+  await expect(unifiedTable).toHaveCount(1);
+  const expectedColumns = ["Alert ID", "HostName", "Alert Description", "Alert Detections", "Alert Status", "Detected (PST)", "Assignee", "Alert Severity", "Case Domain", "Severity", "Resolution SLA", "Creation Date / Time", "Evidence"];
+  await expect(unifiedTable.locator("tbody tr[data-record-type='alert'] td")).toHaveCount(13);
+  await expect(unifiedTable.locator("thead th")).toHaveText(expectedColumns);
+  await expect(unifiedTable.getByRole("row").filter({ hasText: "Persistence detection" })).toBeVisible();
+  await expect(unifiedTable.getByRole("button", { name: "View evidence", exact: true })).toBeVisible();
+  await expect(investigations.getByRole("contentinfo", { name: "Alert pagination" })).toBeVisible();
+  await expect(page.getByRole("region", { name: "Alert detections" })).toHaveCount(0);
+  await expect(page.getByRole("region", { name: "Tenant-wide historical suppression total" })).toHaveCount(0);
+  await expect(page.locator(".alerts-embedded > .stats")).toHaveCount(0);
+  await expect(page.locator(".alerts-embedded")).toHaveAttribute("data-refresh-interval", "900000");
+});
+
+test("automatic alert refresh runs every 15 minutes rather than every few seconds", async ({ page }) => {
+  await page.clock.install();
+  let alertReads = 0;
+  await page.route("**/pg-api/alerts?*", async route => {
+    alertReads += 1;
+    await route.continue();
+  });
+  await connect(page, "analyst", "/#cases");
+  await expect.poll(() => alertReads).toBe(1);
+  await expect(page.locator(".alerts-embedded")).toHaveAttribute("data-refresh-interval", "900000");
+  await page.clock.fastForward(899_999);
+  expect(alertReads).toBe(1);
+  await page.clock.fastForward(1);
+  await expect.poll(() => alertReads).toBe(2);
 });

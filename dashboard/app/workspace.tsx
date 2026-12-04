@@ -3,30 +3,29 @@ import { pstFormatter } from "./time";
 
 import { useEffect, useState } from "react";
 import { Activity, ArrowLeft, ArrowRight, Building2, Fingerprint, LayoutDashboard, ShieldAlert,
-  Apple, FolderKanban, Monitor, Network, Plus, Search, Server, ShieldCheck, Smartphone, Terminal, Unplug, type LucideIcon } from "lucide-react";
+  Apple, Monitor, Network, Plus, Search, Server, ShieldCheck, Smartphone, Terminal, Unplug, Users, type LucideIcon } from "lucide-react";
 import { readAPI } from "./api";
 import { AttackCoverage } from "./attack-coverage";
-import { AlertsWorkspace } from "./alerts-workspace";
 import { IndicatorCatalog } from "./indicator-catalog";
 
 import { DetectionRules } from "./detection-rules";
 import { TenantManagement } from "./tenant-management";
-import { RecentActivity, type Activity as ActivityRecord, type Tenant } from "./session-controls";
+import { type Tenant } from "./session-controls";
 import { CasesWorkspace } from "./cases-workspace";
 
 export const sections = [
   { id: "dashboard", label: "Dashboard", icon: LayoutDashboard },
-  { id: "alerts", label: "Alerts", icon: ShieldAlert },
-  { id: "cases", label: "Cases", icon: FolderKanban },
+  { id: "cases", label: "Alert Detection", icon: ShieldAlert },
   { id: "endpoints", label: "Endpoints", icon: Monitor },
   { id: "tenant", label: "Tenant", icon: Building2 },
+  { id: "users", label: "Users", icon: Users },
   { id: "network", label: "Network", icon: Network },
   { id: "rules-and-detection", label: "Rules and Detection", icon: ShieldCheck },
   { id: "iocs", label: "IOCs", icon: Fingerprint },
   { id: "blocklist", label: "Blocklist", icon: ShieldAlert },
 ] as const;
 
-type Section = typeof sections[number]["id"];
+type Section = typeof sections[number]["id"] | "alerts";
 type Endpoint = { id: string; hostname: string; last_seen: string | null; created_at: string; os_family: string; status: string; connected: boolean;
   tenant_name?: string; organization_id?: string; group_id?: string | null; group_name?: string | null; ip_addresses: string[]; mac_addresses: string[]; network_reported_at: string | null };
 type Snapshot = {
@@ -38,7 +37,7 @@ type Snapshot = {
   top_open_cases?: { id: string; title: string; status: string; created_at: string; issue_count: number; score: number | null; severity: string | null; hostname: string | null }[];
   top_hosts?: { hostname: string; cases: number; open_cases: number; resolved_cases: number }[];
   endpoints?: Endpoint[];
-  platform_admin?: boolean; tenant_options?: Tenant[]; overview_scope?: string; new_tenants?: number; recent_activity?: ActivityRecord[]; activity_timezone?: string;
+  platform_admin?: boolean; tenant_options?: Tenant[]; overview_scope?: string; new_tenants?: number;
 };
 const pageSize = 50;
 const timestamp = pstFormatter(undefined, { dateStyle: "medium", timeStyle: "short" });
@@ -108,8 +107,8 @@ export function WorkspaceSection({ section, token, switchTenant }: { section: Se
   const [detectionView, setDetectionView] = useState<"rules" | "coverage">("rules");
 
   const snapshot = loaded?.key === requestKey ? loaded.snapshot : undefined;
-  const heading = sections.find(entry => entry.id === section)!.label;
-  const hasData = section !== "network" && section !== "rules-and-detection" && section !== "alerts" && section !== "iocs" && section !== "tenant" && section !== "blocklist";
+  const heading = sections.find(entry => entry.id === section)?.label ?? "Alert detections";
+  const hasData = section !== "network" && section !== "rules-and-detection" && section !== "alerts" && section !== "iocs" && section !== "tenant" && section !== "users" && section !== "blocklist";
 
   useEffect(() => {
     if (!token || !hasData) return;
@@ -137,10 +136,9 @@ export function WorkspaceSection({ section, token, switchTenant }: { section: Se
   const filteredEndpoints = snapshot?.endpoints?.filter(endpoint => osFilter === "all" || endpoint.os_family.toLowerCase() === osFilter) ?? [];
   const listTotal = endpoints?.total ?? 0;
 
-  if (section === "tenant") return <TenantManagement token={token} switchTenant={switchTenant} />;
-  if (section === "cases") return <CasesWorkspace token={token} />;
+  if (section === "tenant" || section === "users") return <TenantManagement token={token} switchTenant={switchTenant} view={section === "users" ? "users" : "tenants"} />;
+  if (section === "cases" || section === "alerts") return <CasesWorkspace token={token} showAlertControls={section === "alerts"} />;
   if (section === "blocklist" || section === "iocs") return <IndicatorCatalog token={token} blocklist={section === "blocklist"} />;
-  if (section === "alerts") return <AlertsWorkspace key={token} token={token} />;
 
   return <main id={section}>
     <>
@@ -177,7 +175,6 @@ export function WorkspaceSection({ section, token, switchTenant }: { section: Se
       </div>
       {osFilter !== "all" && <p className="os-filter-active" role="status">Showing {osFilter} endpoints <button type="button" className="text-button" onClick={() => setOsFilter("all")}>Clear filter</button></p>}
     </section>}
-    {section === "dashboard" && snapshot?.recent_activity && <section className="panel activity-panel"><h2>Recent activity</h2><RecentActivity items={snapshot.recent_activity} zone={snapshot.activity_timezone} /></section>}
     {section === "endpoints" && (snapshot?.platform_admin || loaded?.snapshot.platform_admin) && <section className="panel endpoint-tenant-filter"><label>Filter endpoints by tenant<select aria-label="Filter endpoints by tenant" value={tenantFilter} onChange={event => { setTenantFilter(event.target.value); setOffset(0); }}>
       <option value="current">Current operational tenant</option><option value="all">All tenants</option>
       {(snapshot?.tenant_options ?? loaded?.snapshot.tenant_options ?? []).map(tenant => <option key={tenant.id} value={tenant.id}>{tenant.name}{tenant.status !== "active" ? " (Archived)" : ""}</option>)}</select></label></section>}

@@ -38,7 +38,7 @@ from .candidate_environment import (
 )
 from .secret_transfer import read_password
 
-EXPECTED_REVISION = "0026_alert_resolution_audit"
+EXPECTED_REVISION = "0027_user_account_lifecycle"
 
 EXPECTED_PUBLIC_FINGERPRINT = (
     "779ad8ec553fa4d7c0a7c76d753d00e755cc718cf11434439b2c178d9c97ddab"

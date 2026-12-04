@@ -1,14 +1,22 @@
 """Explicit platform management, tenant-scoped policy, and self-service profile."""
 import json
-from datetime import datetime, timedelta, timezone
+import math
+import time
+from datetime import UTC, date, datetime, timedelta
 from typing import Annotated, Literal
 from uuid import UUID, uuid4
 
 from cryptography.fernet import Fernet
-from fastapi import APIRouter, Depends, HTTPException, Query, Response
-from pydantic import BaseModel, ConfigDict, Field, SecretStr, StringConstraints
+from fastapi import APIRouter, Depends, HTTPException
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    SecretStr,
+    StringConstraints,
+    field_validator,
+)
 from sqlalchemy import func, select, update
-from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -19,11 +27,17 @@ from persistguard.auth import (
     linked_account,
     local_identity,
 )
+from persistguard.browser_sessions import (
+    BrowserSessions,
+    StoreUnavailable,
+    login_key,
+    normalized_login,
+)
 from persistguard.integrations import PrivateIntegrationRoute
-from persistguard.ioc_matching import IndicatorKind, normalize_indicator
 from persistguard.models import (
     AuditEvent,
     CustomAPIIntegration,
+    DetectionAlert,
     Endpoint,
     Indicator,
     Organization,
@@ -51,6 +65,34 @@ def authorize_platform(user, session, action):
         raise HTTPException(403, "Platform Admin access required")
 
 
+def authorize_user_management(user, tenant_id, session):
+    """Authorize account administration without crossing a tenant boundary."""
+    if platform_allowed(user, session):
+        tenant = session.get(Organization, tenant_id)
+        if tenant is None:
+            raise HTTPException(404, "Tenant not found")
+        return True
+    if user.organization_active and user.role == "admin" and user.organization_id == tenant_id:
+        return False
+    commit_audit_event(session, user, "users.access", 403)
+    raise HTTPException(403, "User management is limited to your tenant")
+
+
+def manageable_user_roles(user, session):
+    return ("admin", "analyst", "viewer") if platform_allowed(user, session) else ("analyst", "viewer")
+
+
+def authorize_managed_user(actor, target, tenant_id, session):
+    platform = authorize_user_management(actor, tenant_id, session)
+    if target.organization_id != tenant_id or target.platform_admin:
+        commit_audit_event(session, actor, "users.access", 403, target_id=getattr(target, "id", None))
+        raise HTTPException(403, "Account is outside the permitted management scope")
+    if not platform and target.role not in ("analyst", "viewer"):
+        commit_audit_event(session, actor, "users.access", 403, target_id=getattr(target, "id", None))
+        raise HTTPException(403, "Tenant Admins may manage Analyst and Viewer accounts only")
+    return platform
+
+
 def authorize_write(user, session, action, admin=False):
     if not user.organization_active or user.role not in (("admin",) if admin else ("admin", "analyst")):
         commit_audit_event(session, user, action, 403)
@@ -58,7 +100,9 @@ def authorize_write(user, session, action, admin=False):
 
 
 def tenant_data(row):
-    return {"id": row.id, "name": row.name, "category": row.category, "status": row.status, "revision": row.revision, "created_at": row.created_at}
+    return {"id": row.id, "tenant_code": row.tenant_code, "name": row.name, "category": row.category,
+            "agent_capacity": row.agent_capacity, "created_at": row.created_at, "expires_at": row.expires_at,
+            "status": row.status, "revision": row.revision}
 
 
 def visible_tenants(user, session, *, active_only=False):
@@ -85,6 +129,11 @@ def profile_data(row):
             "notifications_enabled": row.notifications_enabled, "revision": row.profile_revision}
 
 
+def can_manage_integrations(user) -> bool:
+    """Only active tenant administrators can open external integration settings."""
+    return bool(user.organization_active and user.role == "admin")
+
+
 @router.get("/api/session")
 def session_info(user: Actor, session: DB):
     home = session.get(Organization, user.home_organization_id or user.organization_id)
@@ -92,8 +141,105 @@ def session_info(user: Actor, session: DB):
         raise HTTPException(403, "No active local account")
     selected = session.get(Organization, user.organization_id)
     return {"profile": profile_data(self_account(user, session)), "platform_admin": platform_allowed(user, session),
+            "can_manage_users": platform_allowed(user, session) or user.role == "admin",
+            "can_manage_integrations": can_manage_integrations(user),
             "tenant": tenant_data(selected), "home_tenant_id": home.id,
             "tenants": visible_tenants(user, session, active_only=True)}
+
+@router.get("/api/platform/overview")
+def platform_overview(user: Actor, session: DB):
+    """Return bounded MSSP-wide KPIs; never downgrade to a tenant-scoped response."""
+    authorize_platform(user, session, "platform.overview.read")
+    now = datetime.now(UTC)
+    connected_since = now - timedelta(minutes=2)
+    new_since = now - timedelta(hours=24)
+    trend_start = (now - timedelta(days=6)).replace(hour=0, minute=0, second=0, microsecond=0)
+    trend_end = trend_start + timedelta(days=7)
+
+    def daily_counts(model):
+        utc_day = func.date(func.timezone("UTC", model.created_at))
+        rows = session.execute(
+            select(utc_day, func.count())
+            .where(model.created_at >= trend_start, model.created_at < trend_end)
+            .group_by(utc_day)
+        ).all()
+        counts = {day.isoformat(): int(total) for day, total in rows}
+        return [
+            {"date": (trend_start.date() + timedelta(days=offset)).isoformat(),
+             "count": counts.get((trend_start.date() + timedelta(days=offset)).isoformat(), 0)}
+            for offset in range(7)
+        ]
+
+    def count(model, *criteria):
+        statement = select(func.count()).select_from(model)
+        if criteria:
+            statement = statement.where(*criteria)
+        return int(session.scalar(statement) or 0)
+
+    tenant_total = count(Organization)
+    tenant_active = count(Organization, Organization.status == "active")
+    tenant_suspended = count(Organization, Organization.status == "suspended")
+    endpoint_total = count(Endpoint)
+    endpoint_approved = count(Endpoint, Endpoint.status == "approved")
+    endpoint_pending = count(Endpoint, Endpoint.status == "pending")
+    endpoint_revoked = count(Endpoint, Endpoint.status == "revoked")
+    endpoint_connected = count(
+        Endpoint, Endpoint.status == "approved", Endpoint.last_seen.is_not(None),
+        Endpoint.last_seen >= connected_since,
+    )
+    endpoint_new = count(Endpoint, Endpoint.created_at >= new_since)
+    alert_total = count(DetectionAlert)
+    alert_open = count(DetectionAlert, DetectionAlert.status != "resolved")
+    alert_severity = {
+        severity: count(DetectionAlert, DetectionAlert.severity == severity)
+        for severity in ("critical", "high", "medium", "low", "info")
+    }
+    ioc_total = count(Indicator)
+    ioc_blocklisted = count(Indicator, Indicator.is_blocklisted.is_(True))
+
+    recent_events = session.execute(
+        select(AuditEvent, Organization.name)
+        .outerjoin(Organization, Organization.id == AuditEvent.organization_id)
+        .order_by(AuditEvent.occurred_at.desc(), AuditEvent.id.desc())
+        .limit(10)
+    ).all()
+
+    return {
+        "scope": "platform",
+        "generated_at": now,
+        "freshness": {
+            "connected_threshold_seconds": 120,
+            "new_install_window_hours": 24,
+            "note": "Counts reflect persisted records; an empty dataset is not evidence of agent health.",
+        },
+        "tenants": {"total": tenant_total, "active": tenant_active, "suspended": tenant_suspended},
+        "endpoints": {
+            "total": endpoint_total, "approved": endpoint_approved, "pending": endpoint_pending,
+            "revoked": endpoint_revoked, "connected": endpoint_connected,
+            "offline": max(endpoint_approved - endpoint_connected, 0), "new_24h": endpoint_new,
+        },
+        "alerts": {"total": alert_total, "open": alert_open, "by_severity": alert_severity},
+        "iocs": {"total": ioc_total, "blocklisted": ioc_blocklisted},
+        "trends": {
+            "period_days": 7,
+            "timezone": "UTC",
+            "tenants_created": daily_counts(Organization),
+            "endpoints_enrolled": daily_counts(Endpoint),
+            "alerts_created": daily_counts(DetectionAlert),
+            "iocs_added": daily_counts(Indicator),
+        },
+        "recent_activity": [
+            {
+                "id": str(event.id), "tenant_id": str(event.organization_id),
+                "tenant_name": tenant_name or "Unavailable tenant",
+                "actor_id": str(event.actor_id),
+                "target_id": str(event.target_id) if event.target_id else None,
+                "action": event.action, "status_code": event.status_code,
+                "occurred_at": event.occurred_at,
+            }
+            for event, tenant_name in recent_events
+        ],
+    }
 
 
 class ProfileUpdate(BaseModel):
@@ -133,12 +279,32 @@ class TenantCreate(BaseModel):
     model_config = ConfigDict(extra="forbid")
     name: Name
     category: Literal["public", "private"] = "private"
+    agent_capacity: int = Field(default=100, ge=1, le=100000)
+    expires_at: date | None = None
+
+    @field_validator("expires_at")
+    @classmethod
+    def expiration_must_not_be_in_the_past(cls, value: date | None) -> date | None:
+        if value is not None and value < datetime.now(UTC).date():
+            raise ValueError("Expiration date cannot be in the past")
+        return value
 
 
-class TenantUpdate(TenantCreate):
+class TenantUpdate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    name: Name
     category: Literal["public", "private"] | None = None
+    agent_capacity: int | None = Field(default=None, ge=1, le=100000)
+    expires_at: date | None = None
     revision: int = Field(ge=1)
     status: Literal["active", "suspended"]
+
+    @field_validator("expires_at")
+    @classmethod
+    def expiration_must_not_be_in_the_past(cls, value: date | None) -> date | None:
+        if value is not None and value < datetime.now(UTC).date():
+            raise ValueError("Expiration date cannot be in the past")
+        return value
 
 
 class Revision(BaseModel):
@@ -160,10 +326,133 @@ def protect_operator_tenant(tenant_id, session):
         raise HTTPException(409, "An organization hosting Platform Admin accounts cannot be archived or deleted.")
 
 
+class UserCreate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    tenant_id: UUID | None = None
+    username: Annotated[str, StringConstraints(strip_whitespace=True, min_length=3, max_length=64, pattern=r"^[A-Za-z0-9._-]+$")]
+    email: Annotated[str, StringConstraints(strip_whitespace=True, min_length=3, max_length=254, pattern=r"^[^\s@]+@[^\s@]+\.[^\s@]+$")]
+    display_name: Name
+    role: Literal["admin", "analyst", "viewer"]
+    password: SecretStr = Field(min_length=12, max_length=128)
+
+
+class UserUpdate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    revision: int = Field(ge=1)
+    email: Annotated[str, StringConstraints(strip_whitespace=True, min_length=3, max_length=254, pattern=r"^[^\s@]+@[^\s@]+\.[^\s@]+$")] | None = None
+    display_name: Name | None = None
+    role: Literal["admin", "analyst", "viewer"]
+    is_active: bool | None = None
+
+
+def managed_user_data(row, tenant):
+    return {"id": str(row.id), "tenant_id": str(row.organization_id), "tenant_name": tenant.name,
+            "email": row.email, "display_name": row.display_name or "", "role": row.role,
+            "platform_admin": bool(row.platform_admin), "is_active": bool(row.is_active),
+            "revision": row.profile_revision, "created_at": row.created_at}
+
+
+@router.get("/api/managed-users")
+def list_managed_users(user: Actor, session: DB, tenant_id: UUID | None = None):
+    selected_tenant = tenant_id or user.organization_id
+    platform = authorize_user_management(user, selected_tenant, session)
+    statement = select(User, Organization).join(Organization, Organization.id == User.organization_id)
+    if platform and tenant_id is None:
+        statement = statement.order_by(Organization.name, User.email)
+    else:
+        statement = statement.where(User.organization_id == selected_tenant).order_by(User.email)
+    rows = session.execute(statement).all()
+    visible = [managed_user_data(account, tenant) for account, tenant in rows
+               if platform or (not account.platform_admin and account.role in ("analyst", "viewer"))]
+    return {"users": visible, "can_manage": True, "manageable_roles": manageable_user_roles(user, session),
+            "tenant_id": str(selected_tenant) if tenant_id or not platform else None}
+
+
+@router.post("/api/managed-users", status_code=201)
+def create_managed_user(data: UserCreate, user: Actor, session: DB):
+    tenant_id = data.tenant_id or user.organization_id
+    authorize_user_management(user, tenant_id, session)
+    if data.role not in manageable_user_roles(user, session):
+        commit_audit_event(session, user, "users.create", 403)
+        raise HTTPException(403, "You cannot assign that account role")
+    try:
+        store = BrowserSessions.configured()
+        login = normalized_login(data.username)
+        if store.credential(login) is not None:
+            raise HTTPException(409, "Username is already provisioned")
+    except StoreUnavailable as error:
+        raise HTTPException(503, "Account credential storage is unavailable") from error
+    tenant = session.get(Organization, tenant_id)
+    if tenant is None or tenant.status != "active":
+        raise HTTPException(409, "Target tenant is not active")
+    identity_subject = str(uuid4())
+    row = User(organization_id=tenant_id, email=data.email.strip(), role=data.role, platform_admin=False,
+               is_active=True, display_name=data.display_name,
+               identity_issuer=f"urn:persistguard:local:{tenant_id}", identity_subject=identity_subject)
+    session.add(row)
+    credential_path = store.directory / "credentials" / (login_key(login) + ".enc")
+    provisioned = False
+    try:
+        session.flush()
+        store.provision(login, row.id, row.identity_issuer, row.identity_subject, data.password.get_secret_value())
+        provisioned = True
+        commit_audit_event(session, user, "users.create", 201, target_id=row.id)
+    except IntegrityError:
+        session.rollback()
+        if provisioned:
+            credential_path.unlink(missing_ok=True)
+        raise HTTPException(409, "An account with that email or username already exists in this tenant") from None
+    except ValueError:
+        session.rollback()
+        if provisioned:
+            credential_path.unlink(missing_ok=True)
+        raise HTTPException(409, "Username is already provisioned") from None
+    except StoreUnavailable as error:
+        session.rollback()
+        if provisioned:
+            credential_path.unlink(missing_ok=True)
+        raise HTTPException(503, "Account credential storage is unavailable") from error
+    except Exception:
+        session.rollback()
+        if provisioned:
+            credential_path.unlink(missing_ok=True)
+        raise
+    return managed_user_data(row, tenant)
+
+
+@router.patch("/api/managed-users/{user_id}")
+def update_managed_user(user_id: UUID, data: UserUpdate, user: Actor, session: DB):
+    target = session.get(User, user_id)
+    if target is None:
+        raise HTTPException(404, "User not found")
+    if target.id == user.user_id and data.is_active is False:
+        raise HTTPException(409, "You cannot deactivate your own account")
+    authorize_managed_user(user, target, target.organization_id, session)
+    if data.role not in manageable_user_roles(user, session):
+        commit_audit_event(session, user, "users.update", 403, target_id=target.id)
+        raise HTTPException(403, "You cannot assign that account role")
+    if target.profile_revision != data.revision:
+        raise HTTPException(409, "Account changed. Refresh before trying again.")
+    previous_role, previous_active = target.role, target.is_active
+    if data.email is not None:
+        target.email = data.email.strip()
+    if data.display_name is not None:
+        target.display_name = data.display_name
+    target.role = data.role
+    if data.is_active is not None:
+        target.is_active = data.is_active
+    if target.role != previous_role or target.is_active != previous_active:
+        target.auth_changed_at = datetime.fromtimestamp(math.ceil(time.time()), UTC)
+    target.profile_revision += 1
+    commit_audit_event(session, user, "users.update", 200, target_id=target.id)
+    tenant = session.get(Organization, target.organization_id)
+    return managed_user_data(target, tenant)
+
+
 @router.post("/api/tenants", status_code=201)
 def create_tenant(data: TenantCreate, user: Actor, session: DB):
     authorize_platform(user, session, "tenants.create")
-    row = Organization(name=data.name, category=data.category)
+    row = Organization(name=data.name, category=data.category, agent_capacity=data.agent_capacity, expires_at=data.expires_at)
     session.add(row)
     session.flush()
     commit_audit_event(session, user, "tenants.create", 201, target_id=row.id)
@@ -177,6 +466,17 @@ def update_tenant(tenant_id: UUID, data: TenantUpdate, user: Actor, session: DB)
     if data.status != "active":
         protect_operator_tenant(tenant_id, session)
     row.name, row.status, row.revision = data.name, data.status, row.revision + 1
+    if data.agent_capacity is not None:
+        enrolled_count = session.scalar(
+            select(func.count()).select_from(Endpoint).where(
+                Endpoint.organization_id == row.id, Endpoint.status != "revoked"
+            )
+        ) or 0
+        if data.agent_capacity < enrolled_count:
+            raise HTTPException(status_code=409, detail="Agent capacity cannot be lower than the current non-revoked endpoint count")
+        row.agent_capacity = data.agent_capacity
+    if "expires_at" in data.model_fields_set:
+        row.expires_at = data.expires_at
     if data.category is not None:
         row.category = data.category
     commit_audit_event(session, user, "tenants.update", 200, target_id=row.id)
