@@ -1058,7 +1058,8 @@ html[data-theme="dark"] .dashboard-insight-table td { color: var(--ink); border-
 @media (max-width: 650px) { .evidence-metadata, .evidence-attributes { grid-template-columns: 1fr; } .case-evidence-detail { padding: 13px; } }
 
 /* MSSP Platform Overview — extends the existing dashboard design tokens. */
-.platform-overview { max-width: 1550px; }
+/* Platform Overview follows the same full-width workspace as Alert Detection. */
+.platform-overview { width: 100%; max-width: none; min-width: 0; }
 .platform-eyebrow { margin: 0 0 7px; color: var(--green); font-size: 10px; font-weight: 760; letter-spacing: .13em; }
 .platform-scope { display: inline-flex; align-items: center; gap: 6px; color: var(--muted); font-size: 11px; white-space: nowrap; }
 .platform-kpis { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 13px; margin-bottom: 16px; }
@@ -1365,7 +1366,7 @@ html[data-theme="dark"] .sidebar nav .nav-group-trigger.nav-current { background
   .shell { height: 100%; min-height: 0; overflow: hidden; }
   .workspace { display: flex; flex-direction: column; height: 100%; min-height: 0; overflow: hidden; }
   .workspace > main {
-    flex: 1 1 auto; min-height: 0; width: 100%; margin: 0 auto;
+    flex: 1 1 auto; min-height: 0; width: 100%; max-width: none; margin: 0;
     overflow-y: auto; overscroll-behavior: contain; scrollbar-gutter: stable;
   }
 }

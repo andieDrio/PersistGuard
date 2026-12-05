@@ -93,3 +93,40 @@ for (const role of ["analyst", "viewer"] as const) {
     await expect(page.getByRole("heading", { name: "Dashboard", exact: true })).toBeVisible();
   });
 }
+
+test("Platform Overview and Alert Detection share the same full-width responsive workspace", async ({ page }) => {
+  await connect(page, "platform", "/#platform-overview");
+  const widths = [1915, 1365, 1024, 960, 768, 390, 320];
+  for (const width of widths) {
+    await page.setViewportSize({ width, height: 910 });
+    const overview = await page.evaluate(() => {
+      const workspace = document.querySelector(".workspace")!.getBoundingClientRect();
+      const main = document.querySelector(".workspace > main")!.getBoundingClientRect();
+      return { workspaceLeft: workspace.left, workspaceWidth: workspace.width, mainLeft: main.left, mainWidth: main.width, documentWidth: document.documentElement.scrollWidth };
+    });
+    expect(overview.mainLeft).toBeCloseTo(overview.workspaceLeft, 0);
+    expect(overview.mainWidth).toBeCloseTo(overview.workspaceWidth, 0);
+    expect(overview.documentWidth).toBeLessThanOrEqual(width);
+    await page.getByRole("link", { name: "Alert Detection", exact: true }).click();
+    const alerts = await page.evaluate(() => {
+      const workspace = document.querySelector(".workspace")!.getBoundingClientRect();
+      const main = document.querySelector(".workspace > main")!.getBoundingClientRect();
+      return { workspaceLeft: workspace.left, workspaceWidth: workspace.width, mainLeft: main.left, mainWidth: main.width, documentWidth: document.documentElement.scrollWidth };
+    });
+    expect(alerts.mainLeft).toBeCloseTo(alerts.workspaceLeft, 0);
+    expect(alerts.mainWidth).toBeCloseTo(alerts.workspaceWidth, 0);
+    expect(alerts.documentWidth).toBeLessThanOrEqual(width);
+    await page.getByRole("link", { name: "Platform overview", exact: true }).click();
+  }
+});
+
+test("Endpoint Management closes after another navigation and Audit Logs is the last workspace link", async ({ page }) => {
+  await connect(page, "platform");
+  const navigation = page.getByRole("navigation", { name: "Workspace" });
+  await expect(navigation.getByRole("link").last()).toHaveText("Audit Logs");
+  const endpointManagement = navigation.getByRole("button", { name: /Endpoint Management/ });
+  await expect(endpointManagement).toHaveAttribute("aria-expanded", "true");
+  await page.getByRole("link", { name: "Alert Detection", exact: true }).click();
+  await expect(endpointManagement).toHaveAttribute("aria-expanded", "false");
+  await expect(page.locator("#endpoint-management-links")).toHaveCount(0);
+});

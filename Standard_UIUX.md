@@ -297,3 +297,11 @@ PersistGuard uses one shared visual and interaction system across every web work
 **Canonical design references**
 - [PersistGuard UI/UX Master design system](design-system/enterprise-cybersecurity-xdr-soc-dashboard-analyst-workstation-react-next-js/MASTER.md)
 - [UI/UX Pro Max project-local skill](.agents/skills/ui-ux-pro-max/SKILL.md)
+
+## Global responsive workspace contract — 2026-12-05
+
+- **Alert Detection is the canonical layout reference at 100% browser zoom.** Every authenticated route must use the same shared shell geometry and full available workspace width; Dashboard / Platform Overview must not be narrower or centered independently. Include a 960 CSS px viewport as a practical 200% zoom reflow check on a 1920px-wide display.
+- On desktop, `.workspace > main` fills the entire workspace column (`width: 100%`, `max-width: none`, no auto-centering). Page-specific content may use internal grid layouts, and wide tables may scroll inside their own table container, but page roots must not impose a narrower max-width.
+- Keep the desktop sidebar, top navigation, and footer anchored; the active workspace owns vertical scrolling. At widths of 680px and below, use natural page scrolling and responsive navigation without document-level horizontal overflow.
+- Browser zoom remains user-controlled. Validate equivalent layout behavior at the same CSS viewport width across Dashboard, Platform Overview, Alert Detection, and representative management screens; include narrow widths that approximate 200% zoom reflow.
+- Endpoint Management disclosure closes automatically when navigation changes to another workspace. Audit Logs is the final item in the Operations navigation for roles authorized to access it.

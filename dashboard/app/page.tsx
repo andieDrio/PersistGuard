@@ -495,9 +495,9 @@ function WorkspaceApp({ initialToken, loggedOut, switchTenant }: {
 
   return <div className={`shell ${currentView === "cases" ? "cases-shell" : ""}`}>
     <aside className="sidebar" ref={sidebar}>
-      <a className="brand" href="#dashboard"><span className="brand-mark"><ShieldCheck size={23} strokeWidth={2} /></span><span>PersistGuard</span></a>
+      <a className="brand" href="#dashboard" onClick={() => setEndpointMenuOpen(false)}><span className="brand-mark"><ShieldCheck size={23} strokeWidth={2} /></span><span>PersistGuard</span></a>
       <div className="side-body">{live && platformAdmin && <><p className="nav-label">MSSP PLATFORM</p><nav aria-label="Platform administration">
-        <a href="#platform-overview" className={currentView === "platform-overview" ? "nav-current" : ""} aria-current={currentView === "platform-overview" ? "page" : undefined}><ShieldCheck size={18} />Platform overview</a>
+        <a href="#platform-overview" onClick={() => setEndpointMenuOpen(false)} className={currentView === "platform-overview" ? "nav-current" : ""} aria-current={currentView === "platform-overview" ? "page" : undefined}><ShieldCheck size={18} />Platform overview</a>
       </nav></>}<p className="nav-label">OPERATIONS</p>
         <nav aria-label="Workspace">
           {sections.filter(entry => entry.id !== "users" || live && canManageUsers).map(({ id, label, icon: Icon }) => id === "endpoints" ? <div className="nav-group" key="endpoint-management">
@@ -506,21 +506,19 @@ function WorkspaceApp({ initialToken, loggedOut, switchTenant }: {
               <Monitor size={18} /><span>Endpoint Management</span><ChevronDown size={15} className={endpointMenuOpen ? "nav-group-chevron is-open" : "nav-group-chevron"} />
             </button>
             {endpointMenuOpen && <div className="nav-subnav" id="endpoint-management-links">
-              <a href="#endpoints" className={currentView === "endpoints" ? "nav-current" : ""} aria-current={currentView === "endpoints" ? "page" : undefined}>Endpoints</a>
-              {live && canOnboard && <a href="#endpoint-onboarding" className={currentView === "endpoint-onboarding" ? "nav-current" : ""}
+              <a href="#endpoints" onClick={() => setEndpointMenuOpen(false)} className={currentView === "endpoints" ? "nav-current" : ""} aria-current={currentView === "endpoints" ? "page" : undefined}>Endpoints</a>
+              {live && canOnboard && <a href="#endpoint-onboarding" onClick={() => setEndpointMenuOpen(false)} className={currentView === "endpoint-onboarding" ? "nav-current" : ""}
                 aria-current={currentView === "endpoint-onboarding" ? "page" : undefined}>Endpoint onboarding</a>}
             </div>}
-          </div> : <a key={id} href={`#${id}`} className={currentView === id ? "nav-current" : ""}
+          </div> : <a key={id} href={`#${id}`} onClick={() => setEndpointMenuOpen(false)} className={currentView === id ? "nav-current" : ""}
             aria-current={currentView === id ? "page" : undefined}><Icon size={18} />{label}</a>)}
-          {canAccessSecurityModules && <>
-            <a className={currentView === "dlp" ? "nav-current" : ""} href="#dlp" aria-current={currentView === "dlp" ? "page" : undefined}><ShieldCheck size={18} />DLP</a>
-            <a className={currentView === "audit-logs" ? "nav-current" : ""} href="#audit-logs" aria-current={currentView === "audit-logs" ? "page" : undefined}><ClipboardList size={18} />Audit Logs</a>
-          </>}
-          {live && canManageIntegrations && <a className={currentView === "api-integration" ? "nav-current" : ""} href="#api-integration"
+          {canAccessSecurityModules && <a className={currentView === "dlp" ? "nav-current" : ""} href="#dlp" onClick={() => setEndpointMenuOpen(false)} aria-current={currentView === "dlp" ? "page" : undefined}><ShieldCheck size={18} />DLP</a>}
+          {live && canManageIntegrations && <a className={currentView === "api-integration" ? "nav-current" : ""} href="#api-integration" onClick={() => setEndpointMenuOpen(false)}
             aria-current={currentView === "api-integration" ? "page" : undefined}><Plug size={18} />API Integrations</a>}
           <a className={currentView === "scan-history" || currentView === "scan-schedules" ? "nav-current" : ""}
-            href="#scan-history" aria-current={currentView === "scan-history" ? "page" : undefined}>
+            href="#scan-history" onClick={() => setEndpointMenuOpen(false)} aria-current={currentView === "scan-history" ? "page" : undefined}>
             <Layers3 size={18} />Scan history</a>
+          {canAccessSecurityModules && <a className={currentView === "audit-logs" ? "nav-current" : ""} href="#audit-logs" onClick={() => setEndpointMenuOpen(false)} aria-current={currentView === "audit-logs" ? "page" : undefined}><ClipboardList size={18} />Audit Logs</a>}
         </nav>
       </div>
       <div className="side-footer"><span className={`side-dot ${live ? "is-live" : ""}`} /><div><strong>{live ? "Signed-in workspace" : "Sign in required"}</strong><small>{live ? "Account access verified" : "PersistGuard"}</small></div></div>
