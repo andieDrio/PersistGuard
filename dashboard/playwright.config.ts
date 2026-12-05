@@ -5,6 +5,7 @@ const fixtureURL = `http://127.0.0.1:${process.env.DASHBOARD_FIXTURE_PORT ?? "34
 
 export default defineConfig({
   testDir: "./tests",
+  testMatch: "**/*.spec.ts",
   forbidOnly: Boolean(process.env.CI),
   workers: process.env.CI ? 1 : undefined,
   use: { baseURL: dashboardURL, trace: "retain-on-failure" },
@@ -18,7 +19,7 @@ export default defineConfig({
     {
       command: `npm run build && npm run start -- --port ${new URL(dashboardURL).port}`,
       url: dashboardURL,
-      env: { PERSISTGUARD_API_URL: fixtureURL },
+      env: { PERSISTGUARD_API_URL: fixtureURL, PERSISTGUARD_DASHBOARD_INSTANCE: "" },
       timeout: 120_000,
       reuseExistingServer: !process.env.CI,
     },

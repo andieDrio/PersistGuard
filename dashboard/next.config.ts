@@ -1,8 +1,10 @@
 import type { NextConfig } from "next";
+import { resolveDashboardDistDir } from "./build-config.mjs";
 
 const api = (process.env.PERSISTGUARD_API_URL ?? "http://127.0.0.1:8000").replace(/\/$/, "");
 
 const config: NextConfig = {
+  distDir: resolveDashboardDistDir(process.env.PERSISTGUARD_DASHBOARD_INSTANCE),
   poweredByHeader: false,
   devIndicators: false,
   agentRules: false,

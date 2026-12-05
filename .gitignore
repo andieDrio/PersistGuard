@@ -42,3 +42,5 @@ gateway/*.exe
 *.encoding-backup
 
 .venv-compat/
+dashboard/.next-3426/
+dashboard/.next-3432/

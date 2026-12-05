@@ -63,7 +63,7 @@ function buildDashboard() {
     // Next.js rewrites are saved at build time, so the fixture API address
     // must be present for both the build and the running dashboard.
     const child = spawn(process.execPath, [require.resolve("next/dist/bin/next"), "build"], {
-      cwd: dashboardDirectory, env: { ...process.env, PERSISTGUARD_API_URL: fixtureURL },
+      cwd: dashboardDirectory, env: { ...process.env, PERSISTGUARD_API_URL: fixtureURL, PERSISTGUARD_DASHBOARD_INSTANCE: "manual-fixture" },
       stdio: "inherit", windowsHide: true,
     });
     children.add(child);
@@ -88,7 +88,7 @@ try {
   }
   if (!stopping) {
     launch([require.resolve("next/dist/bin/next"), "start", "--hostname", "127.0.0.1", "--port", String(dashboardPort)], {
-      ...process.env, PERSISTGUARD_API_URL: fixtureURL,
+      ...process.env, PERSISTGUARD_API_URL: fixtureURL, PERSISTGUARD_DASHBOARD_INSTANCE: "manual-fixture",
     });
     await waitForURL(dashboardURL);
   }

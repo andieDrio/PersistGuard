@@ -7,7 +7,7 @@
     "build": "next build",
     "start": "next start --hostname 127.0.0.1",
     "typecheck": "tsc --noEmit",
-    "test:e2e": "playwright test",
+    "test:e2e": "node --test tests/build-config.test.mjs && playwright test",
     "test:manual": "node tests/manual-gui.mjs",
     "test:manual:environment": "node tests/manual-gui.mjs --shortcut=environment",
     "test:manual:network": "node tests/manual-gui.mjs --shortcut=network"

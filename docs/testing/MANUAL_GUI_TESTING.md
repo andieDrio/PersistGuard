@@ -502,3 +502,12 @@ No live Candidate UI restart or deployment is part of this source-level verifica
 ## Endpoint-row scan action — 2026-12-05
 
 - In Endpoint Management, Tenant Admin and Analyst must see `Run scan` only for approved Windows endpoints in the active tenant. Selecting it opens the existing Queue Windows scan dialog with that endpoint preselected; the operator must still explicitly submit `Queue scan`. Viewers must not see the action. Platform-wide endpoint views must not expose scan actions for other tenants. Disconnected approved Windows endpoints may be queued, with the dialog explaining that the Agent must poll to receive the job.
+
+
+## Local dashboard parity and API isolation — 2026-12-05 (resolved)
+
+- The manual fixture launcher now sets `PERSISTGUARD_DASHBOARD_INSTANCE=manual-fixture` for both build and runtime. Its allowlisted Next.js `distDir` is `.next-3426`, and its baked rewrite target is `http://127.0.0.1:3425`.
+- The Stage B Candidate build uses `PERSISTGUARD_DASHBOARD_INSTANCE=stageb-candidate`, `.next-3432`, and rewrite target `http://127.0.0.1:18000`. The default `.next` remains reserved for Playwright and ordinary local builds.
+- Restored the documented synthetic fixture API on loopback port 3425. Its `/healthz` endpoint returned HTTP 200. No production database or external endpoint was contacted.
+- Both isolated production builds completed successfully. Their `routes-manifest.json` files were inspected: all proxy rewrites point to the correct, distinct upstream. Temporary smoke instances on 3427 and 3433 returned HTTP 200. The original 3426/3432 processes were then restarted with their matching instance settings; both live roots return HTTP 200 and serve 11 static asset references.
+- Build directories are separate so rebuilding one dashboard cannot overwrite the other's rewrite manifest or runtime assets. The build configuration is allowlisted and rejects unknown instance names.

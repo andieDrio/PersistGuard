@@ -533,3 +533,11 @@ operator-only; no customer endpoint may assign it.
 - Added a role-gated `Run scan` action to eligible endpoint rows. The action is shown only when the server-provided scan-management capability is present, the active tenant view is selected, and the endpoint is approved Windows.
 - The action opens the existing Queue Windows scan dialog with the selected endpoint prefilled; queue submission remains a separate explicit user action. Viewer role does not receive the action.
 - Verification: dashboard TypeScript typecheck PASS; Next.js production build PASS; full Playwright dashboard suite PASS (163/163), including Admin/Analyst preselected dialog and Viewer action denial. `git diff --check` PASS.
+
+
+## 2026-12-05 — Dashboard build isolation and parity deployment
+
+- Added allowlisted dashboard build instances: manual fixture `.next-3426` with API upstream `127.0.0.1:3425`, and Stage B Candidate `.next-3432` with API upstream `127.0.0.1:18000`. Ordinary Playwright builds continue using default `.next`.
+- Restored the synthetic fixture API on loopback 3425; `/healthz` returned HTTP 200. No production database or real endpoint was used.
+- Both isolated Next.js production builds passed. The `3426` manifest targets only `127.0.0.1:3425`; the `3432` manifest targets only `127.0.0.1:18000`. The original processes were restarted with matching instance settings; both live roots return HTTP 200 and serve 11 static asset references. Fixture API `/healthz` returns HTTP 200.
+- Regression tests cover both instance-to-build mappings, default behavior, and rejection of unknown instance names (4/4 PASS). Dashboard typecheck PASS; Playwright E2E PASS (163/163). Playwright discovery is restricted to `*.spec.ts`, and its server explicitly selects the default `.next` build to prevent environment leakage into the manual fixture instance. No production database or real endpoint was used.
