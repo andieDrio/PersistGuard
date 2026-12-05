@@ -6,6 +6,15 @@ Production agent traffic uses a dedicated mTLS reverse-proxy virtual host. TLS 1
 
 The dashboard/browser virtual host must not require client certificates. The agent gateway hostname is dedicated to enrolled agents and has its own server certificate and trusted agent-client CA.
 
+## Component boundaries
+
+Two agent-ingestion paths exist in the repository and must not be conflated:
+
+- **Nginx-terminated FastAPI path:** Nginx terminates TLS 1.3, requires and validates the client certificate, then forwards the verified certificate metadata and shared proxy-auth secret to the FastAPI `persistguard.agent_gateway` routes over a protected loopback upstream. FastAPI independently verifies the forwarded certificate serial/fingerprint, endpoint key binding, credential state, and tenant state against PostgreSQL. The checked-in `nginx-agent-mtls.conf.example` is for this FastAPI path.
+- **Standalone Go gateway:** `gateway/main.go` configures its own TLS listener with `RequireAndVerifyClientCert` and performs its own database-backed endpoint credential checks. It is a separate direct-mTLS service and does not consume the Nginx forwarded-certificate headers. Do not point the example HTTP `proxy_pass` at the Go gateway TLS listener.
+
+The 2026-12-05 synthetic Nginx acceptance exercised the first path only. Go gateway unit tests are separate evidence; they do not turn the Nginx test into Go gateway deployment acceptance.
+
 ## Trust boundary
 
 1. The agent validates the gateway server certificate against its configured server CA.
@@ -53,6 +62,6 @@ See nginx-agent-mtls.conf.example in docs/operations. It is a deployment templat
 
 ## Verification status
 
-Unit tests cover proxy verification metadata, certificate serial/fingerprint binding, endpoint identity binding, revoked credentials, heartbeat/job route behavior, result idempotency, tenant expiry validation, and enrollment capacity rejection.
+Unit tests cover proxy verification metadata, certificate serial/fingerprint binding, endpoint identity binding, revoked credentials, heartbeat/job route behavior, result idempotency, tenant expiry validation, and enrollment capacity rejection. On 2026-12-05, a pinned official Nginx 1.30.8 container and a separate loopback FastAPI test process passed 17/17 synthetic Stage B mTLS/API checks against `0029_alert_assignment_evidence`, including TLS 1.3, missing/untrusted/expired certificate rejection, TLS 1.2 rejection, proxy-header overwrite, direct API spoof rejection, identity, heartbeat, endpoint-scoped job polling, cross-tenant denial, result replay, and revoked/expired/superseded/unapproved/suspended state rejection. Sanitized evidence is stored in the Stage B target `evidence/agent-gateway-mtls-acceptance-20261205.json`.
 
-These tests do not prove a live TLS handshake through Nginx, certificate-chain deployment, network isolation, or a real Windows agent session. Those remain Stage 2/3 acceptance checks in Windows Agent Integration Verification. Do not mark the agent lifecycle complete until those checks pass in an isolated test environment.
+The synthetic Nginx run proves the local FastAPI reverse-proxy trust boundary for generated test certificates only. It does not prove a real Windows agent enrollment/DPAPI session, actual device certificate delivery, a real agent heartbeat/scan cycle, production certificate-chain deployment, production network isolation, or standalone Go gateway PostgreSQL integration. Those remain Stage 2/3 acceptance checks in Windows Agent Integration Verification. Do not mark the agent lifecycle complete until those checks pass in an isolated test environment.

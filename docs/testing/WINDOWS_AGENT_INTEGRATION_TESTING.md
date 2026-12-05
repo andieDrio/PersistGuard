@@ -79,6 +79,12 @@ Using the enrolled agent and its configured `--gateway-url`, `--device-key`, `--
    The page checks about every five seconds while visible.
 5. Pause the test schedule after validation.
 
+## 2026-12-05 isolated Nginx mTLS preflight evidence
+
+A separate synthetic preflight ran the Nginx-terminated FastAPI path against the isolated Stage B database (`persistguard_stageb_20261201`, non-superuser `persistguard_stageb_app`, PostgreSQL `127.0.0.1:55432`, Alembic `0029_alert_assignment_evidence`). Pinned Nginx 1.30.8 passed 17/17 checks covering TLS 1.3, required client certificates, missing/untrusted/expired client rejection, TLS 1.2 rejection, proxy-header overwrite, direct API spoof rejection, certificate/endpoint/tenant binding, heartbeat/network inventory, endpoint-scoped job polling, cross-tenant denial, result ingestion/idempotency, and revoked/expired/superseded/unapproved/suspended states. Temporary API/Nginx processes and all synthetic fixtures were removed; database counts returned to baseline. Sanitized evidence is held in the Stage B target `evidence/agent-gateway-mtls-acceptance-20261205.json`.
+
+**This is not Stage 2/3 acceptance.** No real Windows agent was enrolled or run, no DPAPI device key or real agent certificate delivery was tested, and no production or operational deployment/rollback drill occurred. Stages 2–4 remain the required real Windows endpoint flow.
+
 ## Evidence and acceptance
 
 Record only sanitized metadata: test date, test endpoint alias, agent version, organization alias, scan-job ID, collector status, heartbeat result, expected vs actual behavior, and any redacted error. Do not publish raw commands, persistence entries, certificates, or credentials.

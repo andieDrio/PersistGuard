@@ -1,14 +1,14 @@
 # Isolated Stage B / Stage C environment provisioning
 
 **Date:** 2026-12-01
-**Decision:** Separate PostgreSQL clusters, Stage B artifacts, Stage C synthetic restore, Windows virtual service identities, and per-environment ACLs provisioned and verified; candidate runtime and representative recovery remain gated.
-**Operational drills:** Not authorized or performed.
+**Decision:** Separate PostgreSQL clusters, Stage B artifacts, Stage C synthetic restore, Windows virtual service identities, and per-environment ACLs provisioned and verified. Stage B candidate API startup/readiness and synthetic Nginx mTLS integration are verified; real-agent, representative recovery, and operational acceptance remain gated.
+**Operational drills:** Isolated synthetic Nginx mTLS acceptance was authorized and performed on 2026-12-05. Controlled deployment, production, and rollback drills remain unauthorized and unperformed.
 
 ## Target identities
 
 | Purpose | Environment ID | Local root | Database / loopback port | Windows service identity | Current state |
 |---|---|---|---|---|---|
-| Stage B candidate | `stage-b-20261201-0922` | `%LOCALAPPDATA%\PersistGuard\StageB-Candidate-20261201-0922` | `persistguard_stageb_20261201` / `55432` | `NT SERVICE\PersistGuardStageB` | DB migrated; build staged; service running; API runtime pending |
+| Stage B candidate | `stage-b-20261201-0922` | `%LOCALAPPDATA%\PersistGuard\StageB-Candidate-20261201-0922` | `persistguard_stageb_20261201` / `55432` | `NT SERVICE\PersistGuardStageB` | DB 0029; API health/readiness verified; synthetic Nginx mTLS 17/17; real-agent acceptance pending |
 | Stage C restore | `stage-c-20261201-0922` | `%LOCALAPPDATA%\PersistGuard\StageC-Restore-20261201-0922` | `persistguard_stagec_20261201` / `55433` | `NT SERVICE\PersistGuardStageC` | Synthetic restore verified; service running; representative recovery pending |
 
 The two PostgreSQL 18.6 clusters use separate data directories and databases. The existing `postgresql-x64-18` service continues to use `C:\Program Files\PostgreSQL\18\data` on TCP 5432; it was not connected to or modified. Stage B and Stage C bind only to `127.0.0.1:55432` and `127.0.0.1:55433`, respectively. Each is managed by a distinct Windows virtual service account with service SID type UNRESTRICTED and per-environment filesystem ACLs. The two services are demand-start/manual; they are currently running, but automatic startup was not configured.
@@ -61,15 +61,15 @@ The two PostgreSQL 18.6 clusters use separate data directories and databases. Th
 - Stage B PostgreSQL 18.6 cluster: `127.0.0.1:55432`, data directory under `StageB-Candidate-20261201-0922/database/cluster`, database `persistguard_stageb_20261201`, app role `persistguard_stageb_app`.
 - Stage C PostgreSQL 18.6 cluster: `127.0.0.1:55433`, data directory under `StageC-Restore-20261201-0922/database/cluster`, database `persistguard_stagec_20261201`, app role `persistguard_stagec_app`.
 - Both use SCRAM-SHA-256, separate bootstrap/app roles, and loopback-only listeners. App roles have no superuser, CREATEDB, CREATEROLE, or replication privileges. Cross-cluster role authentication was rejected.
-- Stage B migration is `0024_alert_suppression (head)` with no drift. Candidate source archive, agent/gateway binaries, and dashboard build are staged with SHA-256 manifest. Build source commit is `ab3ee70647eb7c3c363db05a8e5f5c9b3b1eea3d`.
+- Stage B database is currently verified at `0029_alert_assignment_evidence`; the cluster manifest was reconciled on 2026-12-05 after read-only identity/schema verification. Existing candidate source archive, agent/gateway binaries, and dashboard build retain their own recorded source commits and SHA-256 manifest; this mTLS acceptance did not rebuild or replace those artifacts.
 - Stage C restored a Stage B synthetic-only custom-format backup. All 21 public table row counts match; Alembic head/check pass. Backup SHA-256 and restore evidence are in the Stage C target.
 - Both clusters run as separate Windows virtual service accounts with verified process ownership and per-environment ACLs. Services are demand-start/manual; no automatic startup was configured.
-- Stage B runtime/API health, a representative approved non-synthetic backup, and operational acceptance remain pending. No drills or production-data restores were performed.
+- Stage B candidate API is running on `127.0.0.1:18000`; `/healthz` and `/readyz` return HTTP 200. Synthetic Nginx 1.30.8 to FastAPI mTLS/API acceptance passed 17/17 against the Stage B 0029 schema, with fixtures removed and baseline counts restored. A representative approved non-synthetic backup, real Windows agent acceptance, and controlled operational/rollback acceptance remain pending. No production-data restore or deployment drill was performed.
 
 
 
 ## Current blockers and next actions
 
-1. **Stage B runtime (BLOCKED):** do not start the candidate API yet. The Windows-only launcher targets legacy database/role `persistguard_stageb_candidate` on port 5432 and API port 18081, while the isolated Stage B target is database `persistguard_stageb_20261201`, role `persistguard_stageb_app`, PostgreSQL port 55432. The documented API port 18000 also conflicts with the code's 18081. First define and test a platform-neutral candidate configuration contract and a Windows identity/ACL adapter; then verify runtime identity, logs, readiness, and rollback before startup.
+1. **Stage B runtime (STARTUP VERIFIED; INTEGRATION PARTIAL):** the historical launcher/database/port mismatch is resolved for the Windows candidate. Read-only verification confirms database `persistguard_stageb_20261201`, role `persistguard_stageb_app` (non-superuser), PostgreSQL `127.0.0.1:55432`, and Alembic `0029_alert_assignment_evidence`. Candidate API `/healthz` and `/readyz` return HTTP 200 on `127.0.0.1:18000`; isolated Nginx 1.30.8 to FastAPI synthetic mTLS/API acceptance passed 17/17. Remaining: real Windows agent enrollment/DPAPI/mTLS, live agent job lifecycle, application Windows service lifecycle, and operational/rollback acceptance. The platform-neutral configuration contract remains open for non-Windows support.
 2. **Stage C representative source:** obtain separate approval for a representative non-synthetic backup set and its provenance. The current synthetic backup proves schema/data restore mechanics only.
-3. **Recovery/rollback acceptance:** verify cross-store consistency for the approved backup and conduct separately authorized non-destructive rollback rehearsal. No operational drill is authorized by this work.
+3. **Recovery/rollback acceptance:** verify cross-store consistency for an approved representative backup and conduct a separately authorized non-destructive rollback rehearsal. The 2026-12-05 mTLS preflight was not a deployment or rollback drill.

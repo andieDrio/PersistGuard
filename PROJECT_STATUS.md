@@ -3,6 +3,15 @@
 Last updated: 2026-12-05
 Source of truth: GitHub `main`.
 
+## 2026-12-05 Stage B Nginx mTLS synthetic acceptance
+
+- Reconciled the actual Stage B database identity: `persistguard_stageb_20261201` on `127.0.0.1:55432`, non-superuser role `persistguard_stageb_app`, schema `0029_alert_assignment_evidence`. The candidate cluster manifest and target `ENVIRONMENT.md` now reflect the verified revision; the pre-0026 backup is not represented as a pre-0029 backup.
+- Kept the existing candidate API (`127.0.0.1:18000`) and dashboard (`127.0.0.1:3432`) running. Started a separate short-lived FastAPI test process on loopback `18001` with lifespan disabled and an isolated Nginx 1.30.8 container pinned by digest, published only to `127.0.0.1:18443`.
+- Nginx-to-FastAPI synthetic acceptance passed **17/17**: TLS 1.3, mandatory client certificates, rejection of missing/untrusted/expired certificates and TLS 1.2, overwrite of forged client headers, direct API proxy-header forgery rejection, certificate-to-endpoint/tenant identity, heartbeat/network inventory, endpoint-scoped job polling, cross-tenant result denial, result ingestion/idempotent replay, and revoked/expired/superseded credential plus unapproved endpoint/suspended tenant rejection.
+- Temporary API/Nginx processes, container, certificates, proxy secret configuration, and synthetic fixture rows were removed. Post-test database row counts returned to baseline: organizations=1, users=2, endpoints=1, agent_credentials=0, scan_jobs=1. The existing Stage B API remained healthy. Production database/service on port 5432 was not used. Sanitized evidence is stored in the Stage B environment at `evidence/agent-gateway-mtls-acceptance-20261205.json`.
+- Backend agent-gateway unit tests passed 11/11; `go test -count=1 ./...` passed. The Go gateway PostgreSQL integration test was not redirected to Stage B because its explicit safety guard requires the dedicated `persistguard_regression` database.
+- **PG-AG-01 remains PARTIAL.** This run verified the FastAPI reverse-proxy trust boundary with synthetic certificates; it did not enroll or run the real Windows agent, prove DPAPI-backed device-key operation, perform a real Windows agent heartbeat/job cycle, verify the standalone Go gateway against PostgreSQL, or complete a controlled deployment/rollback drill.
+
 ## 2026-12-05 Custom detection-rule modal and lifecycle controls
 
 - Replaced the inline New/Edit rule editor with a modal. Save draft remains disabled until Test Rule has completed for the current definition and sample set.

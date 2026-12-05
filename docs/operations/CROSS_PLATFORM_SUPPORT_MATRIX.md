@@ -46,14 +46,14 @@ The 2026-12-01 Go compile audit used Go 1.27.4, `CGO_ENABLED=0`, and `go test -c
 
 ## Stage B/C blockers discovered during cross-platform review
 
-The current Windows-only Stage B candidate launcher is not configured for the newly provisioned Stage B environment:
+The following launcher/database mismatch was identified during the initial cross-platform review and was resolved for the Windows Stage B candidate on 2026-12-05. It remains useful as historical context:
 
-- Launcher constants currently target database `persistguard_stageb_candidate`, role with the same name, and loopback port 5432.
-- The isolated Stage B environment actually uses database `persistguard_stageb_20261201`, app role `persistguard_stageb_app`, and loopback PostgreSQL port 55432.
-- The launcher code reserves API port 18081, while the provisioning runbook previously described 18000.
-- The launcher validates Windows-specific paths, environment variables, and ACLs. A cross-platform implementation must not weaken these controls by simply skipping validation.
+- Historical launcher configuration targeted database `persistguard_stageb_candidate`, a same-named role, and loopback port 5432.
+- The verified isolated Stage B environment uses database `persistguard_stageb_20261201`, app role `persistguard_stageb_app`, and loopback PostgreSQL port 55432.
+- The current candidate API listens on loopback port 18000; the short-lived mTLS test API used port 18001 and was removed after verification.
+- The candidate launcher validates Windows-specific paths, environment variables, and ACLs. A cross-platform implementation must not weaken these controls by simply skipping validation.
 
-Therefore Stage B candidate API startup remains **BLOCKED** pending a reviewed, tested, platform-neutral configuration contract plus Windows-specific identity/ACL adapter. No API process was started during this audit.
+Stage B candidate API startup is no longer blocked on the Windows host: the isolated API is running on `127.0.0.1:18000`, and the 2026-12-05 synthetic Nginx/FastAPI mTLS preflight passed 17/17. The Windows candidate still does not establish general cross-platform support. A platform-neutral configuration contract and per-OS identity/ACL adapters remain required before non-Windows acceptance.
 
 Stage C currently contains only a synthetic Stage B backup restore. It proves limited restore mechanics, not recovery of a representative non-synthetic system. A representative backup requires explicit source/provenance approval before use.
 
