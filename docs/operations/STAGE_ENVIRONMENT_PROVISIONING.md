@@ -1,14 +1,14 @@
 # Isolated Stage B / Stage C environment provisioning
 
 **Date:** 2026-12-01
-**Decision:** Separate PostgreSQL clusters, Stage B artifacts, Stage C synthetic restore, Windows virtual service identities, and per-environment ACLs provisioned and verified. Stage B candidate API startup/readiness and synthetic Nginx mTLS integration are verified; real-agent, representative recovery, and operational acceptance remain gated.
+**Decision:** Separate PostgreSQL clusters, Stage B artifacts, Stage C synthetic restore, Windows virtual service identities, and per-environment ACLs provisioned and verified. Stage B candidate API startup/readiness and synthetic Nginx mTLS integration are verified. On 2026-12-05, the real Windows Agent enrolled, used its DPAPI-protected key and issued client certificate for mTLS identity verification, heartbeat, and one empty job poll. Job execution/result ingestion, Windows Service lifecycle, representative recovery, and operational/rollback acceptance remain gated.
 **Operational drills:** Isolated synthetic Nginx mTLS acceptance was authorized and performed on 2026-12-05. Controlled deployment, production, and rollback drills remain unauthorized and unperformed.
 
 ## Target identities
 
 | Purpose | Environment ID | Local root | Database / loopback port | Windows service identity | Current state |
 |---|---|---|---|---|---|
-| Stage B candidate | `stage-b-20261201-0922` | `%LOCALAPPDATA%\PersistGuard\StageB-Candidate-20261201-0922` | `persistguard_stageb_20261201` / `55432` | `NT SERVICE\PersistGuardStageB` | DB 0029; API health/readiness verified; synthetic Nginx mTLS 17/17; real-agent acceptance pending |
+| Stage B candidate | `stage-b-20261201-0922` | `%LOCALAPPDATA%\PersistGuard\StageB-Candidate-20261201-0922` | `persistguard_stageb_20261201` / `55432` | `NT SERVICE\PersistGuardStageB` | DB 0029; API health/readiness verified; synthetic Nginx mTLS 17/17; real Windows Agent enrollment, mTLS identity, heartbeat and empty poll verified; job lifecycle and operational acceptance pending |
 | Stage C restore | `stage-c-20261201-0922` | `%LOCALAPPDATA%\PersistGuard\StageC-Restore-20261201-0922` | `persistguard_stagec_20261201` / `55433` | `NT SERVICE\PersistGuardStageC` | Synthetic restore verified; service running; representative recovery pending |
 
 The two PostgreSQL 18.6 clusters use separate data directories and databases. The existing `postgresql-x64-18` service continues to use `C:\Program Files\PostgreSQL\18\data` on TCP 5432; it was not connected to or modified. Stage B and Stage C bind only to `127.0.0.1:55432` and `127.0.0.1:55433`, respectively. Each is managed by a distinct Windows virtual service account with service SID type UNRESTRICTED and per-environment filesystem ACLs. The two services are demand-start/manual; they are currently running, but automatic startup was not configured.

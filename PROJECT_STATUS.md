@@ -10,7 +10,17 @@ Source of truth: GitHub `main`.
 - Nginx-to-FastAPI synthetic acceptance passed **17/17**: TLS 1.3, mandatory client certificates, rejection of missing/untrusted/expired certificates and TLS 1.2, overwrite of forged client headers, direct API proxy-header forgery rejection, certificate-to-endpoint/tenant identity, heartbeat/network inventory, endpoint-scoped job polling, cross-tenant result denial, result ingestion/idempotent replay, and revoked/expired/superseded credential plus unapproved endpoint/suspended tenant rejection.
 - Temporary API/Nginx processes, container, certificates, proxy secret configuration, and synthetic fixture rows were removed. Post-test database row counts returned to baseline: organizations=1, users=2, endpoints=1, agent_credentials=0, scan_jobs=1. The existing Stage B API remained healthy. Production database/service on port 5432 was not used. Sanitized evidence is stored in the Stage B environment at `evidence/agent-gateway-mtls-acceptance-20261205.json`.
 - Backend agent-gateway unit tests passed 11/11; `go test -count=1 ./...` passed. The Go gateway PostgreSQL integration test was not redirected to Stage B because its explicit safety guard requires the dedicated `persistguard_regression` database.
-- **PG-AG-01 remains PARTIAL.** This run verified the FastAPI reverse-proxy trust boundary with synthetic certificates; it did not enroll or run the real Windows agent, prove DPAPI-backed device-key operation, perform a real Windows agent heartbeat/job cycle, verify the standalone Go gateway against PostgreSQL, or complete a controlled deployment/rollback drill.
+- **PG-AG-01 remains PARTIAL.** Subsequent real Windows Agent checks on 2026-12-05 verified enrollment, DPAPI-protected device-key use, client certificate issuance/installation, TLS 1.3 mTLS identity (`--check-identity`), heartbeat, and one successful poll returning no queued job. This advances real-agent connectivity but does not verify job dispatch/execution/result ingestion, replay/idempotency through the real Agent, certificate revocation from the Windows client, Windows Service lifecycle, standalone Go gateway PostgreSQL integration, or controlled deployment/rollback.
+
+## 2026-12-05 Real Windows Agent mTLS connectivity checkpoint
+
+- Test endpoint: `DESKTOP-ITDE5J2`; endpoint ID `b37bde32-72f2-439f-b1ff-0462fb669851`; Stage B tenant ID `ae555b0e-9084-425c-b977-5b41252a91a9`.
+- Verified the enrolled endpoint's issued client certificate on the Windows test VM; subject CN matches the endpoint UUID and issuer is the Stage B synthetic Agent CA. The private device key remains DPAPI-protected on the VM; no plaintext private key was exported.
+- The actual Windows Agent (not Schannel curl) completed `--check-identity` over TLS 1.3 mTLS and returned the expected endpoint and organization identity. `--heartbeat` succeeded and updated `last_seen`; `--poll-job` completed successfully with no queued job.
+- No Windows Service was installed and no continuous polling/watch was enabled. This is connectivity acceptance only; no inventory job has yet been dispatched or executed. Certificate revocation and post-revocation rejection remain unverified.
+- Certificate material and test credentials remain in the isolated Stage B/VM test locations. Do not copy synthetic CA material, test client certificates, device keys, enrollment tokens, or test gateway configuration into Production.
+
+
 
 ## 2026-12-05 Custom detection-rule modal and lifecycle controls
 
@@ -58,7 +68,7 @@ Source of truth: GitHub `main`.
 
 ## 2026-12-04 Cross-instance browser session isolation
 
-- Confirmed the 3426 UI is currently served alongside the separate dashboard fixture API on port 3425, while the Stage B Candidate UI on 3432 is served by its supervised API on port 18000 and uses the isolated Stage B database. These are separate application/data sources, not two views of one live database.
+- Historical 2026-12-04 verification confirmed 3426 was served alongside fixture API 3425 and 3432 used Candidate API 18000. A fresh read-only check on 2026-12-05 found no listener on 3425; both dashboards currently return identical HTML/static asset paths, but their API rewrite targets could not be proven from unauthenticated 401 responses. Treat 3426 fixture isolation as unverified until the fixture API and rewrite target are inspected. The instances remain separate data sources by design; do not infer shared database state.
 - Reproduced the shared-host cookie collision: both application instances previously used `pg_browser_session`, and browser cookies are not scoped by TCP port. Added `PERSISTGUARD_SESSION_COOKIE_NAME`; the primary default remains `pg_browser_session` and Candidate now configures `pg_browser_session_candidate`.
 - Login, session restoration, and logout use the instance-specific cookie name. Added a regression integration test that verifies primary and Candidate cookies coexist in one browser, plus unit and candidate-environment assertions. The integration test requires `PERSISTGUARD_TEST_DATABASE_URL` and is skipped locally until the dedicated test DB is configured.
 - Local verification: backend unittest suite 232 tests, 98 PostgreSQL-dependent skips; process supervisor suite 258/258; browser session store tests 10/10; candidate environment tests 25/25; compileall and `git diff --check` passed.

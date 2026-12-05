@@ -491,3 +491,11 @@ No live Candidate UI restart or deployment is part of this source-level verifica
 - Confirm the fixed desktop shell and workspace-owned scrolling above 680px; confirm natural page scrolling and no document horizontal overflow at 680px and below. Check table overflow inside table containers rather than allowing it to widen the document.
 - Open Endpoint Management, then select another workspace destination. Confirm the disclosure collapses automatically. Confirm Audit Logs is the last Operations navigation item for Platform Super Admin and Tenant Admin; Analyst and Viewer must not see it.
 - Verify both local dashboard endpoints `127.0.0.1:3426` and Stage B Candidate `127.0.0.1:3432` serve the same build ID after a shared UI release. Confirm the Stage B Candidate API rewrite remains pointed only at `127.0.0.1:18000`; preserve each previous build for rollback.
+
+
+## Local dashboard parity checkpoint — 2026-12-05
+
+- Read-only HTTP checks returned 200 for dashboard roots on `127.0.0.1:3426` and `127.0.0.1:3432`. Their returned HTML SHA-256 values and all 11 unique `/_next/static/` asset paths matched in this check, confirming identical currently served frontend content.
+- The API-routing isolation is **not yet verified**: the documented fixture API port `3425` was not listening during inspection. Unauthenticated `/pg-api/session`, `/pg-api/alerts`, `/pg-api/tenants`, and `/pg-api/endpoints` requests returned 401 on both dashboards; this does not prove which upstream each build targets. Do not claim `3426` is safely fixture-isolated until its rewrite target is inspected and the fixture API is restored/verified.
+- Stage B Candidate API `127.0.0.1:18000` and temporary Agent test API `127.0.0.1:18001` both returned health HTTP 200. The temporary dashboard on `3440` served a different HTML hash; it was not included in the 3426/3432 parity assertion.
+- No dashboard build was performed and no process, API, database, or deployment configuration was changed during this checkpoint.

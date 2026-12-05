@@ -275,3 +275,8 @@ Target environment: `%LOCALAPPDATA%\PersistGuard\StageB-Candidate-20261201-0922`
 - Synthetic tenant/user/endpoint/credential/job rows were removed. Post-test counts match the pre-test baseline (organizations=1, users=2, endpoints=1, agent_credentials=0, scan_jobs=1). The temporary API, Nginx container, certificates, proxy-secret configuration, and test harness were removed. Existing candidate API health/readiness remained HTTP 200.
 - Sanitized evidence: `%LOCALAPPDATA%\\PersistGuard\\StageB-Candidate-20261201-0922\\evidence\\agent-gateway-mtls-acceptance-20261205.json`. No production database on port 5432, live endpoint, production credential, or production service was used.
 - **Acceptance boundary:** this validates the FastAPI agent-gateway trust boundary behind Nginx with synthetic certificates. It does not prove a real Windows agent enrollment/DPAPI session, a live agent heartbeat/scan, standalone Go gateway PostgreSQL integration, Windows service lifecycle, representative recovery, or a controlled deployment/rollback drill. Stage B remains in progress.
+
+
+## 2026-12-05 enrolled Windows Agent connectivity follow-up
+
+The subsequent Stage B test used the separately enrolled Windows endpoint `DESKTOP-ITDE5J2`. The actual Agent completed mTLS identity verification with its DPAPI-protected device key and issued client certificate, sent a successful heartbeat, and polled once with no queued job. This supersedes the earlier statement that no enrolled Windows Agent had been exercised, but does not establish scan-job execution, result ingestion, certificate revocation, Windows Service lifecycle, or production readiness. No production service/database or live-lab watcher was used. See `PROJECT_STATUS.md` for the endpoint-scoped evidence summary.
