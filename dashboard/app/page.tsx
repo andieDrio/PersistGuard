@@ -539,7 +539,8 @@ function WorkspaceApp({ initialToken, loggedOut, switchTenant }: {
         scheduleHistoryOpen ? <ScanScheduleHistory key={`${route.scheduleId}-${live}`} token={token} scheduleId={route.scheduleId} /> :
         currentView === "scan-schedules" ? <ScanSchedules key={`scan-schedules-${live}`} token={token} canManage={canManage} /> :
         currentView === "endpoint-onboarding" ? <EndpointOnboarding token={token} /> : currentView !== "scan-history" ?
-        <WorkspaceSection key={`${currentView}-${live}`} section={currentView} token={token} switchTenant={switchTenant} /> : <main id="overview">
+        <WorkspaceSection key={`${currentView}-${live}`} section={currentView} token={token} switchTenant={switchTenant} canQueueScan={live && canManage}
+           onQueueScan={endpoint => { setNotice(""); setScanAction({ kind: "queue", target: endpoint }); }} /> : <main id="overview">
         <div className="heading"><div><h1>Scan history</h1><p>Review endpoint scans, findings, and collection coverage.</p></div>
           <div className="heading-actions">
             {live && <a className="button" href="#scan-schedules">Scan schedules</a>}

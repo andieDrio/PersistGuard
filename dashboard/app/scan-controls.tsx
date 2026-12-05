@@ -8,7 +8,7 @@ import { scanTypes, type Job } from "./scan-data";
 
 export type ScanTarget = { id: string; hostname: string; last_seen?: string | null; connected?: boolean };
 export type ScanTargets = { can_manage: boolean; can_onboard: boolean; endpoints: ScanTarget[] };
-export type ScanAction = { kind: "queue" } | { kind: "cancel"; job: Job };
+export type ScanAction = { kind: "queue"; target?: ScanTarget } | { kind: "cancel"; job: Job };
 
 const heartbeatTime = pstFormatter("en-SG", {
   day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit", second: "2-digit",
@@ -67,7 +67,7 @@ export function ScanControlDialog({ action, token, close, onSaved }: {
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const actionRequest = useRef<AbortController | null>(null);
-  const [selected, setSelected] = useState("");
+  const [selected, setSelected] = useState(action.kind === "queue" ? action.target?.id ?? "" : "");
   const [scanType, setScanType] = useState("persistence_full_scan");
   const [busy, setBusy] = useState(false);
   const [issue, setIssue] = useState("");

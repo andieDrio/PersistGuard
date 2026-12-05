@@ -526,3 +526,10 @@ operator-only; no customer endpoint may assign it.
 - Local verification: TypeScript typecheck PASS; full Playwright dashboard suite **160/160 PASS**; Next.js production build PASS. Focused responsive/navigation tests PASS **10/10**. Live-runtime browser smoke passed **2/2 on port 3426** and **2/2 on port 3432**, comparing Platform Overview with Alert Detection at 1915, 1365, 1024, 768, 390, and 320 CSS px and validating dropdown auto-close plus Audit Logs final position.
 - Deployment verified: both `127.0.0.1:3426` and `127.0.0.1:3432` return HTTP 200 and serve identical build ID `1v9Yloq-gGmnbJ85ZRxB0`. Both API rewrites target only Stage B Candidate API `127.0.0.1:18000`; `/healthz` and `/readyz` return HTTP 200. PostgreSQL remains bound only to `127.0.0.1:55432`. Immediate rollback build `ozpz69Vv9_2L5T8J7iPzf` is preserved for both runtimes; the older `vPGzGFrv_AnWQqS3BjEv1` rollback copy is also retained.
 - Temporary synthetic browser fixture services were stopped and the temporary smoke spec removed. No candidate database fixtures or production services were modified by UI verification.
+
+
+## 2026-12-05 Endpoint-row scan action
+
+- Added a role-gated `Run scan` action to eligible endpoint rows. The action is shown only when the server-provided scan-management capability is present, the active tenant view is selected, and the endpoint is approved Windows.
+- The action opens the existing Queue Windows scan dialog with the selected endpoint prefilled; queue submission remains a separate explicit user action. Viewer role does not receive the action.
+- Verification: dashboard TypeScript typecheck PASS; Next.js production build PASS; full Playwright dashboard suite PASS (163/163), including Admin/Analyst preselected dialog and Viewer action denial. `git diff --check` PASS.

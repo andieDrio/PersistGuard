@@ -95,7 +95,10 @@ function DashboardPanels({ cases = [], hosts = [] }: {
   </section>;
 }
 
-export function WorkspaceSection({ section, token, switchTenant }: { section: Section; token: string; switchTenant?: (id: string) => void }) {
+export function WorkspaceSection({ section, token, switchTenant, canQueueScan = false, onQueueScan }: {
+  section: Section; token: string; switchTenant?: (id: string) => void; canQueueScan?: boolean;
+  onQueueScan?: (endpoint: { id: string; hostname: string; last_seen?: string | null; connected?: boolean }) => void;
+}) {
   const [loaded, setLoaded] = useState<{ key: string; snapshot: Snapshot }>();
   const [issue, setIssue] = useState("");
   const [offset, setOffset] = useState(0);
@@ -194,11 +197,12 @@ export function WorkspaceSection({ section, token, switchTenant }: { section: Se
     {issue && <p className="api-error" role="alert">{issue}</p>}
     {issue && <button className="button" onClick={() => setRevision(value => value + 1)}>Retry workspace</button>}
     {section === "endpoints" && token && <div className="panel endpoint-search"><label className="search"><Search size={17} /><input aria-label="Search endpoints" placeholder="Search hostname, IP address, or MAC address" value={endpointQuery} maxLength={250} onChange={event => { setEndpointQuery(event.target.value); setOffset(0); }} /></label></div>}
-    {snapshot?.endpoints && <section className="panel table-scroll" aria-label="Enrolled endpoints"><table><thead><tr><th>Endpoint</th><th>Tenant</th><th>IP addresses</th><th>MAC addresses</th><th>Platform</th><th>Group</th><th>Status</th><th>Last heartbeat (PST)</th></tr></thead>
+    {snapshot?.endpoints && <section className="panel table-scroll" aria-label="Enrolled endpoints"><table><thead><tr><th>Endpoint</th><th>Tenant</th><th>IP addresses</th><th>MAC addresses</th><th>Platform</th><th>Group</th><th>Status</th><th>Last heartbeat (PST)</th>{canQueueScan && tenantFilter === "current" && <th>Action</th>}</tr></thead>
       <tbody>{filteredEndpoints.map(endpoint => <tr key={endpoint.id}><td className="endpoint-identity"><strong>{endpoint.hostname}</strong><small className="mono">{endpoint.id}</small></td><td>{endpoint.tenant_name ?? snapshot.tenant.name}</td><td className="mono endpoint-addresses">{endpoint.ip_addresses?.length ? endpoint.ip_addresses.join(" · ") : "Not reported"}</td><td className="mono endpoint-addresses">{endpoint.mac_addresses?.length ? endpoint.mac_addresses.join(" · ") : "Not reported"}</td><td>{endpoint.os_family}</td><td>{endpoint.group_name ?? "Unassigned"}</td>
         <td><span className={`badge ${endpoint.connected ? "green" : endpoint.status === "approved" ? "amber" : "neutral"}`}><span />
           {endpoint.connected ? "Connected" : endpoint.status === "approved" ? "Disconnected" : endpoint.status}</span></td>
-        <td>{endpoint.last_seen ? timestamp.format(new Date(endpoint.last_seen)) : "Never"}</td></tr>)}</tbody>
+        <td>{endpoint.last_seen ? timestamp.format(new Date(endpoint.last_seen)) : "Never"}</td>{canQueueScan && tenantFilter === "current" && <td>{endpoint.status === "approved" && endpoint.os_family.toLowerCase() === "windows" && onQueueScan ?
+          <button type="button" className="button endpoint-scan-action" aria-label={`Run scan on ${endpoint.hostname}`} onClick={() => onQueueScan({ id: endpoint.id, hostname: endpoint.hostname, last_seen: endpoint.last_seen, connected: endpoint.connected })}>Run scan</button> : "—"}</td>}</tr>)}</tbody>
     </table>{filteredEndpoints.length === 0 && <p className="section-note">{osFilter === "all" ? "No endpoints in this view." : `No ${osFilter} endpoints in this tenant view.`}</p>}</section>}
     {snapshot && listTotal > pageSize && section === "endpoints" && <footer className="pagination workspace-pagination">
       <span>{offset + 1}–{Math.min(offset + pageSize, listTotal)} of {listTotal}</span><div>

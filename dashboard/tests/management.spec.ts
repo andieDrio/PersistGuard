@@ -518,3 +518,24 @@ test("Users toolbar is compact and right aligned with tenant filtering and pagin
   await expect(section.getByText("No users match these filters.", { exact: true })).toBeVisible();
   await expect(section.getByRole("contentinfo", { name: "User pagination" })).toContainText("0–0 of 0");
 });
+
+for (const role of ["admin", "analyst"] as const) {
+  test(`${role} can open a preselected scan dialog from an eligible endpoint row`, async ({ page }) => {
+    await connect(page, role, "/#endpoints");
+    const table = page.getByRole("region", { name: "Enrolled endpoints" });
+    const row = table.getByRole("row").filter({ hasText: "Regression fixture" });
+    const runScan = row.getByRole("button", { name: "Run scan on Regression fixture", exact: true });
+    await expect(runScan).toBeVisible();
+    await runScan.click();
+    const dialog = page.getByRole("dialog", { name: "Queue Windows scan" });
+    await expect(dialog).toBeVisible();
+    await expect(dialog.getByLabel("Endpoint", { exact: true })).toHaveValue("bca1da67-0a54-48e8-b857-f037a467cf41");
+    await dialog.getByLabel("Close", { exact: true }).click();
+  });
+}
+
+test("viewer cannot see endpoint scan actions", async ({ page }) => {
+  await connect(page, "viewer", "/#endpoints");
+  const table = page.getByRole("region", { name: "Enrolled endpoints" });
+  await expect(table.getByRole("button", { name: /Run scan on/ })).toHaveCount(0);
+});
