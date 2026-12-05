@@ -415,25 +415,30 @@ protects against effect-replay cleanup revoking a still-active in-memory API con
 13. Recheck the workspace at 390px and 1440px widths. Tables may scroll horizontally, but controls must remain reachable and the document must not gain horizontal overflow.
 
 
-## Investigations summary ClassCard density and dropdown alignment — 2026-12-04
+## Investigations summary ClassCard sizing and dropdown alignment — 2026-12-04
 
-- Confirm the four summary ClassCards (Total Investigations, New, In Progress, Resolved) are compact at 56px minimum height on desktop and mobile. Their icons, labels, colors, and counts remain visible and unchanged.
+- Confirm the four summary ClassCards (Total Investigations, New, In Progress, Resolved) use the shared Dashboard card visual treatment and remain readable at desktop and mobile widths. Their icons, labels, colors, and counts remain visible and unchanged.
 - Confirm the Tenant, All severities, and case Alert Status dropdown chevrons sit at the far-right inset of their controls. The Super Admin menu remains aligned within its existing trigger.
 - Confirm no unrelated panel, filter, table, search, or page spacing changed.
 
 
-## Investigations ClassCard inset and compact height — 2026-12-05
+## Investigations ClassCard inset and Dashboard sizing — 2026-12-05
 
-- Verify the four summary ClassCards are exactly 48px high on desktop and mobile.
-- Verify the ClassCards group has 16px left/right inner padding from the Investigations panel border and retains its 10px inter-card gap.
-- Verify no other Investigations content or table geometry changes.
+- Verify the four summary ClassCards match the Dashboard `.stat` cards: 118px minimum height, 31px icon container, and `14px 16px 15px` padding.
+- Verify the ClassCards group has 16px left/right inner padding and 14px inter-card gap on desktop; at 390px width it uses a two-column layout without shrinking the cards.
+- Verify the embedded Alert Detection table scroll region has 16px left/right margins from the Investigations panel border.
 
 
-## Active Stage B Candidate UI verification — 2026-12-05
+## Case Executions detection process flow — 2026-12-05
 
-- Open the existing Stage B Candidate dashboard on its configured UI port (3432). Confirm the four Investigations ClassCards are 48px high, have 16px left/right inset from the panel border, and retain the existing icons and labels.
-- Recheck at 390px width: the four cards use the two-column layout, remain 48px high, and retain the same 16px outer inset.
-- This UI-only update does not restart or modify the Candidate API, PostgreSQL, or Candidate Supervisor.
+1. Open a case with linked finding evidence and select **Executions**. Confirm findings are grouped by distinct scan-job ID and one process flow appears per scan job.
+2. Verify the scan type, status, and queued timestamp match the tenant-scoped `GET /api/scan-jobs/{job_id}` response. Confirm the linked timestamp is labelled **Evidence linked**, not scan completion.
+3. Confirm the seven stages appear in order: Scan queue, Agent dispatch, Endpoint collection, Result upload, Backend assessment, Detection rules, and Case evidence.
+4. Confirm connector gradients and small particles animate toward arrowheads. Set `prefers-reduced-motion: reduce` and verify both line and particle animations stop.
+5. Open a case without linked executions. Confirm the reference flow and explicit no-linked-execution message remain visible; the status must not be fabricated.
+6. Verify the note states that the diagram is not endpoint parent/child process telemetry. Do not infer process IDs, process names, or execution events from persistence inventory evidence.
+7. Recheck at 390px and 1440px widths. The process diagram may scroll horizontally but must not cause page-level overflow.
+8. This is a dashboard-only change. Do not restart the Candidate API, PostgreSQL, or Candidate Supervisor.
 
 
 ## Custom Detection Rule modal, lifecycle, and Investigations panel — 2026-12-05

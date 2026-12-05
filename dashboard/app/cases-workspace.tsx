@@ -1,14 +1,15 @@
 "use client";
 
-import { useEffect, useMemo, useState, type FormEvent } from "react";
-import { Activity, AlertTriangle, CheckCircle2, ChevronRight, CircleDot, ClipboardList, Clock3, FileSearch, Plus, ShieldAlert, X } from "lucide-react";
+import { Fragment, useEffect, useMemo, useState, type FormEvent } from "react";
+import { Activity, AlertTriangle, ArrowRight, CheckCircle2, ChevronRight, CircleDot, ClipboardList, Clock3, FileSearch, Plus, Server, ShieldAlert, Upload, X } from "lucide-react";
 import { readAPI } from "./api";
 import { pstFormatter } from "./time";
 import { AlertsWorkspace, type InvestigationRow } from "./alerts-workspace";
 
 type CaseRow = InvestigationRow;
-type CaseFinding = { id: string; scan_job_id: string; source: string; artifact_index: number; evidence: Record<string, unknown>; attached_at: string };
+type CaseFinding = { id: string; scan_job_id: string; source: string; artifact_index: number; evidence: Record<string, unknown>; attached_at: string; scan_status?: string; scan_type?: string; scan_created_at?: string; scan_finished_at?: string | null };
 type Snapshot = { tenant: { name: string; count: number }; can_manage: boolean; cases: CaseRow[]; case_counts: Record<string, number> };
+type ScanJobMetadata = { id: string; scan_type: string; status: string; created_at: string; schedule_id?: string | null };
 type DetailTab = "overview" | "issues" | "executions";
 const statusLabel: Record<string, string> = { new: "New", in_progress: "In Progress", resolved: "Resolved" };
 const dateTime = pstFormatter(undefined, { dateStyle: "medium", timeStyle: "short" });
@@ -17,6 +18,84 @@ const dateTime = pstFormatter(undefined, { dateStyle: "medium", timeStyle: "shor
 function text(value: unknown, fallback = "Not recorded") {
   return typeof value === "string" && value.trim() ? value : fallback;
 }
+
+
+type FlowState = "complete" | "active" | "partial" | "failed" | "pending" | "canceled" | "reference";
+const detectionStages = [
+  { label: "Scan queue", detail: "Job accepted by the scheduler", icon: ClipboardList },
+  { label: "Agent dispatch", detail: "Gateway dispatches the job to its enrolled endpoint", icon: ArrowRight },
+  { label: "Endpoint collection", detail: "Agent inventories the requested persistence sources", icon: Activity },
+  { label: "Result upload", detail: "Agent submits the collector report to the gateway", icon: Upload },
+  { label: "Backend assessment", detail: "Server normalizes and scores the collected evidence", icon: Server },
+  { label: "Detection rules", detail: "Built-in and enabled tenant rules evaluate the assessment", icon: ShieldAlert },
+  { label: "Case evidence", detail: "The scored finding snapshot is linked to this case", icon: FileSearch },
+];
+const completedFlow: FlowState[] = ["complete", "complete", "complete", "complete", "complete", "complete", "complete"];
+const flowByScanStatus: Record<string, FlowState[]> = {
+  queued: ["active", "pending", "pending", "pending", "pending", "pending", "pending"],
+  dispatched: ["complete", "complete", "active", "pending", "pending", "pending", "pending"],
+  acknowledged: ["complete", "complete", "active", "pending", "pending", "pending", "pending"],
+  running: ["complete", "complete", "active", "pending", "pending", "pending", "pending"],
+  uploading: ["complete", "complete", "complete", "active", "pending", "pending", "pending"],
+  analyzing: ["complete", "complete", "complete", "complete", "active", "pending", "pending"],
+  completed: completedFlow,
+  partial: ["complete", "complete", "partial", "complete", "complete", "complete", "complete"],
+  failed: ["complete", "complete", "failed", "pending", "pending", "pending", "pending"],
+  canceled: ["complete", "canceled", "pending", "pending", "pending", "pending", "pending"],
+};
+const flowStateLabel: Record<FlowState, string> = {
+  complete: "Complete", active: "In progress", partial: "Partial", failed: "Failed",
+  pending: "Pending", canceled: "Canceled", reference: "Reference stage",
+};
+const scanStatusLabel: Record<string, string> = {
+  queued: "Queued", dispatched: "Dispatched", acknowledged: "Acknowledged", running: "Running", uploading: "Uploading",
+  analyzing: "Analyzing", completed: "Completed", partial: "Partial", failed: "Failed", canceled: "Canceled",
+};
+const scanTypeLabel: Record<string, string> = {
+  persistence_full_scan: "Full persistence scan",
+  persistence_registry_scan: "Registry scan",
+  persistence_scheduled_tasks_scan: "Scheduled Tasks scan",
+  persistence_services_scan: "Windows Services scan",
+};
+
+function DetectionProcessFlow({ execution }: { execution?: CaseFinding }) {
+  const status = execution?.scan_status ?? "reference";
+  const states = flowByScanStatus[status] ?? detectionStages.map(() => "reference" as FlowState);
+  const statusClass = flowByScanStatus[status] ? status : "reference";
+  const started = execution?.scan_created_at ? new Date(execution.scan_created_at) : undefined;
+  const linkedAt = execution?.attached_at ? new Date(execution.attached_at) : undefined;
+  const formatTime = (value?: Date) => value && !Number.isNaN(value.getTime()) ? dateTime.format(value) : "Not recorded";
+
+  return <section className="detection-process-panel" aria-label="Detection process flow">
+    <header className="detection-process-header">
+      <div><h4>Detection process flow</h4><p>{execution ? (scanTypeLabel[execution.scan_type ?? ""] ?? execution.scan_type ?? "Persistence scan") : "Standard PersistGuard scan-to-detection lifecycle"}</p></div>
+      <span className={`detection-process-status ${statusClass}`}>{execution ? (scanStatusLabel[status] ?? "Status unavailable") : "Reference flow · no linked scan"}</span>
+    </header>
+    {execution && <dl className="detection-process-meta">
+      <div><dt>Scan job</dt><dd className="mono">{execution.scan_job_id}</dd></div>
+      <div><dt>Queued (PST)</dt><dd>{formatTime(started)}</dd></div>
+      <div><dt>Evidence linked (PST)</dt><dd>{formatTime(linkedAt)}</dd></div>
+    </dl>}
+    <div className="detection-flow-scroll" role="region" aria-label="Detection pipeline diagram" tabIndex={0}>
+      <div className="detection-flow" role="list" aria-label={execution ? `Detection process flow for ${execution.scan_job_id}` : "Detection process flow reference"}>
+        {detectionStages.map((stage, index) => {
+          const Icon = stage.icon;
+          const state = states[index];
+          return <Fragment key={stage.label}>
+            <article className="detection-flow-step" data-state={state} role="listitem" title={stage.detail}>
+              <span className="detection-flow-icon"><Icon size={17} aria-hidden="true" /></span>
+              <strong>{stage.label}</strong>
+              <small>{flowStateLabel[state]}</small>
+            </article>
+            {index < detectionStages.length - 1 && <span className="detection-flow-connector" aria-hidden="true"><span className="detection-flow-particle" /><ArrowRight size={13} /></span>}
+          </Fragment>;
+        })}
+      </div>
+    </div>
+    <p className="detection-flow-note">Animated arrows show the direction of the scan-to-detection pipeline. This view does not represent endpoint parent/child process telemetry.</p>
+  </section>;
+}
+
 
 function EvidenceValue({ value }: { value: unknown }) {
   if (value === null) return <span className="evidence-missing">Missing in original snapshot</span>;
@@ -63,6 +142,7 @@ export function CasesWorkspace({ token, showAlertControls = false }: { token: st
 
   const [selected, setSelected] = useState<CaseRow>();
   const [findings, setFindings] = useState<CaseFinding[]>([]);
+  const [scanJobs, setScanJobs] = useState<Record<string, ScanJobMetadata>>({});
   const [detailError, setDetailError] = useState("");
   const [tab, setTab] = useState<DetailTab>("overview");
   const [activeFinding, setActiveFinding] = useState<CaseFinding>();
@@ -89,7 +169,24 @@ export function CasesWorkspace({ token, showAlertControls = false }: { token: st
   }, [token, selected?.id]);
 
 
-  const executions = useMemo(() => Array.from(new Map(findings.map(item => [item.scan_job_id, item])).values()), [findings]);
+  useEffect(() => {
+    const missingMetadata = Array.from(new Set(findings.filter(item => !item.scan_status || !item.scan_type || !item.scan_created_at).map(item => item.scan_job_id)));
+    if (!missingMetadata.length) { setScanJobs({}); return; }
+    const controller = new AbortController();
+    setScanJobs({});
+    Promise.all(missingMetadata.map(async id => {
+      try { return await readAPI<ScanJobMetadata>(`scan-jobs/${encodeURIComponent(id)}`, token, controller.signal); }
+      catch { return null; }
+    })).then(results => {
+      if (!controller.signal.aborted) setScanJobs(Object.fromEntries(results.filter((job): job is ScanJobMetadata => job !== null).map(job => [job.id, job])));
+    });
+    return () => controller.abort();
+  }, [findings, token]);
+
+  const executions = useMemo(() => Array.from(new Map(findings.map(item => [item.scan_job_id, item])).values()).map(item => {
+    const job = scanJobs[item.scan_job_id];
+    return { ...item, scan_status: item.scan_status ?? job?.status, scan_type: item.scan_type ?? job?.scan_type, scan_created_at: item.scan_created_at ?? job?.created_at };
+  }), [findings, scanJobs]);
 
   async function createCase(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -114,13 +211,13 @@ export function CasesWorkspace({ token, showAlertControls = false }: { token: st
        <header className="cases-list-section-heading"><div><h2>Investigations</h2><p>Review detected alerts and manage their linked investigation cases.</p></div><button className="button primary" type="button" onClick={() => setCreating(true)}><Plus size={15} /> Create case</button></header>
       <div className="cases-metrics" aria-label="Investigation status summary">
         {[
-          { label: "Total investigations", value: Object.values(snapshot?.case_counts ?? {}).reduce((sum, n) => sum + n, 0), tone: "violet", icon: ClipboardList },
+          { label: "Total investigations", value: Object.values(snapshot?.case_counts ?? {}).reduce((sum, n) => sum + n, 0), tone: "ink", icon: ClipboardList },
           { label: "New", value: snapshot?.case_counts?.new ?? 0, tone: "blue", icon: CircleDot },
           { label: "In progress", value: snapshot?.case_counts?.in_progress ?? 0, tone: "amber", icon: Clock3 },
           { label: "Resolved", value: snapshot?.case_counts?.resolved ?? 0, tone: "green", icon: CheckCircle2 },
         ].map(item => {
           const Icon = item.icon;
-          return <section className="cases-metric" key={item.label}><span className="cases-metric-label"><span className={`cases-metric-icon ${item.tone}`}><Icon size={16} aria-hidden="true" /></span>{item.label}</span><strong className={item.tone}>{item.value.toLocaleString()}</strong></section>;
+          return <section className="cases-metric stat panel" key={item.label}><div className="stat-line"><span>{item.label}</span><span className={`stat-icon ${item.tone}`}><Icon size={17} aria-hidden="true" /></span></div><strong>{item.value.toLocaleString()}</strong></section>;
         })}
       </div>
       <AlertsWorkspace token={token} embedded showAlertControls={showAlertControls} cases={snapshot?.cases ?? []} canManageCases={snapshot?.can_manage ?? false} onCaseStatusChange={(caseId, nextStatus) => setSnapshot(current => { if (!current) return current; const previous = current.cases.find(row => row.id === caseId)?.status; if (!previous || previous === nextStatus) return current; return { ...current, cases: current.cases.map(row => row.id === caseId ? { ...row, status: nextStatus } : row), case_counts: { ...current.case_counts, [previous]: Math.max(0, (current.case_counts[previous] ?? 0) - 1), [nextStatus]: (current.case_counts[nextStatus] ?? 0) + 1 } }; })} onOpenCase={(row, tab = "overview") => { setSelected(row); setTab(tab); setActiveFinding(undefined); }} />
@@ -138,7 +235,7 @@ export function CasesWorkspace({ token, showAlertControls = false }: { token: st
           <div><dt>Case Name</dt><dd>{selected.title}</dd></div><div><dt>Case Description</dt><dd>Not recorded in the current case schema</dd></div><div><dt>HostName</dt><dd>Not linked to this case</dd></div><div><dt>Status</dt><dd>{statusLabel[selected.status] ?? selected.status}</dd></div><div><dt>Assignee</dt><dd>Unassigned</dd></div><div><dt>Severity</dt><dd>Not classified at case level</dd></div><div><dt>Resolution SLA</dt><dd>Not configured</dd></div><div><dt>Creation Date</dt><dd>{selected.created_at ? dateTime.format(new Date(selected.created_at)).split(",")[0] : "Not recorded"}</dd></div><div><dt>Creation Time</dt><dd>{selected.created_at ? dateTime.format(new Date(selected.created_at)).split(",").slice(1).join(",").trim() : "Not recorded"}</dd></div>
         </dl></section><aside><div className="case-detail-stat"><FileSearch size={18} /><strong>{findings.length}</strong><span>Linked issues / evidence</span></div><div className="case-detail-stat"><Activity size={18} /><strong>{executions.length}</strong><span>Distinct scan executions</span></div><p>Case details are tenant-scoped. Fields not yet supported by the backend are explicitly marked as unavailable rather than inferred.</p></aside></div>}
         {tab === "issues" && <div className="case-detail-list"><h3>Issues &amp; linked evidence</h3>{findings.map(item => <button type="button" className="case-evidence-row" key={item.id} onClick={() => setActiveFinding(item)}><span><AlertTriangle size={16} />{text(item.source, "Evidence source")}</span><small>Artifact #{item.artifact_index} · {item.scan_job_id}</small><ChevronRight size={16} /></button>)}{!findings.length && !detailError && <p className="cases-empty">No issues or evidence have been linked to this case.</p>}{activeFinding && <EvidenceSnapshotDetails finding={activeFinding} />}</div>}
-        {tab === "executions" && <div className="case-detail-list"><h3>Executions</h3>{executions.map(item => <button type="button" className="case-evidence-row" key={item.scan_job_id} onClick={() => setActiveFinding(item)}><span><Clock3 size={16} />Scan execution</span><small className="mono">{item.scan_job_id}</small><ChevronRight size={16} /></button>)}{!executions.length && !detailError && <p className="cases-empty">No scan executions are linked through case evidence.</p>}{activeFinding && <EvidenceSnapshotDetails finding={activeFinding} />}</div>}
+        {tab === "executions" && <div className="case-detail-list"><h3>Executions</h3>{executions.length ? executions.map(item => <article className="case-execution-card" key={item.scan_job_id}><DetectionProcessFlow execution={item} /><button type="button" className="case-evidence-row" onClick={() => setActiveFinding(item)}><span><Clock3 size={16} />Open linked scan evidence</span><small className="mono">{item.scan_job_id}</small><ChevronRight size={16} /></button></article>) : <DetectionProcessFlow />}{!executions.length && !detailError && <p className="cases-empty">No scan executions are linked through case evidence.</p>}{activeFinding && <EvidenceSnapshotDetails finding={activeFinding} />}</div>}
       </section>
     </div>}
     {creating && <div className="case-detail-backdrop"><form className="case-create-dialog" role="dialog" aria-modal="true" aria-labelledby="case-create-title" onSubmit={createCase}><header><h2 id="case-create-title">Create case</h2><button className="case-icon-button" type="button" aria-label="Close" onClick={() => setCreating(false)}><X size={18} /></button></header><label>Case Name<input autoFocus required maxLength={200} value={title} onChange={event => setTitle(event.target.value)} placeholder="Enter case name" /></label><p>The current API supports saving the case name and status. Additional case metadata will remain unavailable until the backend schema is extended.</p><footer><button className="button" type="button" onClick={() => setCreating(false)}>Cancel</button><button className="button primary" type="submit" disabled={busy || !title.trim()}>{busy ? "Creating…" : "Create case"}</button></footer></form></div>}

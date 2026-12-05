@@ -77,6 +77,8 @@ test("analyst can create a case, open its details, and navigate Issues and Execu
   await detail.getByRole("button", { name: /Executions/ }).click();
   await expect(detail.getByRole("heading", { name: "Executions", exact: true })).toBeVisible();
   await expect(detail.getByText("No scan executions are linked through case evidence.", { exact: true })).toBeVisible();
+  await expect(detail.getByRole("list", { name: "Detection process flow reference" })).toBeVisible();
+  await expect(detail.getByText("Reference flow · no linked scan", { exact: true })).toBeVisible();
 });
 
 test("Alert Detection keeps alert fields inside Investigations and removes the separate alert summary", async ({ page }) => {
@@ -95,10 +97,10 @@ test("Alert Detection keeps alert fields inside Investigations and removes the s
   const metrics = investigations.locator(".cases-metric");
   await expect(metrics).toHaveCount(4);
   await expect(metrics.locator("svg")).toHaveCount(4);
-  await expect(metrics.first().locator(".cases-metric-icon")).toHaveCSS("width", "30px");
+  await expect(metrics.first().locator(".stat-icon")).toHaveCSS("width", "31px");
   await expect(metricsContainer).toHaveCSS("padding-left", "16px");
   await expect(metricsContainer).toHaveCSS("padding-right", "16px");
-  await expect(metrics.first()).toHaveCSS("height", "48px");
+  await expect(metrics.first()).toHaveCSS("height", "118px");
   await expect(investigations).toHaveCSS("min-height", "700px");
   await expect(investigations.locator(".cases-workspace")).toHaveCount(0);
   await expect(page.locator("#cases")).toHaveCSS("max-width", "none");
@@ -139,13 +141,83 @@ test("automatic alert refresh runs every 15 minutes rather than every few second
   await expect.poll(() => alertReads).toBe(2);
 });
 
-test("mobile Investigations cards remain 48px high and inset from the panel border", async ({ page }) => {
+test("mobile Investigations cards match Dashboard sizing and remain inset from the panel border", async ({ page }) => {
   await connect(page, "analyst", "/#cases");
   await page.setViewportSize({ width: 390, height: 844 });
   const investigations = page.getByRole("region", { name: "Investigation cases" });
   const metrics = investigations.locator(".cases-metric");
   await expect(metrics).toHaveCount(4);
-  for (const card of await metrics.all()) await expect(card).toHaveCSS("height", "48px");
+  for (const card of await metrics.all()) await expect(card).toHaveCSS("min-height", "118px");
   await expect(investigations.locator(".cases-metrics")).toHaveCSS("padding-left", "16px");
+  await expect(investigations.locator(".alerts-embedded .alert-queue-panel .table-scroll")).toHaveCSS("margin-left", "16px");
+  await expect(investigations.locator(".alerts-embedded .alert-queue-panel .table-scroll")).toHaveCSS("margin-right", "16px");
   await expect(investigations).toHaveCSS("min-height", "700px");
+});
+
+test("Investigations ClassCards match the Dashboard card dimensions", async ({ page }) => {
+  await connect(page, "analyst", "/#dashboard");
+  const dashboardCard = page.locator(".stats .stat").nth(1);
+  await expect(dashboardCard).toBeVisible();
+  const dashboardHeight = await dashboardCard.evaluate(element => element.getBoundingClientRect().height);
+
+  await page.getByRole("link", { name: "Alert Detection", exact: true }).click();
+  const investigations = page.getByRole("region", { name: "Investigation cases" });
+  const cards = investigations.locator(".cases-metric");
+  await expect(cards).toHaveCount(4);
+  const investigationHeight = await cards.first().evaluate(element => element.getBoundingClientRect().height);
+  expect(investigationHeight).toBe(dashboardHeight);
+  await expect(cards.first()).toHaveCSS("padding", "14px 16px 15px");
+});
+
+test("Alert Detection table has horizontal inset from the Investigations panel border", async ({ page }) => {
+  await connect(page, "analyst", "/#alerts");
+  const tableViewport = page.locator(".alerts-embedded .alert-queue-panel .table-scroll");
+  await expect(tableViewport).toBeVisible();
+  await expect(tableViewport).toHaveCSS("margin-left", "16px");
+  await expect(tableViewport).toHaveCSS("margin-right", "16px");
+});
+
+test("case Executions displays an animated detection pipeline using linked scan status", async ({ page }) => {
+  const finding = {
+    id: "finding-flow-01", scan_job_id: "scan-job-flow-001", source: "services", artifact_index: 0,
+    attached_at: "2026-12-05T00:00:12Z",
+    evidence: { path: "Updater", score: 25, severity: "low", reasons: ["New service persistence entry"] },
+  };
+  const findings = [finding, { ...finding, id: "finding-flow-02", artifact_index: 1 }];
+  let scanMetadataReads = 0;
+  await page.route("**/pg-api/workspace/cases/*/findings", async route => {
+    await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(findings) });
+  });
+  await page.route("**/pg-api/scan-jobs/scan-job-flow-001", async route => {
+    scanMetadataReads += 1;
+    await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ id: "scan-job-flow-001", scan_type: "persistence_services_scan", status: "partial", created_at: "2026-12-05T00:00:00Z", schedule_id: null }) });
+  });
+  await connect(page, "analyst", "/#alerts");
+  await page.getByRole("button", { name: "Create case", exact: true }).click();
+  const create = page.getByRole("dialog");
+  await create.getByLabel("Case Name").fill("Detection process flow fixture");
+  await create.getByRole("button", { name: "Create case", exact: true }).click();
+  await page.getByRole("button", { name: "Open Case", exact: true }).click();
+  const detail = page.getByRole("dialog", { name: /Detection process flow fixture/ });
+  await detail.getByRole("button", { name: /Executions/ }).click();
+
+  await expect.poll(() => scanMetadataReads).toBe(1);
+  await expect(detail.locator(".detection-process-panel")).toHaveCount(1);
+  const flow = detail.getByRole("list", { name: /Detection process flow for scan-job-flow-001/ });
+  await expect(flow).toBeVisible();
+  await expect(flow.getByText("Agent dispatch", { exact: true })).toBeVisible();
+  await expect(flow.getByText("Endpoint collection", { exact: true })).toBeVisible();
+  await expect(flow.getByText("Partial", { exact: true })).toBeVisible();
+  await expect(flow.getByText("Detection rules", { exact: true })).toBeVisible();
+  await expect(flow.getByText("Case evidence", { exact: true })).toBeVisible();
+  await expect(detail.getByText("Windows Services scan", { exact: true })).toBeVisible();
+  await expect(detail.getByText(/does not represent endpoint parent\/child process telemetry/i)).toBeVisible();
+  const connector = flow.locator(".detection-flow-connector").first();
+  const particle = connector.locator(".detection-flow-particle");
+  await expect(particle).toBeVisible();
+  expect(await particle.evaluate(element => getComputedStyle(element).animationName)).toBe("detection-flow-travel");
+  expect(await connector.evaluate(element => getComputedStyle(element, "::before").animationName)).toBe("detection-flow-line");
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  expect(await particle.evaluate(element => getComputedStyle(element).animationName)).toBe("none");
+  expect(await connector.evaluate(element => getComputedStyle(element, "::before").animationName)).toBe("none");
 });

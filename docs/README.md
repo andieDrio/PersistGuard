@@ -6,9 +6,11 @@ This directory contains the canonical feature guides, test procedures, and opera
 - `PLATFORM_SUPER_ADMIN_SEQUENCE_AND_DATA_FLOW.md` — end-to-end sequence diagrams, API/data flow, MSSP dashboard information architecture, database safety facts, and delivery gates.
 - `AGENT_GATEWAY_MTLS.md` — dedicated reverse-proxy mTLS trust boundary, agent gateway routes, tenant capacity/expiry policy, and verification status.
 - `DETECTION_RULE_LIFECYCLE.md` — custom detection-rule preview, save, publish, disable, and delete lifecycle.
+- `DETECTION_EXECUTION_FLOW.md` — scan queue, agent collection, result upload, assessment, detection, and case-evidence lifecycle.
 
 ## API contracts
 - `api/DETECTION_RULES.md` — custom rule preview, save, edit, activation, and deletion API contracts.
+- `api/WORKSPACE_CASES.md` — case evidence and tenant-scoped scan-job metadata used by Executions.
 
 
 ## Features and product behavior — `features/`
@@ -21,6 +23,7 @@ This directory contains the canonical feature guides, test procedures, and opera
 - `STARTUP_FOLDER_COVERAGE.md` — Startup Folder coverage and limitations.
 - `VIRUSTOTAL_INTEGRATION.md` — VirusTotal integration and fixture behavior.
 - `CUSTOM_DETECTION_RULE_MANAGEMENT.md` — modal rule authoring, Test Rule-before-save, lifecycle controls, and global notifications.
+- `DETECTION_PROCESS_FLOW.md` — case Executions lifecycle diagram, scan-status mapping, animated connectors, and telemetry limitations.
 
 ## Verification and test procedures — `testing/`
 - `ALERT_SUPPRESSION_LIVE_VALIDATION.md` — scoped live/lab validation evidence and limits.
@@ -31,6 +34,7 @@ This directory contains the canonical feature guides, test procedures, and opera
 - `WINDOWS_VM_E2E_2026-11-22.md` — dated Windows VM end-to-end evidence.
 - `WINDOWS_VIRUSTOTAL_LIVE_VALIDATION_2026-11-28.md` — dated VirusTotal live-validation record.
 - `DETECTION_RULES_REGRESSION.md` — dashboard and backend custom-rule regression commands and acceptance criteria.
+- `DETECTION_PROCESS_FLOW_REGRESSION.md` — dashboard card sizing, table inset, animated case execution flow, and reduced-motion checks.
 
 ## Operations, resilience and rollout — `operations/`
 - `DATABASE_LIFECYCLE.md` — database startup, shutdown and lifecycle constraints.
