@@ -155,19 +155,17 @@ test("mobile Investigations cards match Dashboard sizing and remain inset from t
   await expect(investigations).toHaveCSS("min-height", "700px");
 });
 
-test("Investigations ClassCards match the Dashboard card dimensions", async ({ page }) => {
+test("Investigations ClassCards keep the requested compact 118px height", async ({ page }) => {
   await connect(page, "analyst", "/#dashboard");
-  const dashboardCard = page.locator(".stats .stat").nth(1);
-  await expect(dashboardCard).toBeVisible();
-  const dashboardHeight = await dashboardCard.evaluate(element => element.getBoundingClientRect().height);
-
   await page.getByRole("link", { name: "Alert Detection", exact: true }).click();
   const investigations = page.getByRole("region", { name: "Investigation cases" });
   const cards = investigations.locator(".cases-metric");
   await expect(cards).toHaveCount(4);
-  const investigationHeight = await cards.first().evaluate(element => element.getBoundingClientRect().height);
-  expect(investigationHeight).toBe(dashboardHeight);
-  await expect(cards.first()).toHaveCSS("padding", "14px 16px 15px");
+  for (const card of await cards.all()) {
+    await expect(card).toHaveCSS("min-height", "118px");
+    await expect(card).toHaveCSS("padding", "14px 16px 15px");
+    expect(await card.evaluate(element => element.getBoundingClientRect().height)).toBe(118);
+  }
 });
 
 test("Alert Detection table has horizontal inset from the Investigations panel border", async ({ page }) => {

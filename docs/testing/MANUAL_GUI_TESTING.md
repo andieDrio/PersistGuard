@@ -478,3 +478,9 @@ No live Candidate UI restart or deployment is part of this source-level verifica
 - Expand **Endpoint Management**. Confirm **Endpoints** opens the existing endpoint inventory and **Endpoint onboarding** opens the existing onboarding workflow only for roles authorized by the server. Collapse and re-expand the disclosure with mouse and keyboard.
 - Sign in as Platform Super Admin or Tenant Admin. Confirm **DLP** and **Audit Logs** open their explicit implementation-pending states. Sign in as Analyst and Viewer; confirm both links are absent and direct `#dlp` / `#audit-logs` navigation returns to Dashboard. Do not treat these navigation shells as completed backend features; do not display fabricated policies, endpoint DLP telemetry, or audit rows.
 - Open Platform Overview and confirm **Recent platform activity** is absent. The dedicated searchable Audit Logs API/view remains a separate implementation gate.
+
+## Stage B deployed dashboard smoke — 2026-12-05
+
+- Verify the candidate dashboard process is serving the build recorded in `ENVIRONMENT.md`, not merely that repository `main` contains the source. The Stage B candidate UI is served on `127.0.0.1:3432` and proxies only to the Stage B Candidate API on `127.0.0.1:18000`.
+- Verify the committed desktop shell, Endpoint Management dropdown, DLP/Audit Logs readiness pages, mobile layout, Platform Overview removal, and role-based link visibility on the deployed candidate process. For synthetic browser smoke tests, route API requests to a separate isolated fixture service; do not create test records in the candidate or production database.
+- Confirm the previous `.next` build is preserved in the Stage B rollback directory before replacing a candidate build. Never deploy the repository dashboard to production as part of this candidate-only procedure.
