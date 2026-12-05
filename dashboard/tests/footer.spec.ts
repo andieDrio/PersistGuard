@@ -3,7 +3,7 @@ import { connect } from "./fixtures/connect";
 
 async function footerBounds(page: Page) {
   const footer = page.getByRole("contentinfo", { name: "PersistGuard footer" });
-  const scrollArea = page.getByRole("region", { name: "PersistGuard workspace" });
+  const scrollArea = page.viewportSize()!.width > 680 ? page.locator(".workspace > main") : page.getByRole("region", { name: "PersistGuard workspace" });
   const [bounds, scrollBounds, viewport] = await Promise.all([
     footer.boundingBox(),
     scrollArea.boundingBox(),
@@ -61,7 +61,7 @@ for (const [name, viewport] of [
     await expect(page.getByRole("heading", { name: "Scan history", exact: true })).toBeVisible();
     await expect(navigation.locator(".topbar-label")).toHaveText(/^Operations$/);
     await expect(page.locator("tbody tr")).toHaveCount(7);
-    const scrollArea = page.getByRole("region", { name: "PersistGuard workspace" });
+    const scrollArea = page.viewportSize()!.width > 680 ? page.locator(".workspace > main") : page.getByRole("region", { name: "PersistGuard workspace" });
     await scrollArea.press("Home");
     await expect.poll(() => scrollArea.evaluate(el => el.scrollTop)).toBe(0);
     expect(await scrollArea.evaluate(el => el.scrollHeight - el.clientHeight)).toBeGreaterThan(0);

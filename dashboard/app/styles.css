@@ -1331,3 +1331,53 @@ html[data-theme="dark"] .platform-kpi-icon { background: var(--page); color: var
 .alert-evidence-timeline strong { color: var(--ink); font-size: 13px; }
 .alert-evidence-timeline p, .alert-evidence-timeline time { display: block; margin: 4px 0 0; color: var(--muted); font-size: 11px; }
 @media (max-width: 650px) { .alert-evidence-dialog .case-overview-grid { grid-template-columns: minmax(0,1fr); padding-inline: 0; } .alert-evidence-dialog .case-detail-tabs { gap: 12px; } }
+
+/* Endpoint Management disclosure navigation. */
+.sidebar .nav-group { display: grid; gap: 4px; }
+.sidebar .nav-group-trigger {
+  width: 100%; min-height: 43px; display: flex; align-items: center; gap: 10px;
+  padding: 0 10px; border: 0; border-radius: 7px; background: transparent;
+  color: #c1d2c7; font: inherit; font-size: 13px; font-weight: 560; text-align: left; cursor: pointer;
+}
+.sidebar .nav-group-trigger:hover { background: #223d32; color: #fff; }
+.sidebar .nav-group-trigger.nav-current { background: #2c493d; color: #f3fbf4; }
+.nav-group-trigger > span { flex: 1; }
+.nav-group-chevron { flex: 0 0 auto; transition: transform .16s ease; }
+.nav-group-chevron.is-open { transform: rotate(180deg); }
+.sidebar .nav-subnav { display: grid; gap: 3px; padding: 2px 0 5px 28px; }
+.sidebar .nav-subnav a { min-height: 35px; padding: 0 10px; font-size: 12px; }
+html[data-theme="light"] .sidebar nav .nav-group-trigger,
+html[data-theme="dark"] .sidebar nav .nav-group-trigger { color: var(--nav-muted); }
+html[data-theme="light"] .sidebar nav .nav-group-trigger:hover,
+html[data-theme="dark"] .sidebar nav .nav-group-trigger:hover,
+html[data-theme="light"] .sidebar nav .nav-group-trigger.nav-current,
+html[data-theme="dark"] .sidebar nav .nav-group-trigger.nav-current { background: var(--nav-hover); color: var(--nav-ink); }
+
+.module-readiness-panel { display: flex; align-items: flex-start; gap: 16px; padding: 22px; }
+.module-readiness-icon { display: grid; place-items: center; flex: 0 0 42px; width: 42px; height: 42px; border-radius: 10px; background: var(--surface-muted); color: var(--accent); }
+.module-readiness-panel h2 { margin: 0 0 7px; font-size: 16px; }
+.module-readiness-panel p { margin: 0 0 8px; color: var(--ink); }
+.module-readiness-panel span { color: var(--muted); font-size: 12px; line-height: 1.55; }
+
+/* Lock the application shell on desktop. Each active page owns its own scroll region. */
+@media (min-width: 681px) {
+  .app-scroll { overflow: hidden; }
+  .shell { height: 100%; min-height: 0; overflow: hidden; }
+  .workspace { display: flex; flex-direction: column; height: 100%; min-height: 0; overflow: hidden; }
+  .workspace > main {
+    flex: 1 1 auto; min-height: 0; width: 100%; margin: 0 auto;
+    overflow-y: auto; overscroll-behavior: contain; scrollbar-gutter: stable;
+  }
+}
+
+/* Small screens keep natural page scrolling and the existing compact navigation. */
+@media (max-width: 680px) {
+  .app-scroll { overflow: auto; }
+  .shell { height: auto; min-height: 100%; overflow: visible; }
+  .workspace { display: block; height: auto; min-height: 0; overflow: visible; }
+  .workspace > main { flex: none; min-height: 0; overflow: visible; }
+  .sidebar .nav-group { display: flex; flex-direction: column; }
+  .sidebar .nav-group-trigger { min-height: 32px; padding: 0 7px; font-size: 11px; }
+  .sidebar .nav-subnav { display: flex; flex-wrap: wrap; gap: 3px; padding: 0 0 0 8px; }
+  .sidebar .nav-subnav a { min-height: 30px; font-size: 10px; padding: 0 6px; }
+}

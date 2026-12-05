@@ -11,7 +11,7 @@ type Overview = {
   alerts: { total: number; open: number; by_severity: Record<string, number> };
   iocs: { total: number; blocklisted: number };
   trends: { period_days: number; timezone: string; tenants_created: Array<{ date: string; count: number }>; endpoints_enrolled: Array<{ date: string; count: number }>; alerts_created: Array<{ date: string; count: number }>; iocs_added: Array<{ date: string; count: number }> };
-  recent_activity: Array<{ id: string; tenant_name: string; actor_id: string; action: string; status_code: number; occurred_at: string }>;
+
 };
 
 const numberFormat = new Intl.NumberFormat("en-PH");
@@ -113,12 +113,6 @@ export function PlatformOverview({ token, onNavigate }: { token: string; onNavig
             </div>;
           })}
         </div>
-      </section>
-      <section className="panel platform-panel platform-activity">
-        <div className="platform-panel-heading"><div><h2>Recent platform activity</h2><p>Latest audit events across tenant boundaries.</p></div><span>{data.recent_activity.length} events</span></div>
-        {data.recent_activity.length ? <div className="table-scroll"><table><thead><tr><th>Tenant</th><th>Action</th><th>Actor</th><th>Result</th><th>Time (PHT)</th></tr></thead>
-          <tbody>{data.recent_activity.map(event => <tr key={event.id}><td>{event.tenant_name}</td><td className="mono">{event.action}</td><td className="mono">{event.actor_id.slice(0, 8)}</td><td>{event.status_code}</td><td>{dateFormat.format(new Date(event.occurred_at))}</td></tr>)}</tbody></table></div>
-          : <div className="platform-empty"><Activity size={20} /><strong>No platform activity recorded</strong><span>Audit events will appear here as authorized operations take place.</span></div>}
       </section>
       <p className="platform-data-note">Data generated {dateFormat.format(new Date(data.generated_at))}. {data.freshness.note}</p>
     </>}

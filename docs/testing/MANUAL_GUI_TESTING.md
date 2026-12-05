@@ -468,3 +468,13 @@ No live Candidate UI restart or deployment is part of this source-level verifica
 - Confirm Alert pagination, empty-state text, and the evaluation note remain outside the table scroll viewport and visible at the bottom of the panel.
 - Confirm scrolling the table does not move the application viewport. Use the Previous/Next alerts pagination to move between result pages.
 - At mobile widths (680px and below), retain the existing responsive page-scrolling behavior; the desktop viewport lock must not be applied.
+
+## Global fixed desktop shell, Endpoint Management, and security navigation — 2026-12-05
+
+- At desktop widths (681px and above), verify the application shell does not scroll as a whole on Dashboard, Alert Detection, Endpoints, Tenant, Users, Network, Rules and Detection, IOCs, Blocklist, Platform Overview, Endpoint onboarding, Scan history, and API Integrations.
+- Verify the active workspace content region owns vertical scrolling; the sidebar navigation has its own bounded scroll when its links exceed the available height; the Operations topbar and global footer remain anchored.
+- On Alert Detection / Investigations, verify the existing inner alert table remains the only vertically scrolling region within the Investigations panel and the sticky table header remains visible.
+- At mobile widths (680px and below), verify natural page scrolling remains enabled, the compact navigation wraps without clipping, and the document has no horizontal viewport overflow. Check at 390px and 320px widths.
+- Expand **Endpoint Management**. Confirm **Endpoints** opens the existing endpoint inventory and **Endpoint onboarding** opens the existing onboarding workflow only for roles authorized by the server. Collapse and re-expand the disclosure with mouse and keyboard.
+- Sign in as Platform Super Admin or Tenant Admin. Confirm **DLP** and **Audit Logs** open their explicit implementation-pending states. Sign in as Analyst and Viewer; confirm both links are absent and direct `#dlp` / `#audit-logs` navigation returns to Dashboard. Do not treat these navigation shells as completed backend features; do not display fabricated policies, endpoint DLP telemetry, or audit rows.
+- Open Platform Overview and confirm **Recent platform activity** is absent. The dedicated searchable Audit Logs API/view remains a separate implementation gate.

@@ -211,6 +211,7 @@ For every GUI change, confirm:
 | 1.14 | 2026-12-04 | Assign tenant-scoped sequential AID-NN display identifiers, support server-side Alert ID search, and align compact search beside All severities | User-directed |
 | 1.15 | 2026-12-04 | Replace Alert Detections with MITRE ATT&CK technique mapping; add tenant-scoped Assignee dropdown/Assign to Me; add Case-style alert evidence tabs for Overview, Issues & Insights, Executions, Artifacts, and Timeline | User-directed |
 
+| 1.16 | 2026-12-05 | Apply fixed desktop application shell with workspace-owned scrolling; retain natural mobile scrolling; add Endpoint Management disclosure, DLP/Audit Logs navigation, and remove Recent platform activity from Platform Overview | User-directed |
 
 ## Locked Global Footer
 

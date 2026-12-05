@@ -37,7 +37,7 @@ const serviceOperations = new Map([
   ["open_manager", "Open Service Control Manager"],
   ["enumerate_services", "Enumerate services"],
 ]);
-type View = typeof sections[number]["id"] | "alerts" | "scan-history" | "scan-schedules" | "endpoint-onboarding" | "api-integration" | "profile" | "settings" | "platform-overview";
+type View = typeof sections[number]["id"] | "alerts" | "scan-history" | "scan-schedules" | "endpoint-onboarding" | "api-integration" | "profile" | "settings" | "platform-overview" | "dlp" | "audit-logs";
 type Route = { view: View } | { view: "source-scan"; query: string; keepFindings: boolean } |
   { view: "schedule-history"; scheduleId: string | null };
 type ScanFinding = Finding & { source: string };
@@ -302,6 +302,7 @@ function WorkspaceApp({ initialToken, loggedOut, switchTenant }: {
   const [canManageUsers, setCanManageUsers] = useState(false);
   const [canManageIntegrations, setCanManageIntegrations] = useState(false);
   const [canOnboard, setCanOnboard] = useState(false);
+  const [endpointMenuOpen, setEndpointMenuOpen] = useState(true);
   const [route, setRoute] = useState<Route>({ view: "dashboard" });
   const [endpoints, setEndpoints] = useState<ScanTarget[]>([]);
   const [scanAction, setScanAction] = useState<ScanAction | null>(null);
@@ -315,9 +316,11 @@ function WorkspaceApp({ initialToken, loggedOut, switchTenant }: {
   const sourceScanOpen = route.view === "source-scan";
   const scheduleHistoryOpen = route.view === "schedule-history";
   const view = sourceScanOpen ? "scan-history" : scheduleHistoryOpen ? "scan-schedules" : route.view;
+  const canAccessSecurityModules = live && (canManageUsers || platformAdmin);
   const currentView = view === "platform-overview" && !platformAdmin ? "dashboard" :
     view === "users" && (!live || !canManageUsers) ? "dashboard" :
     view === "api-integration" && (!live || !canManageIntegrations) ? "access-denied" :
+    (view === "dlp" || view === "audit-logs") && !canAccessSecurityModules ? "dashboard" :
     view === "endpoint-onboarding" && (!live || !canOnboard) ? "endpoints" : view;
   const findingsOpen = currentView === "alerts";
   const hostnames = new Map(endpoints.map(endpoint => [endpoint.id, endpoint.hostname]));
@@ -420,7 +423,7 @@ function WorkspaceApp({ initialToken, loggedOut, switchTenant }: {
       const target = sections.find(section => section.id === id);
       if (target) setRoute({ view: target.id });
       else if (id === "scan-history" || id === "scan-detail") setRoute({ view: "scan-history" });
-      else setRoute({ view: id === "endpoint-onboarding" || id === "scan-schedules" || id === "api-integration" || id === "profile" || id === "settings" ? id : "dashboard" });
+      else setRoute({ view: id === "endpoint-onboarding" || id === "scan-schedules" || id === "api-integration" || id === "profile" || id === "settings" || id === "dlp" || id === "audit-logs" ? id : "dashboard" });
     }
     syncView();
     window.addEventListener("hashchange", syncView);
@@ -497,15 +500,27 @@ function WorkspaceApp({ initialToken, loggedOut, switchTenant }: {
         <a href="#platform-overview" className={currentView === "platform-overview" ? "nav-current" : ""} aria-current={currentView === "platform-overview" ? "page" : undefined}><ShieldCheck size={18} />Platform overview</a>
       </nav></>}<p className="nav-label">OPERATIONS</p>
         <nav aria-label="Workspace">
-          {sections.filter(entry => entry.id !== "users" || live && canManageUsers).map(({ id, label, icon: Icon }) => <a key={id} href={`#${id}`} className={currentView === id ? "nav-current" : ""}
+          {sections.filter(entry => entry.id !== "users" || live && canManageUsers).map(({ id, label, icon: Icon }) => id === "endpoints" ? <div className="nav-group" key="endpoint-management">
+            <button type="button" className={`nav-group-trigger ${currentView === "endpoints" || currentView === "endpoint-onboarding" ? "nav-current" : ""}`}
+              aria-expanded={endpointMenuOpen} aria-controls="endpoint-management-links" onClick={() => setEndpointMenuOpen(open => !open)}>
+              <Monitor size={18} /><span>Endpoint Management</span><ChevronDown size={15} className={endpointMenuOpen ? "nav-group-chevron is-open" : "nav-group-chevron"} />
+            </button>
+            {endpointMenuOpen && <div className="nav-subnav" id="endpoint-management-links">
+              <a href="#endpoints" className={currentView === "endpoints" ? "nav-current" : ""} aria-current={currentView === "endpoints" ? "page" : undefined}>Endpoints</a>
+              {live && canOnboard && <a href="#endpoint-onboarding" className={currentView === "endpoint-onboarding" ? "nav-current" : ""}
+                aria-current={currentView === "endpoint-onboarding" ? "page" : undefined}>Endpoint onboarding</a>}
+            </div>}
+          </div> : <a key={id} href={`#${id}`} className={currentView === id ? "nav-current" : ""}
             aria-current={currentView === id ? "page" : undefined}><Icon size={18} />{label}</a>)}
+          {canAccessSecurityModules && <>
+            <a className={currentView === "dlp" ? "nav-current" : ""} href="#dlp" aria-current={currentView === "dlp" ? "page" : undefined}><ShieldCheck size={18} />DLP</a>
+            <a className={currentView === "audit-logs" ? "nav-current" : ""} href="#audit-logs" aria-current={currentView === "audit-logs" ? "page" : undefined}><ClipboardList size={18} />Audit Logs</a>
+          </>}
           {live && canManageIntegrations && <a className={currentView === "api-integration" ? "nav-current" : ""} href="#api-integration"
             aria-current={currentView === "api-integration" ? "page" : undefined}><Plug size={18} />API Integrations</a>}
           <a className={currentView === "scan-history" || currentView === "scan-schedules" ? "nav-current" : ""}
             href="#scan-history" aria-current={currentView === "scan-history" ? "page" : undefined}>
             <Layers3 size={18} />Scan history</a>
-          {live && canOnboard && <a className={currentView === "endpoint-onboarding" ? "nav-current" : ""} href="#endpoint-onboarding"
-            aria-current={currentView === "endpoint-onboarding" ? "page" : undefined}><UserRoundPlus size={18} />Endpoint onboarding</a>}
         </nav>
       </div>
       <div className="side-footer"><span className={`side-dot ${live ? "is-live" : ""}`} /><div><strong>{live ? "Signed-in workspace" : "Sign in required"}</strong><small>{live ? "Account access verified" : "PersistGuard"}</small></div></div>
@@ -518,7 +533,7 @@ function WorkspaceApp({ initialToken, loggedOut, switchTenant }: {
       {(findingsOpen || (sourceScanOpen && route.keepFindings)) && <div hidden={!findingsOpen}>
         <WorkspaceSection key={`findings-${live}`} section="alerts" token={token} />
       </div>}
-      {findingsOpen ? null : currentView === "access-denied" ? <main className="access-denied-page" role="alert"><div className="heading"><div><h1>Access denied</h1><p>API Integrations are available to administrators only.</p></div></div></main> : currentView === "platform-overview" ? <PlatformOverview token={token} onNavigate={view => setRoute({ view })} /> : currentView === "api-integration" ?
+      {findingsOpen ? null : currentView === "access-denied" ? <main className="access-denied-page" role="alert"><div className="heading"><div><h1>Access denied</h1><p>API Integrations are available to administrators only.</p></div></div></main> : currentView === "dlp" ? <ModuleReadinessPage title="Data Loss Prevention" summary="DLP policy and endpoint telemetry are not enabled yet." /> : currentView === "audit-logs" ? <ModuleReadinessPage title="Audit Logs" summary="Audit events are recorded, but a searchable audit log API is not available yet." /> : currentView === "platform-overview" ? <PlatformOverview token={token} onNavigate={view => setRoute({ view })} /> : currentView === "api-integration" ?
         <APIIntegration token={token} /> : currentView === "profile" || currentView === "settings" ?
         <ProfileSettings key={currentView} mode={currentView} token={token} saved={() => setProfileRevision(value => value + 1)} /> : sourceScanOpen ?
         <SourceScan key={`${route.query}-${live}`} target={parseScanLink(route.query)} token={token} endpoints={endpoints} notice={notice}
@@ -578,4 +593,14 @@ function WorkspaceApp({ initialToken, loggedOut, switchTenant }: {
     {scanAction && <ScanControlDialog action={scanAction} token={token} close={() => setScanAction(null)} onSaved={saveScan} />}
 
   </div>;
+}
+
+function ModuleReadinessPage({ title, summary }: { title: string; summary: string }) {
+  return <main className="module-readiness">
+    <div className="heading"><div><h1>{title}</h1><p>PersistGuard security capability</p></div></div>
+    <section className="panel module-readiness-panel" role="status" aria-live="polite">
+      <div className="module-readiness-icon"><ShieldCheck size={22} /></div>
+      <div><h2>Feature implementation pending</h2><p>{summary}</p><span>Navigation is available; backend services, authorization contracts, and acceptance tests must be completed before this module is enabled.</span></div>
+    </section>
+  </main>;
 }

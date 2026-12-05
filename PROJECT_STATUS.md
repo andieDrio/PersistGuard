@@ -230,9 +230,10 @@ Created the canonical [Product Security Features and Hardening Baseline](docs/se
 
 ## Current phase and next implementation
 
-- Current phase: **Stage B candidate integration hardening / pre-acceptance**. Candidate database migration, guarded API startup, health/readiness checks, backend regression, and dashboard fixture GUI validation are complete. Full authenticated dashboard-to-candidate evidence integration and operational acceptance remain pending.
-- Stage B database migration to `0026_alert_resolution_audit` is COMPLETE and independently verified on the isolated target. The separately authorized candidate API is running on `127.0.0.1:18000`; `/healthz` and `/readyz` are verified. Next gate is authenticated dashboard-to-candidate evidence-view integration using a properly linked candidate login identity.
-- Stage B candidate runtime/API startup and health/readiness are VERIFIED. Full candidate acceptance remains PARTIAL until authenticated evidence-view integration, representative evidence capture, and controlled rollback/operational acceptance are completed. Do not run an operational drill without separate authorization.
+- Current phase: **Stage B candidate integration hardening / pre-acceptance**. The isolated Stage B database `persistguard_stageb_20261201` at `127.0.0.1:55432` is at Alembic revision `0029_alert_assignment_evidence`; the Candidate API is running on `127.0.0.1:18000` with `/healthz` and `/readyz` verified.
+- Stage B Nginx-to-FastAPI synthetic mTLS acceptance is **17/17 PASS** using a pinned Nginx 1.30.8 image, synthetic CA/certificates, and temporary isolated fixtures. Cleanup restored database row counts to baseline. This verifies the Nginx/FastAPI path only; it does not verify a real Windows Agent or the standalone Go gateway's PostgreSQL integration.
+- **PG-AG-01 remains PARTIAL, not COMPLETE.** Next implementation gate: real Windows Agent integration on the dedicated Windows Test VM—enrollment, DPAPI-protected device key, certificate issuance and mTLS, heartbeat, endpoint-scoped scan polling/results, renewal, and revocation. The VM must be positively identified and connected before agent installation or execution.
+- Stage B full candidate acceptance remains PARTIAL pending real-agent integration, authenticated dashboard-to-candidate evidence-view validation, representative evidence capture, and separately authorized controlled rollback/operational acceptance.
 - Stage C remains PRELIMINARY / NOT ACCEPTED until an approved representative non-synthetic backup is available and a controlled restore/recovery plan is authorized.
 - Cross-platform agent support and product security gates remain partial/unverified; compile-only evidence is not runtime support.
 
@@ -488,3 +489,11 @@ operator-only; no customer endpoint may assign it.
 - Styled the case status selector with semantic New / In Progress / Resolved color states, a custom chevron, focus ring, and disabled state.
 - Increased the All severities select typography to 15px semibold for improved readability.
 - Regression coverage asserts heading removal, full-width layout, compact icon cards, severity typography, and styled case status selector.
+
+## 2026-12-05 dashboard shell, navigation, and hosted CI verification
+
+- GitHub Actions Run `101` for commit `a0343f5ad383a274fc30537ee55657ff05c74cec` completed successfully: **6/6 jobs PASS** (backend, gateway, supervisor, dashboard, Linux Agent, Windows Agent). This is hosted CI evidence and does not replace live Windows Test VM enrollment/mTLS validation.
+- Applied the Alert Detection fixed-viewport behavior across desktop dashboard routes: the application shell remains fixed, the active workspace owns vertical scrolling, the sidebar navigation has its own bounded scroll, and the global footer remains anchored. At mobile widths, natural page scrolling is retained and horizontal viewport overflow is regression-tested.
+- Replaced the standalone Endpoints navigation link with an accessible **Endpoint Management** disclosure containing **Endpoints** and role-authorized **Endpoint onboarding**. Added **DLP** and **Audit Logs** navigation destinations, visible only to Platform Super Admin and Tenant Admin through server-derived `can_manage_users` / `platform_admin` permissions. Their current screens explicitly state that backend/API feature implementation is pending; Analyst/Viewer and direct unauthorized routes are denied.
+- Removed **Recent platform activity** from Platform Overview. Audit-event persistence remains in the backend, but a dedicated searchable Audit Logs API/view is not yet implemented.
+- Dashboard verification for this change: TypeScript typecheck PASS, Playwright **158/158 PASS**, and Next.js production build PASS. The new regression tests cover desktop shell locking, mobile scrolling/no horizontal overflow, Endpoint Management navigation, DLP/Audit readiness states, and removal of Recent platform activity.

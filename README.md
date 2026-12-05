@@ -784,7 +784,7 @@ predecessors and keeps the latest credential available.
 
 The administrator workspace adds company CRUD, tenant endpoint filters,
 notifications/profile controls, Blocklist, and encrypted custom API credentials.
-Apply all migrations through the current Alembic head (`0027_user_account_lifecycle`) before running the new dashboard.
+Apply all migrations through the current Alembic head (`0029_alert_assignment_evidence`) before running the current dashboard.
 Existing Admin accounts remain Tenant Admin until an operator explicitly grants
 Platform Admin. See [setup, permissions, and manual browser checks](docs/features/MULTITENANT_WORKSPACE.md).
 

@@ -11,7 +11,7 @@ test("Platform Super Admin lands on MSSP overview and tenant users cannot access
     await expect(metrics.getByText(label, { exact: true })).toBeVisible();
   }
   await expect(page.getByRole("heading", { name: "Endpoint fleet health", exact: true })).toBeVisible();
-  await expect(page.getByRole("heading", { name: "Recent platform activity", exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Recent platform activity", exact: true })).toHaveCount(0);
   await expect(page.getByRole("heading", { name: "7-day platform trends", exact: true })).toBeVisible();
   for (const label of ["New tenants", "Endpoint enrollments", "Alerts created", "IOCs added"]) {
     await expect(page.getByRole("img", { name: label + " over the last seven days" })).toBeVisible();
