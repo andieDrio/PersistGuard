@@ -43,3 +43,16 @@ No backend restart, database change, or schema migration is required. The UI use
 - Isolated GUI19 shared-toast regression: 1/1 PASS.
 - `git diff --check`: PASS.
 - Candidate API, PostgreSQL, and Candidate Supervisor were not restarted or modified during implementation.
+
+
+## Stage B Candidate UI deployment evidence — 2026-12-05
+
+- Source commit: `56f0f539d1a389847d67c1fd3cc3cacf7a651bd4`.
+- Candidate UI: `http://127.0.0.1:3432`, active Next.js build ID `Kyl_XA367NoDYddPJbmaH`, HTTP 200.
+- API proxy target: `http://127.0.0.1:18000`. Unauthenticated `/pg-api/session` and `/pg-api/scan-jobs` return the expected HTTP 401 from the API, confirming the proxy reaches the Candidate API rather than the Playwright fixture port.
+- Candidate API `/healthz` and `/readyz`: HTTP 200. `PersistGuardStageB` service PID remained `23900` before and after the UI deployment.
+- CSS bundle: HTTP 200; contains the detection-flow animation, Dashboard-matched ClassCard, and table-inset styles. Candidate UI source hash matches the committed dashboard source.
+- Stage B PostgreSQL port `55432` remained reachable. No database migration, PostgreSQL restart, API restart, or Candidate Supervisor restart occurred.
+- The first staged build was rejected during proxy preflight because its Next.js rewrite manifest pointed to the Playwright fixture port `3415`. It was retained as a failed-build archive, rebuilt with explicit `PERSISTGUARD_API_URL=http://127.0.0.1:18000`, and replaced before final acceptance.
+- Deployment record: `%LOCALAPPDATA%\PersistGuard\StageB-Candidate-20261201-0922\artifacts\dashboard-ui-deployment-56f0f53.json`.
+- GitHub Actions run #97: all six jobs succeeded; dashboard typecheck and 149/149 Playwright tests passed, with backend, gateway, supervisor, and Windows/Linux agent jobs also successful.
