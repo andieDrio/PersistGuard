@@ -468,4 +468,3 @@ No live Candidate UI restart or deployment is part of this source-level verifica
 - Confirm Alert pagination, empty-state text, and the evaluation note remain outside the table scroll viewport and visible at the bottom of the panel.
 - Confirm scrolling the table does not move the application viewport. Use the Previous/Next alerts pagination to move between result pages.
 - At mobile widths (680px and below), retain the existing responsive page-scrolling behavior; the desktop viewport lock must not be applied.
-
