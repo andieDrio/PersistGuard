@@ -457,3 +457,15 @@ protects against effect-replay cleanup revoking a still-active in-memory API con
 12. Confirm the table columns, search field, severity filter, alert status controls, and page navigation remain functional and unchanged.
 
 No live Candidate UI restart or deployment is part of this source-level verification. Obtain separate explicit authorization before changing a running service.
+
+
+## Investigations fixed viewport and table-only scrolling — 2026-12-05
+
+- At desktop widths (681px and above), open Alert Detection / Investigations and confirm the application content is locked to the available viewport height; the overall workspace must not scroll vertically.
+- Confirm the Investigations panel fills the available content height below the Operations topbar, without extending the document or covering the global footer.
+- Confirm only the alert table viewport scrolls vertically when the current page contains more rows than fit. The table header remains sticky while scrolling.
+- Confirm the alert table retains its 16px left/right inset and horizontal scrolling for the wide 12-column layout.
+- Confirm Alert pagination, empty-state text, and the evaluation note remain outside the table scroll viewport and visible at the bottom of the panel.
+- Confirm scrolling the table does not move the application viewport. Use the Previous/Next alerts pagination to move between result pages.
+- At mobile widths (680px and below), retain the existing responsive page-scrolling behavior; the desktop viewport lock must not be applied.
+

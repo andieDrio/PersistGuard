@@ -101,7 +101,8 @@ test("Alert Detection keeps alert fields inside Investigations and removes the s
   await expect(metricsContainer).toHaveCSS("padding-left", "16px");
   await expect(metricsContainer).toHaveCSS("padding-right", "16px");
   await expect(metrics.first()).toHaveCSS("height", "118px");
-  await expect(investigations).toHaveCSS("min-height", "700px");
+  await expect(investigations).toHaveCSS("min-height", "0px");
+  await expect(investigations).toHaveCSS("flex-grow", "1");
   await expect(investigations.locator(".cases-workspace")).toHaveCount(0);
   await expect(page.locator("#cases")).toHaveCSS("max-width", "none");
   await expect(investigations.getByRole("button", { name: "Suppression settings", exact: true })).toHaveCount(0);
@@ -175,6 +176,42 @@ test("Alert Detection table has horizontal inset from the Investigations panel b
   await expect(tableViewport).toBeVisible();
   await expect(tableViewport).toHaveCSS("margin-left", "16px");
   await expect(tableViewport).toHaveCSS("margin-right", "16px");
+});
+test("Investigations locks the workspace viewport and scrolls only inside the alert table", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const alerts = Array.from({ length: 40 }, (_, index) => ({
+    id: `alert-scroll-${index}`,
+    alert_id: `AID-${String(index + 100).padStart(4, "0")}`,
+    hostname: `endpoint-${index}.persistguard.test`,
+    attack_techniques: [],
+    status: "new",
+    detected_at: "2026-12-05T00:00:00Z",
+    created_at: "2026-12-05T00:00:00Z",
+    assignee_name: null,
+    severity: "medium",
+    revision: 1,
+  }));
+  await page.route("**/pg-api/alerts?*", async route => {
+    await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ alerts, total: alerts.length, page_size: 50, offset: 0, counts: { new: alerts.length, in_progress: 0, resolved: 0 }, suppressed_total: 0, last_evaluated_at: null, can_manage: false }) });
+  });
+  await connect(page, "analyst", "/#cases");
+  const investigations = page.getByRole("region", { name: "Investigation cases" });
+  const tableViewport = investigations.locator(".alerts-embedded .alert-queue-panel .table-scroll");
+  await expect(tableViewport.locator("tbody tr[data-record-type='alert']")).toHaveCount(40);
+  await expect(investigations.getByRole("contentinfo", { name: "Alert pagination" })).toBeVisible();
+  await expect(page.locator(".app-scroll")).toHaveCSS("overflow", "hidden");
+  await expect(tableViewport).toHaveCSS("overflow-y", "auto");
+  const dimensions = await page.evaluate(() => {
+    const viewport = document.querySelector(".app-scroll") as HTMLElement;
+    const table = document.querySelector(".alerts-embedded .table-scroll") as HTMLElement;
+    return { pageClientHeight: viewport.clientHeight, pageScrollHeight: viewport.scrollHeight, tableClientHeight: table.clientHeight, tableScrollHeight: table.scrollHeight, initialPageScrollTop: viewport.scrollTop };
+  });
+  expect(dimensions.pageScrollHeight).toBeLessThanOrEqual(dimensions.pageClientHeight + 1);
+  expect(dimensions.tableScrollHeight).toBeGreaterThan(dimensions.tableClientHeight);
+  expect(dimensions.initialPageScrollTop).toBe(0);
+  await tableViewport.evaluate(element => { element.scrollTop = 240; });
+  await expect.poll(() => tableViewport.evaluate(element => element.scrollTop)).toBeGreaterThan(0);
+  expect(await page.locator(".app-scroll").evaluate(element => element.scrollTop)).toBe(0);
 });
 
 test("case Executions displays an animated detection pipeline using linked scan status", async ({ page }) => {

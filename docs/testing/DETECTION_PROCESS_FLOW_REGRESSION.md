@@ -56,3 +56,35 @@ No backend restart, database change, or schema migration is required. The UI use
 - The first staged build was rejected during proxy preflight because its Next.js rewrite manifest pointed to the Playwright fixture port `3415`. It was retained as a failed-build archive, rebuilt with explicit `PERSISTGUARD_API_URL=http://127.0.0.1:18000`, and replaced before final acceptance.
 - Deployment record: `%LOCALAPPDATA%\PersistGuard\StageB-Candidate-20261201-0922\artifacts\dashboard-ui-deployment-56f0f53.json`.
 - GitHub Actions run #97: all six jobs succeeded; dashboard typecheck and 149/149 Playwright tests passed, with backend, gateway, supervisor, and Windows/Linux agent jobs also successful.
+
+
+## Investigations fixed viewport and table-only scrolling — 2026-12-05
+
+- Desktop-only viewport lock is applied at 681px and above. `.app-scroll` becomes non-scrollable only while the `.cases-shell` route is active; other workspace routes retain their existing scroll behavior.
+- The Cases shell, workspace, and Investigations panel use a bounded flex layout. The alert table viewport receives the remaining height and uses `overflow: auto` with contained overscroll; its header remains sticky.
+- Alert pagination and scan evaluation notes remain outside the table viewport and stay visible. The table retains its 16px horizontal inset and its existing wide-table horizontal scrolling.
+- Mobile widths (680px and below) keep the existing page scrolling and sizing behavior.
+- Regression: `tests/cases-workspace.spec.ts` creates 40 alert rows and verifies the page viewport has no scroll range, the table has a scroll range, table scrolling changes only the table's `scrollTop`, and pagination remains visible.
+
+Verification:
+
+```powershell
+npm run typecheck
+npm run test:e2e -- --grep 'Investigations locks the workspace viewport and scrolls only inside the alert table' --workers=1
+npm run test:e2e -- --workers=1
+$env:PERSISTGUARD_API_URL='http://127.0.0.1:18000'
+npm run build
+```
+
+Latest result: typecheck PASS, Playwright 150/150 PASS, production build PASS.
+
+
+## Stage B Candidate deployment — 2026-12-05
+
+- Active Candidate UI: `http://127.0.0.1:3432`, production build ID `bENKkfVjBsl-qwQGAbi2O`, HTTP 200.
+- Production CSS bundle returned HTTP 200 and contains the desktop-only Cases viewport lock and contained table scrolling rules.
+- Candidate API proxy still targets `http://127.0.0.1:18000`; unauthenticated session probe returned expected HTTP 401.
+- `PersistGuardStageB` API service PID remained `23900`; `/healthz` and `/readyz` both returned HTTP 200.
+- Stage B PostgreSQL port `55432` remained reachable. No database migration, PostgreSQL restart, API restart, or Candidate Supervisor restart occurred.
+- Previous UI production build retained at `%LOCALAPPDATA%\PersistGuard\StageB-Candidate-20261201-0922\application\dashboard-ui\.next.rollback-scroll-lock` for rollback.
+- Verification: TypeScript PASS; Playwright 150/150 PASS; production build PASS; deployment HTTP/CSS/API/database preflight PASS.

@@ -1302,6 +1302,20 @@ html[data-theme="dark"] .platform-kpi-icon { background: var(--page); color: var
 .investigations-unified-table tbody tr[data-record-type="case"]:hover { background: var(--surface-muted); }
 .investigations-unified-table tbody tr[data-record-type="alert"] { background: var(--surface); }
 
+
+/* Keep Investigations fixed to the application viewport; only its alert table scrolls vertically. */
+@media (min-width: 681px) {
+  .app-scroll:has(.cases-shell) { overflow: hidden; }
+  .cases-shell { height: 100%; min-height: 0; }
+  .cases-shell .workspace { display: flex; flex-direction: column; height: 100%; min-height: 0; overflow: hidden; }
+  .cases-shell .topbar { flex: 0 0 66px; }
+  .cases-shell .cases-workspace { display: flex; flex: 1 1 auto; flex-direction: column; height: auto; min-height: 0; padding: 8px; overflow: hidden; }
+  .cases-shell .cases-list-panel { flex: 1 1 auto; height: 100%; min-height: 0; }
+  .cases-shell .alerts-embedded .alert-queue-panel .table-scroll { flex: 1 1 auto; min-height: 0; overflow: auto; overscroll-behavior: contain; scrollbar-gutter: stable; }
+  .cases-shell .investigations-unified-table thead th { position: sticky; top: 0; z-index: 2; background: var(--surface-muted); }
+}
+
+
 /* Alert ATT&CK labels and the case-style activity timeline inside alert evidence. */
 .mitre-technique-list { display: flex; flex-wrap: wrap; gap: 5px; }
 .mitre-technique { display: inline-flex; flex-direction: column; gap: 2px; padding: 4px 7px; border: 1px solid var(--line); border-radius: 5px; background: var(--surface-raised); color: var(--ink); white-space: normal; }
